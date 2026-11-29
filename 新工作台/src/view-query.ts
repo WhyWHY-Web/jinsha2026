@@ -22,7 +22,7 @@ const metrics: Metric[] = ['ndvi','temperature','precipitation','evapotranspirat
 const indicators = ['precipitation','temperature','forest','eei'] as const
 const validNumber = (value:string | null, min:number, max:number) => value !== null && value.trim() !== '' && Number.isFinite(Number(value)) && Number(value)>=min && Number(value)<=max ? Number(value) : null
 
-export function readViewQuery(search = window.location.search): ViewQuery {
+export function readViewQuery(search = window.location.search, onlineDefault = true): ViewQuery {
   const q = new URLSearchParams(search)
   const lon = validNumber(q.get('lon'),-180,180), lat = validNumber(q.get('lat'),-85,85), zoom = validNumber(q.get('zoom'),0,24)
   const year = validNumber(q.get('year'),1900,2100)
@@ -43,7 +43,7 @@ export function readViewQuery(search = window.location.search): ViewQuery {
     forecastDay:/^\d{4}-\d{2}-\d{2}$/.test(q.get('day') ?? '') ? q.get('day')! : '',
     forecastStation:/^[a-z0-9_-]{1,64}$/i.test(q.get('forecastStation') ?? '') ? q.get('forecastStation')! : '',
     run:/^[a-f0-9]{64}$/.test(q.get('run') ?? '') ? q.get('run')! : '',
-    online:q.get('online')==='1',flat:q.get('flat')==='1',
+    online:q.get('online')==='0'?false:q.get('online')==='1' || onlineDefault,flat:q.get('flat')==='1',
     model:q.get('model')!=='0',
     rseiMask:q.get('mask')==='annual'?'annual':'common',
     rseiCompareYear:/^\d{4}$/.test(q.get('rseiCompareYear') ?? '') ? q.get('rseiCompareYear')! : '',

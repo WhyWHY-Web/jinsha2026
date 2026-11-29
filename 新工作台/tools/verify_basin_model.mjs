@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { cutElevation,mercator,modelBoundary,MODEL_FLOOR,tilePolygons } from '../src/basin-model.ts'
 import { modelTile } from '../server/model-terrain.ts'
 import { readViewQuery,writeViewQuery } from '../src/view-query.ts'
-import { readMonitoringQuery,writeMonitoringQuery } from '../src/monitoring-data.ts'
 import { createTileCache } from '../src/basin-tile-cache.ts'
 
 assert.deepEqual(mercator(0,0),[.5,.5])
@@ -23,9 +22,10 @@ assert.deepEqual(clipped.slice(8),original.slice(8),'边界内样本不做高度
 assert.equal(clipped[4]*256+clipped[5]+clipped[6]/256-32768,MODEL_FLOOR,'仅流域外变成展示底座')
 assert.deepEqual(modelTile(`/api/model-terrain/7/${x}/${y}.png`),{z:7,x,y})
 for(const path of ['/api/model-terrain/15/1/1.png','/api/model-terrain/7/128/1.png','/api/model-terrain/7/0/0.png','/api/model-terrain/7/99/../1.png'])assert.equal(modelTile(path),null,'代理只允许流域内有效瓦片')
-for(const query of ['', '?online=0', '?online=true', '?online=2']) {
-  assert.equal(readViewQuery(query).online,false,'第三方图层需要明确开启')
-}
+assert.equal(readViewQuery('').online,true,'在线增强默认开启')
+assert.equal(readViewQuery('?online=0').online,false)
+assert.equal(readViewQuery('',false).online,false,'保留手动关闭的浏览器偏好')
+assert.equal(readViewQuery('?online=1',false).online,true,'分享链接可明确开启在线增强')
 assert.equal(readViewQuery('?online=1').online,true)
 for(const model of [true,false]) {
   for(const flat of [true,false]) {
@@ -36,12 +36,6 @@ for(const model of [true,false]) {
     }
   }
 }
-const monitoring=readMonitoringQuery('',[2025],[])
-assert.equal(monitoring.online,false)
-assert.equal(readMonitoringQuery('?monitorOnline=1',[2025],[]).online,true)
-const monitoringLink=writeMonitoringQuery({...monitoring,online:true},new URL('https://example.org'))
-assert.equal(readMonitoringQuery(monitoringLink.search,[2025],[]).online,true)
-
 const readTile=createTileCache(2)
 const first=new AbortController(),second=new AbortController()
 let rendered=0,workSignal,finish

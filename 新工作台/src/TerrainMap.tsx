@@ -152,7 +152,7 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
         }},
         ...(config.onlineImagery ? [{id:'detail-imagery',type:'raster' as const,source:'detail-imagery',layout:{visibility:'none' as const},paint:{'raster-opacity':1,'raster-fade-duration':250}}] : []),
         { id:'model-base',type:'fill',source:'basin',layout:{visibility:'none'},paint:{'fill-color':'#64735a','fill-antialias':false} },
-        { id:'basin-tint', type:'fill', source:'basin', paint:{'fill-color':'#1599d9','fill-opacity':.045} },
+        { id:'basin-tint', type:'fill', source:'basin', paint:{'fill-opacity':0} },
         { id:'boundaries', type:'line', source:'basin', paint:{'line-color':'#67a6c7','line-width':.8,'line-opacity':.31,'line-dasharray':[3,2]} },
         { id:'basin-selected', type:'line', source:'basin', layout:{visibility:'none'}, paint:{
           'line-color':'#a4efdf','line-width':2.6,'line-opacity':.92,'line-blur':.35
@@ -328,13 +328,13 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
       if(config.regionalTerrain)instance.addSource('model-local',{type:'raster-dem',tiles:[result.url('local')],tileSize:256,minzoom:5,maxzoom:7,encoding:'terrarium',bounds:result.bounds})
       instance.addSource('model-rivers',{type:'raster',tiles:[result.url('rivers')],tileSize:256,minzoom:5,maxzoom:13,bounds:result.bounds})
       instance.addLayer({id:'model-rivers',type:'raster',source:'model-rivers',layout:{visibility:'none'},paint:{'raster-fade-duration':0}})
+      const shade={'hillshade-exaggeration':.42,'hillshade-shadow-color':'#172821','hillshade-highlight-color':'#e5dfc3','hillshade-illumination-direction':315}
+      if(config.modelTerrain)instance.addLayer({id:'model-hillshade',type:'hillshade',source:'model-shade',layout:{visibility:'none'},paint:shade},'basin-tint')
+      if(config.regionalTerrain)instance.addLayer({id:'model-local-shade',type:'hillshade',source:'model-local',layout:{visibility:'none'},paint:shade},'basin-tint')
       if(config.onlineImagery) {
         instance.addSource('model-imagery',{type:'raster',tiles:[result.url('imagery')],tileSize:256,minzoom:5,maxzoom:config.onlineImagery.maxZoom,bounds:result.bounds})
         instance.addLayer({id:'model-imagery',type:'raster',source:'model-imagery',layout:{visibility:'none'},paint:{'raster-fade-duration':120}},'basin-tint')
       }
-      const shade={'hillshade-exaggeration':.42,'hillshade-shadow-color':'#172821','hillshade-highlight-color':'#e5dfc3','hillshade-illumination-direction':315}
-      if(config.modelTerrain)instance.addLayer({id:'model-hillshade',type:'hillshade',source:'model-shade',layout:{visibility:'none'},paint:shade},'basin-tint')
-      if(config.regionalTerrain)instance.addLayer({id:'model-local-shade',type:'hillshade',source:'model-local',layout:{visibility:'none'},paint:shade},'basin-tint')
       setModelReady(true)
     }).catch(error=>{if(!controller.signal.aborted)setModelError(error instanceof Error?error.message:'流域模型加载失败')})
     return ()=>controller.abort()
@@ -461,13 +461,17 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
     const instance = map.current
     if (!instance || status !== 'ready' || readyMap.current !== instance) return
     const asColor = (value: number | null) => value == null ? '#647f90' : vegetationColors[Math.min(4,Math.floor(Math.max(0,value)*5))]
-    const color: ExpressionSpecification | string = rsei && Object.keys(rsei.values).length > 0
-      ? ['match',['to-string',['get','HYBAS_ID']], ...Object.entries(rsei.values).flatMap(([id,value])=>[id,asColor(value)]),'#647f90'] as ExpressionSpecification
-      : sampledBasinIds?.length
-        ? ['match',['to-string',['get','HYBAS_ID']],sampledBasinIds,'#1599d9','#728194']
-        : sampledBasinIds ? '#728194' : '#1599d9'
-    instance.setPaintProperty('basin-tint','fill-color',color)
-    instance.setPaintProperty('basin-tint','fill-opacity',rsei ? .39 : sampledBasinIds ? .34 : .045)
+    const rseiValues=Object.entries(rsei?.values ?? {})
+    instance.setPaintProperty('basin-tint','fill-color',rseiValues.length
+      ? ['match',['to-string',['get','HYBAS_ID']],...rseiValues.flatMap(([id,value])=>[id,asColor(value)]),'#647f90'] as ExpressionSpecification
+      : '#647f90')
+    instance.setPaintProperty('basin-tint','fill-opacity',rseiValues.length ? .39 : 0)
+    instance.setPaintProperty('boundaries','line-color',sampledBasinIds?.length
+      ? ['match',['to-string',['get','HYBAS_ID']],sampledBasinIds,'#f0eedc','#a3adb6']
+      : sampledBasinIds?'#a3adb6':'#67a6c7')
+    instance.setPaintProperty('boundaries','line-opacity',sampledBasinIds?.length
+      ? ['match',['to-string',['get','HYBAS_ID']],sampledBasinIds,.72,.42]
+      : sampledBasinIds ? .42 : .31)
     instance.setLayoutProperty('basin-selected','visibility',basinId?'visible':'none')
     if (basinId) instance.setFilter('basin-selected',['==',['to-string',['get','HYBAS_ID']],basinId])
   },[status,basinId,rsei,sampledBasinIds])

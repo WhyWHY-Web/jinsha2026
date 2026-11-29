@@ -22,9 +22,10 @@ async function readMonitoring<T>(url:string, signal:AbortSignal):Promise<T> {
 
 export type MonitoringScope={bbox:string;region:string;stationIds:string[]}
 
-export function MonitoringOverview({data,live,onAssess,onManage,onContext}:{
+export function MonitoringOverview({data,live,onAssess,onManage,onContext,online,onOnline}:{
   data:Dashboard;live:ReturnType<typeof useLiveStatus>;onAssess:(stationId:string|null,year:number,scope?:MonitoringScope)=>void;onManage:()=>void
   onContext:(stationId:string|null,year:number,bbox:string,needsStation:boolean)=>void
+  online:boolean;onOnline:(value:boolean)=>void
 }) {
   const years=useMemo(()=>[...new Set([...data.ndvi,...data.climate].map(point=>point.year))].sort((a,b)=>a-b),[data.ndvi,data.climate])
   const [initial]=useState(()=>readMonitoringQuery(window.location.search,years,data.stations.map(station=>station.zone)))
@@ -41,7 +42,7 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext}:{
   const [retry,setRetry]=useState(0)
   const [locked,setLocked]=useState<{status:LiveStatus|null;data:Dashboard;at:string}|null>(null)
   const [tab,setTab]=useState(initial.tab)
-  const [flat,setFlat]=useState(initial.flat),[online,setOnline]=useState(initial.online),[borders,setBorders]=useState(initial.borders)
+  const [flat,setFlat]=useState(initial.flat),[borders,setBorders]=useState(initial.borders)
   const [model,setModel]=useState(initial.model)
   const [mapCamera,setMapCamera]=useState(()=>({lon:initial.lon,lat:initial.lat,zoom:initial.zoom}))
   const rememberCamera=useCallback(({lon,lat,zoom}:CameraView)=>{
@@ -61,9 +62,9 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext}:{
   const error=[observationsError,layerError && meta.name+layerError].filter(Boolean).join('；')
   const hasSeries=['ndvi','temperature','precipitation','evapotranspiration'].includes(projectMetric)
   useEffect(()=>{
-    const url=writeMonitoringQuery({network,element,projectMetric,search,zone,quality,station:selectedId,year,tab,flat,online,borders,bbox,comparisonDate,model,...mapCamera},new URL(window.location.href))
+    const url=writeMonitoringQuery({network,element,projectMetric,search,zone,quality,station:selectedId,year,tab,flat,borders,bbox,comparisonDate,model,...mapCamera},new URL(window.location.href))
     if(url.href!==window.location.href)window.history.replaceState(null,'',url)
-  },[network,element,projectMetric,search,zone,quality,selectedId,year,tab,flat,online,borders,bbox,comparisonDate,model,mapCamera])
+  },[network,element,projectMetric,search,zone,quality,selectedId,year,tab,flat,borders,bbox,comparisonDate,model,mapCamera])
   useEffect(()=>{
     if(locked)return
     const controller=new AbortController()
@@ -184,7 +185,7 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext}:{
         <div className="monitor-map-canvas"><Suspense fallback={<p className="monitor-empty">正在加载地理视图…</p>}><TerrainMap initialModel={initial.model} onModelChange={setModel}
           initialView={initial.zoom?{lon:Number(initial.lon),lat:Number(initial.lat),zoom:Number(initial.zoom)}:null} onViewChange={rememberCamera}
           config={currentData.map} stations={mapStations} selected={selected?.station ?? null} scene="overview" relief rivers border={borders} expanded entire onSelect={choose} marks={marks} stationIds={mapStationIds} focusTick={focusTick} online={online} flat={flat} onFlatChange={setFlat} drawing={drawing} bbox={bbox || undefined} onBounds={value=>{setBbox(value);setSelectedId(null);setDrawing(false)}}/></Suspense></div>
-        <div className="monitor-map-bottom"><div className="monitor-map-key">{network==='project'?<><span><i style={{background:'hsl(31 82% 62%)'}}/>低值</span><span><i style={{background:'hsl(162 82% 62%)'}}/>高值</span></>:<><span><i style={{background:qualityColor.fresh}}/>近三日</span><span><i style={{background:qualityColor.delayed}}/>延迟</span></>}<span><i style={{background:qualityColor.missing}}/>缺测</span></div><label><input type="checkbox" checked={borders} onChange={event=>setBorders(event.target.checked)}/>子流域</label><label><input type="checkbox" checked={online} onChange={event=>setOnline(event.target.checked)}/>在线增强</label></div>
+        <div className="monitor-map-bottom"><div className="monitor-map-key">{network==='project'?<><span><i style={{background:'hsl(31 82% 62%)'}}/>低值</span><span><i style={{background:'hsl(162 82% 62%)'}}/>高值</span></>:<><span><i style={{background:qualityColor.fresh}}/>近三日</span><span><i style={{background:qualityColor.delayed}}/>延迟</span></>}<span><i style={{background:qualityColor.missing}}/>缺测</span></div><label><input type="checkbox" checked={borders} onChange={event=>setBorders(event.target.checked)}/>子流域</label><label><input type="checkbox" checked={online} onChange={event=>onOnline(event.target.checked)}/>在线增强</label></div>
       </section>
       <aside className="monitor-insights">
         <section className="monitor-card monitor-reading"><div className="monitor-card-title"><h3><Leaf size={17}/>{selected?'选中对象':'当前范围'}</h3>{selected && <button type="button" aria-label="清除监测对象选择" onClick={()=>setSelectedId(null)}><X size={15}/></button>}</div><div className="monitor-reading-body"><span className="monitor-reading-label">{selected?.station.name ?? (zone==='all'?'全流域已筛选站点':zone)}</span><div className="monitor-reading-value">{fmt(selected?selected.value:network==='project'?average:null,digits)}<small>{unit}</small></div><b>{metric}{!selected && network==='project'?' · 站点等权均值':''}</b><p>{selected?selected.time:network==='project'?year+' 年 · '+validRows.length+' 个有效站点':'各站日期不同，请选择站点查看实际观测。'}</p><span className="monitor-quality" style={{color:selected?qualityColor[selected.quality]:qualityColor.archive}}>{selected?monitoringQualityNames[selected.quality]:network==='project'?meta.kind:'独立公开观测'}</span><p className="monitor-reading-source">{network==='project'?layerCurrent?.source ?? selected?.source ?? '读取中':observations?.source ?? 'NOAA GHCN Daily'}<br/>{selected?.detail ?? (network==='project'?'站点均值不代表流域面积统计。':'不把各站最新值混成同期排名。')}</p>

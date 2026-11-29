@@ -113,8 +113,14 @@ function StationInformation({ station, point }: { station: Station, point?: Poin
   </div>
 }
 
+const onlineMapPreference='jinsha-online-map'
+
 export default function App() {
-  const [initialQuery] = useState(readViewQuery)
+  const [initialQuery] = useState(()=>{
+    let onlineDefault=true
+    try {onlineDefault=localStorage.getItem(onlineMapPreference)!=='0'} catch { /* Storage can be restricted. */ }
+    return readViewQuery(window.location.search,onlineDefault)
+  })
   const [dataRetry,setDataRetry]=useState(0)
   const response = useJson<Dashboard>('/api/dashboard',dataRetry)
   const data = response?.data
@@ -131,7 +137,11 @@ export default function App() {
   const [forecastVersion,setForecastVersion]=useState(0)
   const [expectedRun,setExpectedRun]=useState(initialQuery.run)
   const [drawing,setDrawing]=useState(false)
-  const [onlineImagery,setOnlineImagery]=useState(initialQuery.online)
+  const [onlineImagery,setOnlineImageryState]=useState(initialQuery.online)
+  function setOnlineImagery(value:boolean) {
+    setOnlineImageryState(value)
+    try {localStorage.setItem(onlineMapPreference,value?'1':'0')} catch { /* The URL still retains the setting. */ }
+  }
   const [flatMap,setFlatMap]=useState(initialQuery.flat)
   const [basinModel,setBasinModel]=useState(initialQuery.model)
   const [helpOpen,setHelpOpen]=useState(false)
@@ -570,7 +580,7 @@ export default function App() {
         onAssess={(id,selectedYear)=>annualAssessment(id,selectedYear,undefined,Boolean(id))}
         onMonitor={openMonitoring} onManage={()=>changeScene('methods')} onResults={()=>changeScene('results')}/></Suspense>}
       {overview && data && <Suspense fallback={<p className="stage-message">正在准备监测总览</p>}><MonitoringOverview data={data} live={live} onContext={monitorContext}
-        onAssess={annualAssessment}
+        onAssess={annualAssessment} online={onlineImagery} onOnline={setOnlineImagery}
         onManage={()=>changeScene('methods')}/></Suspense>}
       {analysisWorkspace && <Suspense fallback={<p className="stage-message">正在准备生态研究工作区</p>}><AnalysisWorkspace compact={compact} tasks={ecologicalTasks}
         context={<>

@@ -27,7 +27,7 @@ export const monitoringQualityNames:Record<MonitoringQuality,string> = {
 }
 export type MonitoringView = {
   network:'project'|'noaa';element:string;search:string;zone:string;quality:string;station:string|null;
-  year:number;projectMetric:ProjectMetric;tab:'trend'|'comparison'|'table';flat:boolean;online:boolean;borders:boolean;bbox:string;comparisonDate:string
+  year:number;projectMetric:ProjectMetric;tab:'trend'|'comparison'|'table';flat:boolean;borders:boolean;bbox:string;comparisonDate:string
   model:boolean;lon:string;lat:string;zoom:string
 }
 export function readMonitoringQuery(search:string,years:number[],zones:string[]):MonitoringView {
@@ -45,13 +45,14 @@ export function readMonitoringQuery(search:string,years:number[],zones:string[])
     quality:Object.hasOwn(monitoringQualityNames,q.get('monitorQuality') ?? '')?q.get('monitorQuality')!:'all',
     station:q.has('monitorStation')?q.get('monitorStation') || null:q.get('station') || null,year:years.includes(year)?year:years.at(-1) ?? 2025,
     tab:q.get('monitorTab')==='comparison'?'comparison':q.get('monitorTab')==='table'?'table':'trend',
-    flat:q.get('monitorFlat')!=='0',online:q.get('monitorOnline')==='1',borders:q.get('monitorBorders')!=='0',
+    flat:q.get('monitorFlat')!=='0',borders:q.get('monitorBorders')!=='0',
     model,
     lon:savedCamera?lon!:'',lat:savedCamera?lat!:'',zoom:savedCamera?zoom!:'',
     bbox:validBox?box.join(','):'',comparisonDate:/^\d{4}-\d{2}-\d{2}$/.test(q.get('monitorComparisonDate') ?? '')?q.get('monitorComparisonDate')!:'',
   }
 }
 export function writeMonitoringQuery(view:MonitoringView,url:URL):URL {
+  url.searchParams.delete('monitorOnline')
   for(const [key,value] of Object.entries(view)) {
     const name='monitor'+key[0].toUpperCase()+key.slice(1)
     if(key==='station')url.searchParams.set(name,value===null?'':String(value))
