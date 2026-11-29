@@ -1,20 +1,34 @@
 {
-  "_DataTable-zrKjRggi.js": {
-    "file": "assets/DataTable-zrKjRggi.js",
+  "_DataTable-D0RfrwwO.js": {
+    "file": "assets/DataTable-D0RfrwwO.js",
     "name": "DataTable",
     "imports": [
       "index.html"
     ]
   },
-  "_locate-fixed-JRN2Yb3X.js": {
-    "file": "assets/locate-fixed-JRN2Yb3X.js",
+  "_check-0Gsi8zAQ.js": {
+    "file": "assets/check-0Gsi8zAQ.js",
+    "name": "check",
+    "imports": [
+      "index.html"
+    ]
+  },
+  "_file-check-corner-BDqznmAv.js": {
+    "file": "assets/file-check-corner-BDqznmAv.js",
+    "name": "file-check-corner",
+    "imports": [
+      "index.html"
+    ]
+  },
+  "_locate-fixed-XQOgiepR.js": {
+    "file": "assets/locate-fixed-XQOgiepR.js",
     "name": "locate-fixed",
     "imports": [
       "index.html"
     ]
   },
-  "_refresh-cw-6zJBwTjD.js": {
-    "file": "assets/refresh-cw-6zJBwTjD.js",
+  "_refresh-cw-CTQBBguM.js": {
+    "file": "assets/refresh-cw-CTQBBguM.js",
     "name": "refresh-cw",
     "imports": [
       "index.html"
@@ -24,8 +38,15 @@
     "file": "assets/rolldown-runtime-BLXQ4ufn.js",
     "name": "rolldown-runtime"
   },
-  "_vendor-maplibre-BlJ9WpRt.js": {
-    "file": "assets/vendor-maplibre-BlJ9WpRt.js",
+  "_sliders-horizontal-WN-fYqZZ.js": {
+    "file": "assets/sliders-horizontal-WN-fYqZZ.js",
+    "name": "sliders-horizontal",
+    "imports": [
+      "index.html"
+    ]
+  },
+  "_vendor-maplibre-nR523UOb.js": {
+    "file": "assets/vendor-maplibre-nR523UOb.js",
     "name": "vendor-maplibre",
     "css": [
       "assets/vendor-maplibre-qvkd0SPb.css"
@@ -39,7 +60,7 @@
     "src": "_vendor-maplibre-qvkd0SPb.css"
   },
   "index.html": {
-    "file": "assets/index-CZ58E57i.js",
+    "file": "assets/index-DligPCbe.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
@@ -57,16 +78,18 @@
       "src/ForecastPane.tsx",
       "src/ResearchCenter.tsx",
       "src/AnalysisWorkspace.tsx",
+      "src/MonitoringOverview.tsx",
+      "src/EcologicalDashboard.tsx",
       "src/saved-runs.ts",
       "src/export-view.ts",
       "src/assessment-export.ts"
     ],
     "css": [
-      "assets/index-BKzYj3Ac.css"
+      "assets/index-C8rHRKWf.css"
     ]
   },
   "node_modules/canvg/lib/index.es.js": {
-    "file": "assets/index.es-B0kPlvUB.js",
+    "file": "assets/index.es-mlKS-hiv.js",
     "name": "index.es",
     "src": "node_modules/canvg/lib/index.es.js",
     "isDynamicEntry": true,
@@ -91,7 +114,7 @@
     ]
   },
   "node_modules/jspdf/dist/jspdf.es.min.js": {
-    "file": "assets/jspdf.es.min-CJxvpzjo.js",
+    "file": "assets/jspdf.es.min-DwDfQaB_.js",
     "name": "jspdf.es.min",
     "src": "node_modules/jspdf/dist/jspdf.es.min.js",
     "isDynamicEntry": true,
@@ -110,7 +133,7 @@
     "src": "node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs"
   },
   "src/AnalysisWorkspace.tsx": {
-    "file": "assets/AnalysisWorkspace-B0jPVUPR.js",
+    "file": "assets/AnalysisWorkspace-Px8rrH4J.js",
     "name": "AnalysisWorkspace",
     "src": "src/AnalysisWorkspace.tsx",
     "isDynamicEntry": true,
@@ -119,36 +142,84 @@
     ]
   },
   "src/ArchivePane.tsx": {
-    "file": "assets/ArchivePane-K0QgQkiG.js",
+    "file": "assets/ArchivePane-BsZyCOrU.js",
     "name": "ArchivePane",
     "src": "src/ArchivePane.tsx",
     "isDynamicEntry": true,
     "imports": [
       "index.html",
-      "_DataTable-zrKjRggi.js"
+      "_DataTable-D0RfrwwO.js"
     ],
     "css": [
       "assets/ArchivePane-CUFmEcti.css"
     ]
   },
+  "src/ConnectionWorkspace.tsx": {
+    "file": "assets/ConnectionWorkspace-CAf0FUEV.js",
+    "name": "ConnectionWorkspace",
+    "src": "src/ConnectionWorkspace.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_refresh-cw-CTQBBguM.js",
+      "src/ResearchCenter.tsx",
+      "src/assessment-export.ts"
+    ],
+    "dynamicImports": [
+      "src/TerrainMap.tsx"
+    ]
+  },
+  "src/EcologicalDashboard.tsx": {
+    "file": "assets/EcologicalDashboard-B8OIAEhZ.js",
+    "name": "EcologicalDashboard",
+    "src": "src/EcologicalDashboard.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-BLXQ4ufn.js",
+      "index.html",
+      "_file-check-corner-BDqznmAv.js",
+      "_refresh-cw-CTQBBguM.js"
+    ],
+    "dynamicImports": [
+      "src/TerrainMap.tsx"
+    ],
+    "css": [
+      "assets/EcologicalDashboard-CUOgFsBk.css"
+    ],
+    "assets": [
+      "assets/dashboard-atmosphere-Cfu2k4em.png"
+    ]
+  },
   "src/EcologyPane.tsx": {
-    "file": "assets/EcologyPane-rG8JBF16.js",
+    "file": "assets/EcologyPane-BiYUnlVY.js",
     "name": "EcologyPane",
     "src": "src/EcologyPane.tsx",
     "isDynamicEntry": true,
     "imports": [
       "index.html",
-      "_locate-fixed-JRN2Yb3X.js",
+      "_check-0Gsi8zAQ.js",
+      "_locate-fixed-XQOgiepR.js",
       "src/assessment-export.ts",
       "src/saved-runs.ts",
-      "_DataTable-zrKjRggi.js"
+      "_DataTable-D0RfrwwO.js"
     ],
     "css": [
       "assets/EcologyPane-BjEolcAF.css"
     ]
   },
+  "src/FieldDataPanel.tsx": {
+    "file": "assets/FieldDataPanel-Bhw9dfl5.js",
+    "name": "FieldDataPanel",
+    "src": "src/FieldDataPanel.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "src/ResearchCenter.tsx",
+      "src/assessment-export.ts"
+    ]
+  },
   "src/FloodPane.tsx": {
-    "file": "assets/FloodPane-C0DKAzWW.js",
+    "file": "assets/FloodPane-DtkHxqlu.js",
     "name": "FloodPane",
     "src": "src/FloodPane.tsx",
     "isDynamicEntry": true,
@@ -160,76 +231,109 @@
     ]
   },
   "src/ForecastPane.tsx": {
-    "file": "assets/ForecastPane-B7UvOHTB.js",
+    "file": "assets/ForecastPane-BcudG5n1.js",
     "name": "ForecastPane",
     "src": "src/ForecastPane.tsx",
     "isDynamicEntry": true,
     "imports": [
       "index.html",
-      "_refresh-cw-6zJBwTjD.js",
+      "_refresh-cw-CTQBBguM.js",
       "src/assessment-export.ts"
     ]
   },
+  "src/MonitoringOverview.tsx": {
+    "file": "assets/MonitoringOverview-H8xxGXBX.js",
+    "name": "MonitoringOverview",
+    "src": "src/MonitoringOverview.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_check-0Gsi8zAQ.js",
+      "_refresh-cw-CTQBBguM.js",
+      "_sliders-horizontal-WN-fYqZZ.js",
+      "src/assessment-export.ts"
+    ],
+    "dynamicImports": [
+      "src/TerrainMap.tsx"
+    ],
+    "css": [
+      "assets/MonitoringOverview-C-p3fR4I.css"
+    ]
+  },
   "src/QualityResponse.tsx": {
-    "file": "assets/QualityResponse-7FI6oE8b.js",
+    "file": "assets/QualityResponse-DrRXQKFz.js",
     "name": "QualityResponse",
     "src": "src/QualityResponse.tsx",
     "isDynamicEntry": true,
     "imports": [
       "index.html",
-      "_DataTable-zrKjRggi.js"
+      "_DataTable-D0RfrwwO.js"
     ],
     "css": [
       "assets/QualityResponse-BLSl3lh5.css"
     ]
   },
   "src/ResearchCenter.tsx": {
-    "file": "assets/ResearchCenter-d4jbJcj7.js",
+    "file": "assets/ResearchCenter-N97iMky_.js",
     "name": "ResearchCenter",
     "src": "src/ResearchCenter.tsx",
     "isDynamicEntry": true,
     "imports": [
       "index.html",
-      "_refresh-cw-6zJBwTjD.js",
+      "_file-check-corner-BDqznmAv.js",
+      "_refresh-cw-CTQBBguM.js",
+      "_sliders-horizontal-WN-fYqZZ.js",
       "src/assessment-export.ts",
       "src/saved-runs.ts"
     ],
     "dynamicImports": [
+      "src/ConnectionWorkspace.tsx",
+      "src/FieldDataPanel.tsx",
       "src/export-view.ts"
+    ],
+    "css": [
+      "assets/ResearchCenter-C1dsy5ad.css"
     ]
   },
   "src/TerrainMap.tsx": {
-    "file": "assets/TerrainMap-BPdZmZD5.js",
+    "file": "assets/TerrainMap-Dk2cE6hp.js",
     "name": "TerrainMap",
     "src": "src/TerrainMap.tsx",
     "isDynamicEntry": true,
     "imports": [
       "index.html",
-      "_locate-fixed-JRN2Yb3X.js",
-      "_vendor-maplibre-BlJ9WpRt.js"
+      "_locate-fixed-XQOgiepR.js",
+      "_vendor-maplibre-nR523UOb.js"
+    ],
+    "css": [
+      "assets/TerrainMap-0hFeecOX.css"
     ]
   },
   "src/WarningPane.tsx": {
-    "file": "assets/WarningPane-DIGgncoU.js",
+    "file": "assets/WarningPane-BQTT7pIH.js",
     "name": "WarningPane",
     "src": "src/WarningPane.tsx",
     "isDynamicEntry": true,
     "imports": [
       "index.html",
-      "_DataTable-zrKjRggi.js"
+      "_DataTable-D0RfrwwO.js"
     ],
     "css": [
       "assets/WarningPane-DJP2VFjO.css"
     ]
   },
   "src/assessment-export.ts": {
-    "file": "assets/assessment-export-0lNlW-uc.js",
+    "file": "assets/assessment-export-B3kakLwc.js",
     "name": "assessment-export",
     "src": "src/assessment-export.ts",
     "isDynamicEntry": true
   },
+  "src/assets/dashboard-atmosphere.png": {
+    "file": "assets/dashboard-atmosphere-Cfu2k4em.png",
+    "src": "src/assets/dashboard-atmosphere.png"
+  },
   "src/export-view.ts": {
-    "file": "assets/export-view-Cw_l9XAN.js",
+    "file": "assets/export-view-DV4icn1E.js",
     "name": "export-view",
     "src": "src/export-view.ts",
     "isDynamicEntry": true,
@@ -243,20 +347,20 @@
     ]
   },
   "src/operations.tsx": {
-    "file": "assets/operations-C-z1b1l_.js",
+    "file": "assets/operations-YIXnnx0Q.js",
     "name": "operations",
     "src": "src/operations.tsx",
     "isDynamicEntry": true,
     "imports": [
       "index.html",
-      "_DataTable-zrKjRggi.js"
+      "_DataTable-D0RfrwwO.js"
     ],
     "css": [
       "assets/operations-CJSKxrV7.css"
     ]
   },
   "src/saved-runs.ts": {
-    "file": "assets/saved-runs-CEzx3Pbi.js",
+    "file": "assets/saved-runs-DncY4DIb.js",
     "name": "saved-runs",
     "src": "src/saved-runs.ts",
     "isDynamicEntry": true,

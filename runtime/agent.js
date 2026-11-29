@@ -13,6 +13,8 @@ import { readScientificSummary } from "./scientific.js";
 
 
 
+
+
 const intents = new Set        (["assess", "locate", "evidence", "soil", "amend", "help"]);
 const number = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
 
@@ -69,6 +71,15 @@ export async function runEcologyAgent(input                         , context   
   }
   const prompt = input.prompt.trim();
   const { stations, sourceData } = context;
+  if(/Sentinel|卫星影像|近期植被|最新植被|更新.*植被/iu.test(prompt) && /更新|计算|检索|处理|获取|查看|最新/u.test(prompt) && context.submitRemote) {
+    if(/AI\s*Earth/iu.test(prompt))return {mode:'local'         ,answer:'AI Earth 的账号授权和算子尚未验证。请在数据管理导出 AOI 并配置授权后执行；当前可直接执行的遥感计算端为开放 Sentinel-2。',evidence:[],action:{type:'showData'}};
+    const chosen=matchStation(stations,prompt) ?? stations.find(station=>station.id===input.stationId)
+    const bbox=input.scope==='bbox' && typeof input.bbox==='string'?input.bbox.split(',').map(Number):undefined
+    if(!chosen && !bbox)return {mode:'local'         ,answer:'请指定项目站（例如石鼓）或不超过 0.3° × 0.3° 的区域，才能提交真实影像处理。',evidence:[],action:{type:'showData'}};
+    const job=await context.submitRemote(chosen?.id ?? '',bbox)
+    return {mode:'local'         ,answer:'已提交 '+job.name+' 的真实 Sentinel-2 取数与 NDVI 处理任务。将在数据管理显示实际进度、观测时间、掩膜和有效覆盖；失败会保留原因，不生成替代数值。',
+      evidence:[{label:'真实遥感任务 '+job.id,detail:job.stage,url:'/api/remote-sensing/jobs/'+job.id}],action:{type:'showData'}};
+  }
   const rule = localIntent(prompt);
   const proposed = await interpret(prompt, stations);
   const mode = proposed ? "ollama"          : "local"         ;
