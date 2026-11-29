@@ -1,8 +1,8 @@
-# 金沙江生态研究工作台 0.3.1
+# 金沙江生态研究工作台 0.3.2
 
 同一套产品支持网页使用和 Windows 便携软件启动。工作台围绕“选范围 → 核对资料 → 读取结果 → 保存证据”组织，不需要先理解大量专题图标。
 
-公开网站：[金沙江生态工作台](https://whywhy-web.github.io/jinsha2026/)。Windows 软件与网页分发包：[0.3.1 下载页](https://github.com/WhyWHY-Web/jinsha2026/releases/tag/v0.3.1)。
+打开公开网站或下载 Windows 便携包和静态网页包。 [金沙江生态工作台](https://whywhy-web.github.io/jinsha2026/) · [最新版下载页](https://github.com/WhyWHY-Web/jinsha2026/releases/latest)
 
 ## 开始使用
 
@@ -137,7 +137,7 @@ EOX 在线影像适用于本项目非商业研究，署名和 [CC BY-NC-SA 4.0 �
 导出前先启动最新后端，输出目录必须为空：
 
 ```powershell
-npm.cmd run export:web -- --output ../dist/Jinsha-Workbench-Web-0.3.1 --origin http://127.0.0.1:8732
+npm.cmd run export:web -- --output ../dist/Jinsha-Workbench-Web-0.3.2 --origin http://127.0.0.1:8732
 ```
 
 不传 `--output` 时在 `releases/` 创建带时间戳的独立目录。静态目录应放到 HTTP(S) 服务器，不能直接双击 `index.html` 代替服务。此命令只导出同一产品，不另建展示网站或自动改变既有线上发布。
@@ -146,7 +146,7 @@ Windows 打包使用本机 Python 标准库和 Windows .NET Framework 编译器�
 
 ```powershell
 python tools/package_windows.py --preflight
-python tools/package_windows.py --output ../dist/Jinsha-Workbench-Windows-x64-0.3.1.zip
+python tools/package_windows.py --output ../dist/Jinsha-Workbench-Windows-x64-0.3.2.zip
 ```
 
 ZIP 内 `BUILD.json` 记录版本、Git 提交、未提交修改标记、构建时间及文件 SHA-256。ZIP 同级生成校验文件。原数据根保持原位；不提交运行 SQLite、采集快照、二进制资料或切片。

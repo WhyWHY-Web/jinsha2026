@@ -4,7 +4,7 @@
 
 - **公开网站**：[打开最新版工作台](https://whywhy-web.github.io/jinsha2026/)（公开基准资料与发布快照）。
 - **网页运行**：在 `新工作台/` 构建并启动服务，浏览器访问 `http://127.0.0.1:8732/`。
-- **Windows 软件**：从 [0.3.1 下载页](https://github.com/WhyWHY-Web/jinsha2026/releases/tag/v0.3.1) 获取，完整解压 `dist/Jinsha-Workbench-Windows-x64-0.3.1.zip`，双击其中的启动程序。包内包含 Node.js 运行时与离线研究资料。
+- **Windows 软件**：从 [最新版下载页](https://github.com/WhyWHY-Web/jinsha2026/releases/latest) 获取，完整解压 Windows ZIP，再双击其中的启动程序。包内包含 Node.js 运行时与离线研究资料。
 - **静态网页分发**：`新工作台/scripts/export_web.mjs` 导出同一产品的只读版本，可放到静态网站服务器。
 
 ```powershell
