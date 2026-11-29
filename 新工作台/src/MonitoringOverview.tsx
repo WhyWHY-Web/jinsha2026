@@ -1,10 +1,11 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Check, Database, Download, Filter, Layers3, Leaf, LockKeyhole, MapPin, RefreshCw, Search, SlidersHorizontal, UnlockKeyhole, X } from 'lucide-react'
 import type { Dashboard, Point, Series, Station, StationMark } from './data'
 import type { LiveStatus, ObservationSnapshot } from '../server/live-types'
 import { dateTime, freshnessNames, type useLiveStatus } from './live-state'
 import { TrendChart } from './TrendChart'
 import { csvField, downloadText } from './assessment-export'
+import type { CameraView } from './view-query'
 import { monitoringQualityNames, observationRow, projectRow, projectMetrics, readMonitoringQuery, writeMonitoringQuery, type AnnualLayer, type ProjectMetric, type MonitoringQuality } from './monitoring-data'
 import './monitoring.css'
 
@@ -12,6 +13,12 @@ const TerrainMap=lazy(()=>import('./TerrainMap').then(module=>({default:module.T
 const fmt=(value:number|null|undefined,digits=3)=>value==null?'—':value.toLocaleString('zh-CN',{maximumFractionDigits:digits})
 const statusVersion=(status:LiveStatus|null)=>status?.sources.map(source=>[source.id,source.contentHash,source.state].join(':')).join('|') ?? ''
 const qualityColor:Record<MonitoringQuality,string>={archive:'#77d8b6',fresh:'#77d8b6',delayed:'#e8bc78',failed:'#ed9f95',missing:'#a8b7c4'}
+
+async function readMonitoring<T>(url:string, signal:AbortSignal):Promise<T> {
+  const response=await fetch(url,{signal})
+  if(!response.ok)throw new Error('数据读取失败（'+response.status+'）')
+  return response.json()
+}
 
 export type MonitoringScope={bbox:string;region:string;stationIds:string[]}
 
@@ -29,61 +36,86 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext}:{
   const [observations,setObservations]=useState<ObservationSnapshot|null>(null)
   const [layer,setLayer]=useState<AnnualLayer|null>(null)
   const [series,setSeries]=useState<{id:string;metric:ProjectMetric;data:Series}|null>(null)
-  const [error,setError]=useState(''),[busy,setBusy]=useState(true),[retry,setRetry]=useState(0)
+  const [observationsBusy,setObservationsBusy]=useState(true),[observationsError,setObservationsError]=useState('')
+  const [layerBusy,setLayerBusy]=useState(true),[layerError,setLayerError]=useState('')
+  const [retry,setRetry]=useState(0)
   const [locked,setLocked]=useState<{status:LiveStatus|null;data:Dashboard;at:string}|null>(null)
   const [tab,setTab]=useState(initial.tab)
   const [flat,setFlat]=useState(initial.flat),[online,setOnline]=useState(initial.online),[borders,setBorders]=useState(initial.borders)
+  const [model,setModel]=useState(initial.model)
+  const [mapCamera,setMapCamera]=useState(()=>({lon:initial.lon,lat:initial.lat,zoom:initial.zoom}))
+  const rememberCamera=useCallback(({lon,lat,zoom}:CameraView)=>{
+    const next={lon:lon.toFixed(5),lat:lat.toFixed(5),zoom:zoom.toFixed(2)}
+    setMapCamera(current=>current.lon===next.lon && current.lat===next.lat && current.zoom===next.zoom?current:next)
+  },[])
   const [focusTick,setFocusTick]=useState(0),[bbox,setBbox]=useState(initial.bbox),[drawing,setDrawing]=useState(false)
   const [comparisonDate,setComparisonDate]=useState(initial.comparisonDate)
   const currentData=locked?.data ?? data, status=locked?locked.status:live.status
   const version=statusVersion(live.status)
+  const observationsVersion=live.status?.sources.find(source=>source.id==='ghcn')?.contentHash
   const newVersion=Boolean(locked && statusVersion(locked.status)!==version)
   const layerCurrent=layer?.year===year && layer.metric===projectMetric?layer:null
   const meta=projectMetrics[projectMetric],digits=network==='project'?meta.digits:1
+  const busy=!locked && (network==='project'?layerBusy:observationsBusy)
+  const lockBusy=!locked && (layerBusy || observationsBusy)
+  const error=[observationsError,layerError && meta.name+layerError].filter(Boolean).join('；')
   const hasSeries=['ndvi','temperature','precipitation','evapotranspiration'].includes(projectMetric)
   useEffect(()=>{
-    const url=writeMonitoringQuery({network,element,projectMetric,search,zone,quality,station:selectedId,year,tab,flat,online,borders,bbox,comparisonDate},new URL(window.location.href))
-    window.history.replaceState(null,'',url)
-  },[network,element,projectMetric,search,zone,quality,selectedId,year,tab,flat,online,borders,bbox,comparisonDate])
+    const url=writeMonitoringQuery({network,element,projectMetric,search,zone,quality,station:selectedId,year,tab,flat,online,borders,bbox,comparisonDate,model,...mapCamera},new URL(window.location.href))
+    if(url.href!==window.location.href)window.history.replaceState(null,'',url)
+  },[network,element,projectMetric,search,zone,quality,selectedId,year,tab,flat,online,borders,bbox,comparisonDate,model,mapCamera])
   useEffect(()=>{
     if(locked)return
     const controller=new AbortController()
-    setBusy(true);setError('')
-    const read=async(url:string)=>{const response=await fetch(url,{signal:controller.signal});if(!response.ok)throw new Error('数据读取失败（'+response.status+'）');return response.json()}
-    Promise.allSettled([read('/api/live/observations'),read('/api/monitoring/annual?year='+year+'&metric='+projectMetric)]).then(results=>{
-      if(controller.signal.aborted)return
-      const failures:string[]=[]
-      if(results[0].status==='fulfilled')setObservations(results[0].value.snapshot)
-      else failures.push('NOAA 观测未能读取')
-      if(results[1].status==='fulfilled')setLayer(results[1].value)
-      else {setLayer(null);failures.push(meta.name+'图层未能读取')}
-      setError(failures.join('；'));setBusy(false)
-    })
+    setObservationsBusy(true)
+    setObservationsError('')
+    readMonitoring<{snapshot:ObservationSnapshot|null}>('/api/live/observations',controller.signal)
+      .then(({snapshot})=>{if(!controller.signal.aborted)setObservations(snapshot)})
+      .catch(()=>{if(!controller.signal.aborted)setObservationsError('NOAA 观测未能读取')})
+      .finally(()=>{if(!controller.signal.aborted)setObservationsBusy(false)})
     return ()=>controller.abort()
-  },[version,year,projectMetric,retry,locked])
+  },[observationsVersion,retry,locked])
+  useEffect(()=>{
+    if(locked)return
+    const controller=new AbortController()
+    setLayerBusy(true)
+    setLayerError('')
+    readMonitoring<AnnualLayer>('/api/monitoring/annual?year='+year+'&metric='+projectMetric,controller.signal)
+      .then(payload=>{if(!controller.signal.aborted)setLayer(payload)})
+      .catch(()=>{if(!controller.signal.aborted){setLayer(null);setLayerError('图层未能读取')}})
+      .finally(()=>{if(!controller.signal.aborted)setLayerBusy(false)})
+    return ()=>controller.abort()
+  },[year,projectMetric,version,retry,locked,data])
   useEffect(()=>{
     if(locked || network!=='project' || !selectedId || !hasSeries)return
     const controller=new AbortController()
-    fetch('/api/series?station='+encodeURIComponent(selectedId)+'&metric='+projectMetric,{signal:controller.signal}).then(async response=>{
-      if(!response.ok)throw new Error('序列读取失败')
-      const payload=await response.json();if(!controller.signal.aborted)setSeries({id:selectedId,metric:projectMetric,data:payload})
-    }).catch(()=>{if(!controller.signal.aborted)setSeries(null)})
+    readMonitoring<Series>('/api/series?station='+encodeURIComponent(selectedId)+'&metric='+projectMetric,controller.signal)
+      .then(payload=>{if(!controller.signal.aborted)setSeries({id:selectedId,metric:projectMetric,data:payload})})
+      .catch(()=>{if(!controller.signal.aborted)setSeries(null)})
     return ()=>controller.abort()
-  },[selectedId,network,projectMetric,version,locked])
+  },[selectedId,network,projectMetric,hasSeries,version,retry,locked,data])
   const projects=useMemo(()=>currentData.stations.map(station=>projectRow(station,layerCurrent?.values ?? {},year,layerCurrent?.source,projectMetric)),[currentData.stations,layerCurrent,year,projectMetric])
-  const noaa=useMemo(()=>observations?.stations.map(station=>({...observationRow(station,element,locked?Date.parse(locked.at):Date.now()),source:observations.source})) ?? [],[observations,element,version,locked,live.checkedAt])
+  const observationAt=locked?Date.parse(locked.at):live.checkedAt
+  const noaa=useMemo(()=>{
+    const now=observationAt || Date.now()
+    return observations?.stations.map(station=>({...observationRow(station,element,now),source:observations.source})) ?? []
+  },[observations,element,observationAt])
   const allRows=network==='project'?projects:noaa
   const mapStations=useMemo(()=>network==='project'?currentData.stations:(observations?.stations.map(station=>observationRow(station,'TAVG').station) ?? []),[network,currentData.stations,observations])
   const zones=[...new Set(currentData.stations.map(station=>station.zone))]
-  const bounds=bbox?bbox.split(',').map(Number):null
-  const rows=allRows.filter(row=>(zone==='all' || network==='noaa' || row.station.zone===zone) && (quality==='all' || row.quality===quality)
-    && (!search || [row.station.name,row.id,row.station.zone].some(value=>value.toLowerCase().includes(search.toLowerCase())))
-    && (!bounds || row.station.lon>=bounds[0] && row.station.lat>=bounds[1] && row.station.lon<=bounds[2] && row.station.lat<=bounds[3]))
+  const rows=useMemo(()=>{
+    const bounds=bbox?bbox.split(',').map(Number):null
+    const keyword=search.toLowerCase()
+    return allRows.filter(row=>(zone==='all' || network==='noaa' || row.station.zone===zone) && (quality==='all' || row.quality===quality)
+      && (!keyword || [row.station.name,row.id,row.station.zone].some(value=>value.toLowerCase().includes(keyword)))
+      && (!bounds || row.station.lon>=bounds[0] && row.station.lat>=bounds[1] && row.station.lon<=bounds[2] && row.station.lat<=bounds[3]))
+  },[allRows,bbox,network,quality,search,zone])
+  const mapStationIds=useMemo(()=>rows.map(row=>row.id),[rows])
   const selected=rows.find(row=>row.id===selectedId) ?? null
-  const assessmentScope={bbox,region:zone==='all'?'':zone,stationIds:rows.map(row=>row.id)}
+  const assessmentScope={bbox,region:zone==='all'?'':zone,stationIds:mapStationIds}
   const needsStation=network==='project' && (zone!=='all' || rows.length!==allRows.length) && !selected && !bbox
   useEffect(()=>onContext(selected?.network==='project'?selected.id:null,year,network==='project'?bbox:'',needsStation),[onContext,selected?.id,network,year,bbox,needsStation])
-  const validRows=rows.filter(row=>row.value!==null)
+  const validRows=useMemo(()=>rows.filter(row=>row.value!==null),[rows])
   const average=validRows.length?validRows.reduce((sum,row)=>sum+row.value!,0)/validRows.length:null
   const noaaSelected=observations?.stations.find(station=>'noaa:'+station.id===selected?.id)
   const latestDates=[...new Set(rows.map(row=>row.time).filter(time=>/^\d{4}-\d{2}-\d{2}$/.test(time)))].sort()
@@ -95,14 +127,23 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext}:{
   const compareRows=network==='project'?rows:rows.map(row=>{
     const station=observations!.stations.find(station=>'noaa:'+station.id===row.id)!
     const record=station.recent.find(record=>record.element===element && record.date===compareAt)
-    return {...observationRow({...station,latest:record?{[element]:record}:{}},element,locked?Date.parse(locked.at):Date.now()),source:observations!.source,time:compareAt || '无共同日期'}
+    return {...observationRow({...station,latest:record?{[element]:record}:{}},element,observationAt || Date.now()),source:observations!.source,time:compareAt || '无共同日期'}
   })
   const metric=network==='project'?meta.name:element==='PRCP'?'日降水量':'日均气温'
   const unit=network==='project'?meta.unit:element==='PRCP'?'mm':'°C'
-  const min=Math.min(...validRows.map(row=>row.value!)),max=Math.max(...validRows.map(row=>row.value!))
-  const marks=Object.fromEntries(rows.map(row=>[row.id,{reading:fmt(row.value,digits)+(row.value===null?'':' '+row.unit),color:network==='project' && row.value!==null?'hsl('+ (31+131*(max===min ? .5 :(row.value-min)/(max-min)))+' 75% 65%)':qualityColor[row.quality]}])) as Record<string,StationMark>
+  const marks=useMemo<Record<string,StationMark>>(()=>{
+    const values=validRows.map(row=>row.value!)
+    const min=Math.min(...values),max=Math.max(...values)
+    return Object.fromEntries(rows.map(row=>{
+      const reading=fmt(row.value,digits)+(row.value===null?'':' '+row.unit)
+      const color=network==='project' && row.value!==null
+        ? 'hsl('+(31+131*(max===min ? .5 :(row.value-min)/(max-min)))+' 75% 65%)'
+        : qualityColor[row.quality]
+      return [row.id,{reading,color}]
+    }))
+  },[rows,validRows,digits,network])
   function changeNetwork(next:'project'|'noaa') {setNetwork(next);setSelectedId(null);setZone('all');setQuality('all');setBbox('');setDrawing(false)}
-  function choose(station:Station) {setSelectedId(station.id);setFocusTick(tick=>tick+1)}
+  const choose=useCallback((station:Station)=>{setSelectedId(station.id);setFocusTick(tick=>tick+1)},[])
   function exportRows() {
     const header=['站点ID','站名','站网','经度','纬度','指标','数值','单位','原生时间','来源','质量状态','数据模式','快照时间']
     const values=(tab==='comparison'?compareRows:rows).map(row=>[row.id,row.station.name,row.network==='project'?'项目站':'NOAA',row.station.lon,row.station.lat,metric,row.value,row.unit,row.time,row.source,monitoringQualityNames[row.quality],locked?'浏览器锁定快照':'跟随最新',locked?.at ?? status?.asOf ?? '未提供'])
@@ -111,7 +152,7 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext}:{
   return <section className="monitor-overview" aria-label="监测总览">
     <header className="monitor-context">
       <div className="monitor-context-title"><span className="monitor-kicker">EXPLORE · COMPARE · VERIFY</span><h2>监测检索与指标对比</h2><p>选指标与年份 → 点击站点联动地图和证据 → 导出明细或进入评估。</p></div>
-      <div className="monitor-context-actions"><button type="button" className={locked?'is-locked':'is-following'} disabled={busy} onClick={()=>locked?setLocked(null):setLocked({status:live.status,data,at:new Date().toISOString()})}>{locked?<LockKeyhole size={16}/>:<RefreshCw size={16}/>} {locked?'已锁定当前快照':'跟随最新'}</button><button type="button" onClick={exportRows} disabled={busy || !rows.length}><Download size={16}/>导出明细</button></div>
+      <div className="monitor-context-actions"><button type="button" className={locked?'is-locked':'is-following'} disabled={lockBusy} onClick={()=>locked?setLocked(null):setLocked({status:live.status,data,at:new Date().toISOString()})}>{locked?<LockKeyhole size={16}/>:<RefreshCw size={16}/>} {locked?'已锁定当前快照':'跟随最新'}</button><button type="button" onClick={exportRows} disabled={busy || !rows.length}><Download size={16}/>导出明细</button></div>
     </header>
     <details className="monitor-source-details"><summary>资料状态与更新说明{live.error?' · 连接中断':status?.mode==='snapshot'?' · 发布快照':' · 历史档案与近期观测分开显示'}</summary><p>{status?.sources.find(source=>source.id==='ghcn')?.detail} 年度指标按实际资料年份展示，固定背景不随年份变化。</p></details>
     {locked && <div className="monitor-banner" role="status"><LockKeyhole size={16}/><span>{newVersion?'有新资料版本。当前仍显示锁定的浏览器快照。':'当前数据已冻结于本浏览器，刷新页面后需重新锁定。'} 锁定于 {dateTime(locked.at)}</span><button type="button" onClick={()=>setLocked(null)}><UnlockKeyhole size={15}/>跟随最新</button></div>}
@@ -140,7 +181,9 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext}:{
       </aside>
       <section className="monitor-map monitor-card" aria-label="联动地图">
         <div className="monitor-card-title"><h3><Layers3 size={17}/>{bbox?'框选研究区域':zone==='all'?'金沙江流域':zone}</h3><div><button type="button" aria-pressed={drawing} onClick={()=>setDrawing(!drawing)}><Filter size={15}/>{drawing?'取消框选':'地图框选'}</button>{bbox && <button type="button" onClick={()=>setBbox('')}>清除范围</button>}</div></div>
-        <div className="monitor-map-canvas"><Suspense fallback={<p className="monitor-empty">正在加载地理视图…</p>}><TerrainMap initialModel={false} config={currentData.map} stations={mapStations} selected={selected?.station ?? null} scene="overview" relief rivers border={borders} expanded entire onSelect={choose} marks={marks} stationIds={rows.map(row=>row.id)} focusTick={focusTick} online={online} flat={flat} onFlatChange={setFlat} drawing={drawing} bbox={bbox || undefined} onBounds={value=>{setBbox(value);setSelectedId(null);setDrawing(false)}}/></Suspense></div>
+        <div className="monitor-map-canvas"><Suspense fallback={<p className="monitor-empty">正在加载地理视图…</p>}><TerrainMap initialModel={initial.model} onModelChange={setModel}
+          initialView={initial.zoom?{lon:Number(initial.lon),lat:Number(initial.lat),zoom:Number(initial.zoom)}:null} onViewChange={rememberCamera}
+          config={currentData.map} stations={mapStations} selected={selected?.station ?? null} scene="overview" relief rivers border={borders} expanded entire onSelect={choose} marks={marks} stationIds={mapStationIds} focusTick={focusTick} online={online} flat={flat} onFlatChange={setFlat} drawing={drawing} bbox={bbox || undefined} onBounds={value=>{setBbox(value);setSelectedId(null);setDrawing(false)}}/></Suspense></div>
         <div className="monitor-map-bottom"><div className="monitor-map-key">{network==='project'?<><span><i style={{background:'hsl(31 82% 62%)'}}/>低值</span><span><i style={{background:'hsl(162 82% 62%)'}}/>高值</span></>:<><span><i style={{background:qualityColor.fresh}}/>近三日</span><span><i style={{background:qualityColor.delayed}}/>延迟</span></>}<span><i style={{background:qualityColor.missing}}/>缺测</span></div><label><input type="checkbox" checked={borders} onChange={event=>setBorders(event.target.checked)}/>子流域</label><label><input type="checkbox" checked={online} onChange={event=>setOnline(event.target.checked)}/>在线增强</label></div>
       </section>
       <aside className="monitor-insights">

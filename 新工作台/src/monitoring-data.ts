@@ -28,11 +28,16 @@ export const monitoringQualityNames:Record<MonitoringQuality,string> = {
 export type MonitoringView = {
   network:'project'|'noaa';element:string;search:string;zone:string;quality:string;station:string|null;
   year:number;projectMetric:ProjectMetric;tab:'trend'|'comparison'|'table';flat:boolean;online:boolean;borders:boolean;bbox:string;comparisonDate:string
+  model:boolean;lon:string;lat:string;zoom:string
 }
 export function readMonitoringQuery(search:string,years:number[],zones:string[]):MonitoringView {
   const q=new URLSearchParams(search), year=Number(q.get('monitorYear') ?? q.get('year'))
   const box=(q.get('monitorBbox') ?? '').split(',').map(Number)
   const validBox=box.length===4 && box.every(Number.isFinite) && box[0]>=-180 && box[2]<=180 && box[1]>=-85 && box[3]<=85 && box[0]<box[2] && box[1]<box[3]
+  const model=q.get('monitorModel')==='1'
+  const lon=q.get('monitorLon'),lat=q.get('monitorLat'),zoom=q.get('monitorZoom')
+  const validCamera=(value:string|null,min:number,max:number)=>value!==null && value.trim()!=='' && Number(value)>=min && Number(value)<=max
+  const savedCamera=validCamera(lon,-180,180) && validCamera(lat,-85,85) && validCamera(zoom,0,16)
   return {
     network:q.get('monitorNetwork')==='noaa'?'noaa':'project',element:q.get('monitorElement')==='PRCP'?'PRCP':'TAVG',
     projectMetric:Object.hasOwn(projectMetrics,q.get('monitorProjectMetric') ?? '')?q.get('monitorProjectMetric') as ProjectMetric:'ndvi',
@@ -41,6 +46,8 @@ export function readMonitoringQuery(search:string,years:number[],zones:string[])
     station:q.has('monitorStation')?q.get('monitorStation') || null:q.get('station') || null,year:years.includes(year)?year:years.at(-1) ?? 2025,
     tab:q.get('monitorTab')==='comparison'?'comparison':q.get('monitorTab')==='table'?'table':'trend',
     flat:q.get('monitorFlat')!=='0',online:q.get('monitorOnline')==='1',borders:q.get('monitorBorders')!=='0',
+    model,
+    lon:savedCamera?lon!:'',lat:savedCamera?lat!:'',zoom:savedCamera?zoom!:'',
     bbox:validBox?box.join(','):'',comparisonDate:/^\d{4}-\d{2}-\d{2}$/.test(q.get('monitorComparisonDate') ?? '')?q.get('monitorComparisonDate')!:'',
   }
 }

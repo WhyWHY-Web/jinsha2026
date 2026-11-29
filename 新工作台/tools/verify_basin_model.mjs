@@ -3,6 +3,7 @@ import { cutElevation,mercator,modelBoundary,MODEL_FLOOR,tilePolygons } from '..
 import { modelTile } from '../server/model-terrain.ts'
 import { readViewQuery,writeViewQuery } from '../src/view-query.ts'
 import { readMonitoringQuery,writeMonitoringQuery } from '../src/monitoring-data.ts'
+import { createTileCache } from '../src/basin-tile-cache.ts'
 
 assert.deepEqual(mercator(0,0),[.5,.5])
 assert.ok(mercator(100,35)[1]<mercator(100,25)[1],'北侧像元必须位于上方')
@@ -40,4 +41,42 @@ assert.equal(monitoring.online,false)
 assert.equal(readMonitoringQuery('?monitorOnline=1',[2025],[]).online,true)
 const monitoringLink=writeMonitoringQuery({...monitoring,online:true},new URL('https://example.org'))
 assert.equal(readMonitoringQuery(monitoringLink.search,[2025],[]).online,true)
-console.log('Verified basin extent/holes, tile selection, exact in-basin DEM preservation, bounded terrain proxy, explicit online tiles and 2D/3D URL round-trips.')
+
+const readTile=createTileCache(2)
+const first=new AbortController(),second=new AbortController()
+let rendered=0,workSignal,finish
+const delayed=signal=>{
+  rendered++
+  workSignal=signal
+  return new Promise(resolve=>{finish=resolve})
+}
+const one=readTile('shared',first.signal,delayed)
+const two=readTile('shared',second.signal,delayed)
+await Promise.resolve()
+assert.equal(rendered,1,'高程和晕渲同时请求同一瓦片只渲染一次')
+first.abort()
+await assert.rejects(one,{name:'AbortError'})
+assert.equal(workSignal.aborted,false,'另一张图层仍在等待同一瓦片')
+finish(new Blob(['a']))
+assert.equal(await (await two).text(),'a')
+assert.equal(await (await readTile('shared',second.signal,delayed)).text(),'a')
+assert.equal(rendered,1,'重复导航复用已完成的瓦片')
+
+const encode=async()=>new Blob(['b'])
+await readTile('other',second.signal,encode)
+await readTile('shared',second.signal,delayed)
+await readTile('new',second.signal,encode)
+assert.equal(await (await readTile('shared',second.signal,delayed)).text(),'a','保留最近访问的瓦片')
+assert.equal(await (await readTile('other',second.signal,async()=>new Blob(['c']))).text(),'c','达到字节上限时淘汰旧瓦片')
+
+const cancelled=new AbortController()
+const abandoned=readTile('abandoned',cancelled.signal,delayed)
+await Promise.resolve()
+cancelled.abort()
+await assert.rejects(abandoned,{name:'AbortError'})
+assert.equal(workSignal.aborted,true,'最后一个等待者取消时停止底层请求')
+finish(new Blob(['x']))
+assert.equal(await (await readTile('abandoned',second.signal,encode)).text(),'b','取消结果不会写入缓存')
+await assert.rejects(readTile('failed',second.signal,async()=>{throw new Error('offline')}),/offline/)
+assert.equal(await (await readTile('failed',second.signal,encode)).text(),'b','下载失败后允许重试')
+console.log('Verified basin geometry and DEM samples, map URLs, shared tile deduplication, cancellation and bounded cache eviction.')

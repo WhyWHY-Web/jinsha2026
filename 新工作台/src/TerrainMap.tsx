@@ -85,7 +85,7 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
   selectedId.current = selected?.id
   const pulseTimer = useRef<number | undefined>(undefined)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
-  const [heading, setHeading] = useState(camera.bearing)
+  const compass=useRef<SVGSVGElement>(null)
   const flatChange=useRef(onFlatChange);flatChange.current=onFlatChange
   const drawingNow=useRef(drawing);drawingNow.current=drawing
   const boundsChoice=useRef(onBounds);boundsChoice.current=onBounds
@@ -125,6 +125,7 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
         [config.context.bounds[0],config.context.bounds[1]]
       ] as [[number,number],[number,number],[number,number],[number,number]]
     }
+    const mapLayerVisibility:'none'|'visible'=modelNow.current?'none':'visible'
     const style: StyleSpecification = {
       version: 8,
       sources: {
@@ -135,21 +136,22 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
         satellite: { type:'image', url:config.fallbackImageUrl, coordinates:[[west,north],[east,north],[east,south],[west,south]] },
         ...(config.onlineImagery ? {'detail-imagery':{type:'raster' as const,tiles:[config.onlineImagery.url],tileSize:256,minzoom:7,maxzoom:config.onlineImagery.maxZoom}} : {}),
         ...(contextImage ? { context:contextImage } : {}),
-        rivers: { type:'geojson', data:config.riverUrl },
-        basin: { type:'geojson', data:config.basinUrl }
+        rivers: { type:'geojson', data:config.riverUrl,maxzoom:13 },
+        basin: { type:'geojson', data:config.basinUrl,maxzoom:13 }
       },
       layers: [
         { id:'sky-floor', type:'background', paint:{'background-color':'#09172a'} },
-        ...(contextImage ? [{ id:'context-relief', type:'raster' as const, source:'context', paint:{'raster-opacity':.88} }] : []),
-        { id:'relief', type:'hillshade', source:'dem-shade', paint:{
+        ...(contextImage ? [{ id:'context-relief', type:'raster' as const, source:'context',layout:{visibility:mapLayerVisibility},paint:{'raster-opacity':.88} }] : []),
+        { id:'relief', type:'hillshade', source:'dem-shade',layout:{visibility:mapLayerVisibility},paint:{
           'hillshade-shadow-color':'#16242b','hillshade-highlight-color':'#c8cfd0',
           'hillshade-accent-color':'#45545a','hillshade-exaggeration':.22,'hillshade-illumination-direction':321
         }},
-        { id:'satellite', type:'raster', source:'satellite', paint:{
+        { id:'satellite', type:'raster', source:'satellite',layout:{visibility:mapLayerVisibility},paint:{
           'raster-opacity':1,'raster-brightness-min':0,'raster-brightness-max':1,
           'raster-saturation':0,'raster-contrast':0,'raster-fade-duration':170
         }},
         ...(config.onlineImagery ? [{id:'detail-imagery',type:'raster' as const,source:'detail-imagery',layout:{visibility:'none' as const},paint:{'raster-opacity':1,'raster-fade-duration':250}}] : []),
+        { id:'model-base',type:'fill',source:'basin',layout:{visibility:'none'},paint:{'fill-color':'#64735a','fill-antialias':false} },
         { id:'basin-tint', type:'fill', source:'basin', paint:{'fill-color':'#1599d9','fill-opacity':.045} },
         { id:'boundaries', type:'line', source:'basin', paint:{'line-color':'#67a6c7','line-width':.8,'line-opacity':.31,'line-dasharray':[3,2]} },
         { id:'basin-selected', type:'line', source:'basin', layout:{visibility:'none'}, paint:{
@@ -177,7 +179,7 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
       instance = new MapLibreMap({
         container:ref.current, style, ...camera,pitch:flat?0:camera.pitch,bearing:flat?0:camera.bearing,
         ...(initialCamera.current ? {center:[initialCamera.current.lon,initialCamera.current.lat] as [number,number],zoom:initialCamera.current.zoom} : {}),
-        canvasContextAttributes:{preserveDrawingBuffer:true}, maxPitch:75, minZoom:4, maxZoom:16,
+        canvasContextAttributes:{preserveDrawingBuffer:true}, pixelRatio:Math.min(1.5,window.devicePixelRatio || 1),trackResize:false, maxPitch:75, minZoom:4, maxZoom:16,
         renderWorldCopies:false, attributionControl:false, dragRotate:true, fadeDuration:100
       })
     } catch {
@@ -203,43 +205,12 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
         setLayerError('部分地形缺失，已回退二维地图。');if(!modelNow.current){flatChange.current(true);instance.setTerrain(null)}
       } else {setLayerError('部分地图资料未能加载，请检查网络或重试图层。')}
     })
-    let loaded = false
     instance.on('load', () => {
-      loaded = true
       readyMap.current = instance
       setStatus('ready')
       const center = instance.getCenter()
       viewChange.current?.({lon:center.lng,lat:center.lat,zoom:instance.getZoom()})
-      for (const station of stations) {
-        const element = document.createElement('button')
-        element.type = 'button'
-        element.className = 'map-pin'
-        element.dataset.station = station.id
-        element.dataset.stationName = station.name
-        element.setAttribute('aria-label', '地图定位 ' + station.name)
-        const dot = document.createElement('span')
-        dot.className = 'pin-shape'
-        const label = document.createElement('span')
-        label.className = 'pin-label'
-        const name = document.createElement('strong')
-        name.textContent = station.name
-        label.append(name)
-        const reading = document.createElement('small')
-        reading.dataset.fallback = station.elevation == null ? '' : '高程 ' + Math.round(station.elevation) + ' m'
-        label.append(reading)
-        const metric = document.createElement('small')
-        metric.className = 'pin-metric'
-        label.append(metric)
-        const glyph = document.createElement('i')
-        glyph.textContent = station.type.includes('电站') ? '▥' : '≈'
-        glyph.setAttribute('aria-hidden','true')
-        dot.append(glyph)
-        element.append(dot,label)
-        element.onclick = () => {if(!drawingNow.current)choices.current(station)}
-        if (station.type.includes('电站')) element.classList.add('pin-dam')
-        const marker = new Marker({ element, anchor:'bottom' }).setLngLat([station.lon,station.lat]).addTo(instance)
-        pins.current.push({ id:station.id, location:[station.lon,station.lat], marker, element, reading, metric })
-      }
+
     })
     instance.on('click','basin-tint',event=>{
       const id = event.features?.[0]?.properties?.HYBAS_ID
@@ -266,38 +237,88 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
       }
     }
     labelUpdate.current = updateLabels
-    instance.on('moveend', updateLabels)
     instance.on('moveend', () => {
+      updateLabels()
       const center = instance.getCenter()
       setZoomLevel(instance.getZoom())
       if(ref.current){ref.current.dataset.zoom=instance.getZoom().toFixed(2);ref.current.dataset.pitch=instance.getPitch().toFixed(1)}
       viewChange.current?.({lon:center.lng,lat:center.lat,zoom:instance.getZoom()})
     })
-    instance.on('rotate', () => setHeading(instance.getBearing()))
+    const updateCompass=()=>{
+      if(compass.current)compass.current.style.transform='rotate('+(-instance.getBearing())+'deg)'
+    }
+    instance.on('rotate',updateCompass)
+    updateCompass()
+    let width=ref.current.clientWidth,height=ref.current.clientHeight
     const resize = new ResizeObserver(() => {
+      const container=ref.current
+      if(!container || !container.clientWidth || !container.clientHeight ||
+        width===container.clientWidth && height===container.clientHeight)return
+      width=container.clientWidth;height=container.clientHeight
       const whole=instance.getZoom()<=instance.getMinZoom()+.02
       instance.resize()
       if(modelNow.current && modelData.current && whole)fitBasinModel(instance,modelData.current)
     })
     resize.observe(ref.current)
     return () => {
-      window.clearTimeout(pulseTimer.current)
       resize.disconnect()
-      for (const pin of pins.current) pin.marker.remove()
-      pins.current = []
       instance.remove()
       modelData.current?.dispose();modelData.current=null
       map.current = null
       readyMap.current = null
     }
-  },[config, stations,retry])
+  },[config,retry])
+
+  useEffect(()=>{
+    const instance=readyMap.current
+    if(!instance || status!=='ready')return
+    for (const station of stations) {
+      const element = document.createElement('button')
+      element.type = 'button'
+      element.className = 'map-pin'
+      element.dataset.station = station.id
+      element.dataset.stationName = station.name
+      element.setAttribute('aria-label', '地图定位 ' + station.name)
+      const dot = document.createElement('span')
+      dot.className = 'pin-shape'
+      const label = document.createElement('span')
+      label.className = 'pin-label'
+      const name = document.createElement('strong')
+      name.textContent = station.name
+      label.append(name)
+      const reading = document.createElement('small')
+      reading.dataset.fallback = station.elevation == null ? '' : '高程 ' + Math.round(station.elevation) + ' m'
+      label.append(reading)
+      const metric = document.createElement('small')
+      metric.className = 'pin-metric'
+      label.append(metric)
+      const glyph = document.createElement('i')
+      glyph.textContent = station.type.includes('电站') ? '▥' : '≈'
+      glyph.setAttribute('aria-hidden','true')
+      dot.append(glyph)
+      element.append(dot,label)
+      element.onclick = () => {if(!drawingNow.current)choices.current(station)}
+      if (station.type.includes('电站')) element.classList.add('pin-dam')
+      const marker = new Marker({ element, anchor:'bottom' }).setLngLat([station.lon,station.lat]).addTo(instance)
+      pins.current.push({ id:station.id, location:[station.lon,station.lat], marker, element, reading, metric })
+    }
+    return () => {
+      window.clearTimeout(pulseTimer.current)
+      for (const pin of pins.current) pin.marker.remove()
+      pins.current=[]
+    }
+  },[status,stations,config,retry])
 
   useEffect(()=>{
     const instance=map.current
-    if(!model || status!=='ready' || !instance || modelReady)return
+    if(!model || !instance || modelData.current)return
     const controller=new AbortController()
     setModelError('')
-    basinProtocol(config,controller.signal).then(result=>{
+    const ready=readyMap.current===instance?Promise.resolve():instance.once('load')
+    basinProtocol(config,controller.signal).then(async result=>{
+      if(readyMap.current!==instance) {
+        await Promise.race([ready,new Promise<void>(resolve=>controller.signal.addEventListener('abort',()=>resolve(),{once:true}))])
+      }
       if(controller.signal.aborted || map.current!==instance){result.dispose();return}
       modelData.current=result
       if(config.modelTerrain) {
@@ -305,10 +326,8 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
         instance.addSource('model-shade',{type:'raster-dem',tiles:[result.url('dem')],tileSize:256,minzoom:5,maxzoom:config.modelTerrain.maxZoom,encoding:'terrarium',bounds:result.bounds})
       }
       if(config.regionalTerrain)instance.addSource('model-local',{type:'raster-dem',tiles:[result.url('local')],tileSize:256,minzoom:5,maxzoom:7,encoding:'terrarium',bounds:result.bounds})
-      instance.addSource('model-rivers',{type:'raster',tiles:[result.url('rivers')],tileSize:256,minzoom:5,maxzoom:14,bounds:result.bounds})
+      instance.addSource('model-rivers',{type:'raster',tiles:[result.url('rivers')],tileSize:256,minzoom:5,maxzoom:13,bounds:result.bounds})
       instance.addLayer({id:'model-rivers',type:'raster',source:'model-rivers',layout:{visibility:'none'},paint:{'raster-fade-duration':0}})
-      instance.addSource('model-base',{type:'raster',tiles:[result.url('base')],tileSize:256,minzoom:5,maxzoom:14,bounds:result.bounds})
-      instance.addLayer({id:'model-base',type:'raster',source:'model-base',layout:{visibility:'none'},paint:{'raster-fade-duration':0}},'basin-tint')
       if(config.onlineImagery) {
         instance.addSource('model-imagery',{type:'raster',tiles:[result.url('imagery')],tileSize:256,minzoom:5,maxzoom:config.onlineImagery.maxZoom,bounds:result.bounds})
         instance.addLayer({id:'model-imagery',type:'raster',source:'model-imagery',layout:{visibility:'none'},paint:{'raster-fade-duration':120}},'basin-tint')
@@ -319,14 +338,14 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
       setModelReady(true)
     }).catch(error=>{if(!controller.signal.aborted)setModelError(error instanceof Error?error.message:'流域模型加载失败')})
     return ()=>controller.abort()
-  },[model,status,modelReady,config])
+  },[model,config,retry])
 
   useEffect(()=>{
     const instance=map.current,result=modelData.current
     if(!instance || status!=='ready')return
     const active=model
     for(const id of ['context-relief','relief','satellite'])if(instance.getLayer(id))instance.setLayoutProperty(id,'visibility',active?'none':'visible')
-    if(instance.getLayer('model-base'))instance.setLayoutProperty('model-base','visibility',active?'visible':'none')
+    instance.setLayoutProperty('model-base','visibility',active?'visible':'none')
     instance.setPaintProperty('sky-floor','background-color',active?MODEL_BACKGROUND:'#09172a')
     instance.setSky(active?{'sky-color':MODEL_BACKGROUND,'horizon-color':MODEL_BACKGROUND,'fog-color':MODEL_BACKGROUND,'sky-horizon-blend':0,'horizon-fog-blend':0,'fog-ground-blend':0}:{'sky-color':'#0b2546','horizon-color':'#254263','fog-color':'#132d49','sky-horizon-blend':.4,'horizon-fog-blend':.32,'fog-ground-blend':.2})
     if(active && result) {
@@ -480,7 +499,7 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
       map.current.flyTo({ center:[selected.lon,selected.lat], zoom:8.1, pitch:flat?0:55, padding:{top:0,bottom:10,left:0,right:0}, duration:1050 })
     }
     labelUpdate.current()
-  },[selected,status,location,flat,focusTick])
+  },[selected,status,location,flat,focusTick,stations])
 
   useEffect(() => {
     if (status !== 'ready') return
@@ -504,11 +523,12 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
       pin.element.hidden = stationIds !== undefined && !stationIds.includes(pin.id)
     }
     labelUpdate.current()
-  },[vegetation,marks,metricMarks,stationIds,status])
+  },[vegetation,marks,metricMarks,stationIds,status,stations])
 
   useEffect(() => {
     const instance = map.current
     if (!instance || status !== 'ready' || readyMap.current !== instance) return
+    if(!compare && !instance.getSource('comparison-a'))return
     const collection = (values:Record<string,number>):FeatureCollection<GeoPoint> => ({type:'FeatureCollection',features:stations.flatMap(station => {
       const value=values[station.id]
       return Number.isFinite(value) ? [{type:'Feature' as const,properties:{color:vegetationColors[Math.min(4,Math.floor(Math.max(0,value)*5))]},
@@ -582,7 +602,7 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
     {model && !modelReady && status==='ready' && <div className="map-status" role="status">{modelError || '正在按真实流域边界提取三维地形…'}{modelError && <button type="button" onClick={()=>setRetry(v=>v+1)}>重试模型</button>}</div>}
     {status !== 'ready' && <div className="map-status" role="status">{status === 'loading' ? '正在读取地形与河网' : '三维地图暂不可用'}</div>}
     <div className="map-tools" aria-label="地图控制">
-      <button type="button" onClick={() => map.current?.setBearing(0)} aria-label="恢复北向"><Compass size={19} style={{transform:'rotate('+(-heading)+'deg)'}}/></button>
+      <button type="button" onClick={() => map.current?.setBearing(0)} aria-label="恢复北向"><Compass ref={compass} size={19}/></button>
       <button type="button" onClick={reframe} aria-label="复位地图"><LocateFixed size={17}/></button>
       <button type="button" onClick={() => map.current?.zoomIn()} aria-label="放大地图"><Plus size={17}/></button>
       <button type="button" onClick={() => map.current?.zoomOut()} aria-label="缩小地图"><Minus size={17}/></button>
