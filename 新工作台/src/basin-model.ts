@@ -2,7 +2,6 @@ import type { FeatureCollection, MultiPolygon, Polygon, Position } from 'geojson
 
 export type ModelPolygon = { rings: [number, number][][]; bounds: number[] }
 export const MODEL_FLOOR = -2000
-export const MODEL_BACKGROUND = '#0d1b25'
 
 export function mercator(lon:number, lat:number):[number,number] {
   return [(lon+180)/360, (1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2]

@@ -5,7 +5,20 @@
 .basin-model-caption b {font-size:17px;letter-spacing:1px}.basin-model-caption>span {font-size:12px;color:#9eb8b7}
 .basin-model-caption label {display:flex;align-items:center;gap:8px;font-size:12px;pointer-events:auto}
 .basin-model-caption select {background:#102731e8;color:#d3ede4;border:1px solid #4c7375;border-radius:4px;padding:4px;font-size:12px}
-.basin-model-view .terrain {background:#0d1b25}
+.map-surface > .terrain {
+  background-color: #142e4b;
+  background-image:
+    radial-gradient(circle, #a3e9f46b 1px, transparent 1.8px),
+    linear-gradient(90deg, transparent 56px, #8bd4ef27 56px, #8bd4ef27 57px, transparent 57px),
+    linear-gradient(180deg, transparent 56px, #8bd4ef27 56px, #8bd4ef27 57px, transparent 57px),
+    linear-gradient(90deg, transparent 14px, #8bd4ef10 14px, #8bd4ef10 15px, transparent 15px),
+    linear-gradient(180deg, transparent 14px, #8bd4ef10 14px, #8bd4ef10 15px, transparent 15px),
+    radial-gradient(ellipse at 63% 22%, #3286a7aa, transparent 68%),
+    radial-gradient(ellipse at 15% 88%, #227c8d88, transparent 61%),
+    linear-gradient(145deg, #142e4b, #153d5a 55%, #132c46);
+  background-size: 112px 112px, 112px 112px, 112px 112px, 28px 28px, 28px 28px, 100% 100%, 100% 100%, 100% 100%;
+  background-position: center;
+}
 .basin-model-view .map-source-note {max-width:560px;background:#0d202be8}
 .basin-model-source a {display:inline-block;margin-right:8px}
 .basin-model-source summary {display:flex;align-items:center;gap:14px;cursor:pointer;list-style:none}

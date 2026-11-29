@@ -1,4 +1,4 @@
-import { cutElevation, MODEL_BACKGROUND, MODEL_FLOOR, tilePolygons, type ModelPolygon } from './basin-model'
+import { cutElevation, MODEL_FLOOR, tilePolygons, type ModelPolygon } from './basin-model'
 
 export type ModelLine={points:[number,number][];bounds:number[];main:boolean}
 export type TileRequest={kind:string;z:number;x:number;y:number;pattern?:string}
@@ -75,7 +75,7 @@ export function createBasinRenderer(polygons:ModelPolygon[],lines:ModelLine[]) {
     const full=mask.kind==='full'
     const covered=full || (mask.kind==='partial' && mask.covered)
     if(elevation && !covered)return solidTile(floorColor)
-    if(mask.kind==='empty')return solidTile(kind==='rivers'?'transparent':MODEL_BACKGROUND)
+    if(mask.kind==='empty')return solidTile('transparent')
     if(elevation && !pattern)throw new Error('全流域高程数据未配置')
 
     let source:Blob|undefined
@@ -129,9 +129,6 @@ export function createBasinRenderer(polygons:ModelPolygon[],lines:ModelLine[]) {
       if(mask.kind==='partial') {
         ctx.globalCompositeOperation='destination-in'
         ctx.drawImage(mask.canvas,0,0)
-        ctx.globalCompositeOperation='destination-over'
-        ctx.fillStyle=MODEL_BACKGROUND
-        ctx.fillRect(0,0,tileSize,tileSize)
       }
     }
     signal.throwIfAborted()

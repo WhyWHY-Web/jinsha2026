@@ -8,7 +8,6 @@ import type { MapConfig, MapLocation, RseiLayer, Scene, Station, StationMark } f
 import { compactLabel } from './map-labels'
 import type { CameraView } from './view-query'
 import { basinProtocol } from './basin-protocol'
-import { MODEL_BACKGROUND } from './basin-model'
 import './basin-model.css'
 
 setWorkerUrl(terrainWorker)
@@ -140,8 +139,7 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
         basin: { type:'geojson', data:config.basinUrl,maxzoom:13 }
       },
       layers: [
-        { id:'sky-floor', type:'background', paint:{'background-color':'#09172a'} },
-        ...(contextImage ? [{ id:'context-relief', type:'raster' as const, source:'context',layout:{visibility:mapLayerVisibility},paint:{'raster-opacity':.88} }] : []),
+        ...(contextImage ? [{ id:'context-relief', type:'raster' as const, source:'context',layout:{visibility:mapLayerVisibility},paint:{'raster-opacity':.56} }] : []),
         { id:'relief', type:'hillshade', source:'dem-shade',layout:{visibility:mapLayerVisibility},paint:{
           'hillshade-shadow-color':'#16242b','hillshade-highlight-color':'#c8cfd0',
           'hillshade-accent-color':'#45545a','hillshade-exaggeration':.22,'hillshade-illumination-direction':321
@@ -168,11 +166,7 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
           'line-opacity':['case',['==',['get','role'],'main'],.95,.68],
           'line-width':['case',['==',['get','role'],'main'],2.6,.85]
         }}
-      ],
-      sky: {
-        'sky-color':'#0b2546','sky-horizon-blend':.40,'horizon-color':'#254263',
-        'horizon-fog-blend':.32,'fog-color':'#132d49','fog-ground-blend':.20
-      }
+      ]
     }
     let instance: MapLibreMap
     try {
@@ -180,7 +174,8 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
         container:ref.current, style, ...camera,pitch:flat?0:camera.pitch,bearing:flat?0:camera.bearing,
         ...(initialCamera.current ? {center:[initialCamera.current.lon,initialCamera.current.lat] as [number,number],zoom:initialCamera.current.zoom} : {}),
         canvasContextAttributes:{preserveDrawingBuffer:true}, pixelRatio:Math.min(1.5,window.devicePixelRatio || 1),trackResize:false, maxPitch:75, minZoom:4, maxZoom:16,
-        renderWorldCopies:false, attributionControl:false, dragRotate:true, fadeDuration:100
+        // Tile skirts become visible beneath clipped terrain on a transparent map.
+        terrainSkirtLength:'none', renderWorldCopies:false, attributionControl:false, dragRotate:true, fadeDuration:100
       })
     } catch {
       setStatus('error')
@@ -346,8 +341,6 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
     const active=model
     for(const id of ['context-relief','relief','satellite'])if(instance.getLayer(id))instance.setLayoutProperty(id,'visibility',active?'none':'visible')
     instance.setLayoutProperty('model-base','visibility',active?'visible':'none')
-    instance.setPaintProperty('sky-floor','background-color',active?MODEL_BACKGROUND:'#09172a')
-    instance.setSky(active?{'sky-color':MODEL_BACKGROUND,'horizon-color':MODEL_BACKGROUND,'fog-color':MODEL_BACKGROUND,'sky-horizon-blend':0,'horizon-fog-blend':0,'fog-ground-blend':0}:{'sky-color':'#0b2546','horizon-color':'#254263','fog-color':'#132d49','sky-horizon-blend':.4,'horizon-fog-blend':.32,'fog-ground-blend':.2})
     if(active && result) {
       const center=instance.getCenter()
       previousMapView.current={center:[center.lng,center.lat],zoom:instance.getZoom(),pitch:instance.getPitch(),bearing:instance.getBearing(),padding:instance.getPadding()}
