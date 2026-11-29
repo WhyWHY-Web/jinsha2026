@@ -1,0 +1,98 @@
+name: Publish Jinsha workbench
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jinsha-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Retrieve published data baseline
+        uses: actions/checkout@v6
+        with:
+          ref: 1b44298f7e17e7c3432f7cf8b57ecc3fe924a8a6
+          path: published-baseline
+          persist-credentials: false
+          sparse-checkout: |
+            assets/source/terrain/10
+            snapshot/api/live
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: 新工作台/package-lock.json
+      - name: Test and build
+        working-directory: 新工作台
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - name: Export public website
+        working-directory: 新工作台
+        env:
+          JINSHA_LIVE_UPDATES: 'off'
+          JINSHA_AGENT_MODEL: 'off'
+          JINSHA_WORKBENCH_PORT: '8732'
+        run: |
+          export JINSHA_WORKBENCH_RUNTIME="$RUNNER_TEMP/jinsha-live"
+          export JINSHA_WORKBENCH_STATE="$RUNNER_TEMP/jinsha.sqlite"
+          baseline=../published-baseline
+          mkdir -p "$JINSHA_WORKBENCH_RUNTIME" ../系统/data/tiles_dem
+          cp -r "$baseline/assets/source/terrain/10" ../系统/data/tiles_dem/
+          for source in forecast observations; do
+            jq -e '.snapshot | select(.stations | length > 0)' "$baseline/snapshot/api/live/$source.json" > "$JINSHA_WORKBENCH_RUNTIME/$source-latest.json"
+          done
+          cp "$baseline/snapshot/api/live/status.json" "$JINSHA_WORKBENCH_RUNTIME/status.json"
+
+          node --experimental-strip-types server/index.ts > "$RUNNER_TEMP/jinsha-server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          if ! curl -fsS --retry 15 --retry-connrefused --max-time 5 http://127.0.0.1:8732/api/dashboard -o /dev/null; then
+            cat "$RUNNER_TEMP/jinsha-server.log"
+            exit 1
+          fi
+          npm run export:web -- --output "$RUNNER_TEMP/jinsha-pages"
+          jq -e --arg sha "$GITHUB_SHA" '.gitCommit == $sha and .sourceDirty == false' "$RUNNER_TEMP/jinsha-pages/RELEASE.json"
+          test -s "$RUNNER_TEMP/jinsha-pages/assets/source/terrain/10/811/429.png"
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ runner.temp }}/jinsha-pages
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deploy
+      - name: Verify the public release
+        env:
+          PAGES_URL: ${{ steps.deploy.outputs.page_url }}
+        run: |
+          for attempt in {1..24}; do
+            if curl -fsS --max-time 10 "${PAGES_URL%/}/RELEASE.json?commit=$GITHUB_SHA&attempt=$attempt" |
+              jq -e --arg sha "$GITHUB_SHA" '.gitCommit == $sha and .sourceDirty == false'; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "The public release manifest does not match $GITHUB_SHA" >&2
+          exit 1

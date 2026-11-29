@@ -20,7 +20,10 @@ type JournalRow = {
 type ClimateRow = { station: string; year: number; temp_c: number | null; precip_mm: number | null };
 type Station = { id: string; name: string; en?: string; lon: number; lat: number; zone?: string };
 type Revision = { revision: number };
-export type ClimateOverrides = Record<string, {temp?: number; precip?: number}>;
+type Correction = Pick<JournalEntry, 'id' | 'value' | 'source' | 'reason' | 'createdAt'>;
+export type ClimateOverrides = Record<string, {
+  temp?: number; precip?: number; records?: Partial<Record<'temp' | 'precip', Correction>>;
+}>;
 
 const fields = {
   temperature: { climate: "temp_c", key: "temp", name: "年均气温", unit: "°C", low: -65, high: 60 },
@@ -35,7 +38,7 @@ export class WorkflowError extends Error {
   }
 }
 
-export async function readJsonBody(request: IncomingMessage): Promise<Record<string, unknown>> {
+export async function readJsonBody(request: IncomingMessage, limit=16384): Promise<Record<string, unknown>> {
   if (!/^application\/json(?:\s*;|$)/i.test(request.headers["content-type"] ?? "")) {
     throw new WorkflowError("请求需使用 JSON", 415);
   }
@@ -44,7 +47,7 @@ export async function readJsonBody(request: IncomingMessage): Promise<Record<str
   for await (const chunk of request) {
     const part = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += part.length;
-    if (size > 16384) throw new WorkflowError("提交内容过长", 413);
+    if (size > limit) throw new WorkflowError("提交内容过长", 413);
     chunks.push(part);
   }
   let data: unknown;
@@ -153,7 +156,11 @@ export function createWorkflow(root: string, databasePath: string) {
     for (const row of rows.map(fromRow)) {
       for (const id of row.stationIds) {
         const entry = output[id] ?? (output[id] = {});
-        entry[fields[row.field].key] = row.value;
+        const key = fields[row.field].key;
+        entry[key] = row.value;
+        (entry.records ??= {})[key] = {
+          id:row.id, value:row.value, source:row.source, reason:row.reason, createdAt:row.createdAt,
+        };
       }
     }
     return output;

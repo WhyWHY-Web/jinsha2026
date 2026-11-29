@@ -1,5 +1,6 @@
 import type { AssessmentReport } from './ecology-types'
 import type { ExportRow } from './export-view'
+export { verifyAssessment } from '../server/assessment-integrity.ts'
 
 export function csvField(value:unknown) {
   const raw=value==null?'':String(value)
@@ -8,30 +9,55 @@ export function csvField(value:unknown) {
 }
 export function assessmentCsv(report:AssessmentReport) {
   const {run,metricDefinitions:definitions}=report
-  const header=['运行ID','SHA-256','方法版本','评估区域','范围坐标 W,S,E,N','年份','对照年','情景','空间口径','站点ID','站名','经度','纬度','项目经验等级','研究关注级别',
+  const header=['运行ID','SHA-256','方法版本','评估区域','范围坐标 W,S,E,N','年份','对照年','情景','空间口径','样本口径','站点ID','站名','经度','纬度','项目经验等级','研究关注级别',
     ...definitions.map(metric=>metric.name+(metric.unit?' ['+metric.unit+']':''))]
   return '\uFEFF'+[header,...report.stations.map(station=>[
     run.id,run.sha256,report.method,report.scope.name,run.parameters.bbox?.join(',') ?? '',report.year ?? '台账基准',
-    report.comparison?.year ?? '',report.scenario.id,report.summary.spatialSupport,station.id,station.name,station.lon,station.lat,
+    report.comparison?.year ?? '',report.scenario.id,report.summary.spatialSupport,'本期站点',station.id,station.name,station.lon,station.lat,
     station.grade,station.riskLevel,...definitions.map(metric=>station.metrics[metric.id]),
   ])].map(row=>row.map(csvField).join(',')).join('\r\n')
 }
+
+export function assessmentComparisonCsv(report:AssessmentReport) {
+  const {run,comparison,metricDefinitions:definitions}=report
+  const header=['运行ID','SHA-256','评估区域','样本口径','本期年份','对照年份','站点ID','站名',
+    ...definitions.flatMap(({name,unit})=>['本期','对照','差值'].map(period=>period+' '+name+' ['+unit+']'))]
+  const rows=comparison?.stations?.map(pair=>[
+    run.id,run.sha256,report.scope.name,'两期共同样本',report.year ?? '台账基准',comparison.year,pair.id,
+    report.stations.find(row=>row.id===pair.id)?.name ?? '',
+    ...definitions.flatMap(({id})=>{
+      const current=pair.current[id],earlier=pair.earlier[id]
+      return [current,earlier,pair.delta?.[id] ?? (current==null || earlier==null ? null : Number((current-earlier).toFixed(4)))]
+    }),
+  ]) ?? []
+  return '\uFEFF'+[header,...rows].map(row=>row.map(csvField).join(',')).join('\r\n')
+}
+
+export function assessmentMeans(report:AssessmentReport) {
+  return report.comparison ? report.comparison.currentMeans : report.summary.means
+}
+
+export function assessmentComparisonNote(report:AssessmentReport) {
+  const {comparison}=report
+  if (!comparison) return '未请求两期对照'
+  return comparison.count ? `与 ${comparison.year} 年对照，共同样本 ${comparison.count} 站`
+    : `与 ${comparison.year} 年对照 · ${(comparison.failureReason ?? '所选范围内两期均有有效评估输入的站点为 0').replace(/。$/,'')}`
+}
+
 export function assessmentRows(report:AssessmentReport):ExportRow[] {
   const fmt=(value:number|null|undefined)=>value==null?'—':value.toLocaleString('zh-CN',{maximumFractionDigits:4})
-  const means=report.comparison?.currentMeans ?? report.summary.means
+  const means=assessmentMeans(report)
   return [['分析范围',report.scope.name,report.run.parameters.bbox?.join(',') ?? report.scope.id],
-    ['分析时段',String(report.year ?? '台账基准'),report.comparison?'对照 '+report.comparison.year:'无对照'],
+    ['分析时段',String(report.year ?? '台账基准'),assessmentComparisonNote(report)],
     ['敏感性假设',report.scenario.name,'非未来预测'],['有效站点',`${report.summary.count} / ${report.summary.eligible}`,'站点等权；非面积统计'],
-    ...(report.comparison?[['两期共同样本',String(report.comparison.count),'以下当前值与差值均使用共同样本'] as ExportRow]:[]),
-    ...report.metricDefinitions.map(metric=>[metric.name,fmt(means?.[metric.id]),metric.unit] as ExportRow)]
+    ...(report.comparison?[['两期共同样本',String(report.comparison.count),report.comparison.count ? '下列对照值与差值均使用共同样本' : '缺少两期有效输入'] as ExportRow]:[]),
+    ...report.metricDefinitions.map(({id,name,unit})=>[
+      name,report.comparison ? fmt(report.comparison.means?.[id])+' → '+fmt(means?.[id]) : fmt(means?.[id]),
+      unit+(report.comparison ? ' · 差值 '+fmt(report.comparison.delta?.[id]) : '')
+    ] as ExportRow),
+    ...(report.comparison && report.summary.means ? [['本期全部有效站 EEI',fmt(report.summary.means.eei),'分 · '+report.summary.count+' 站'] as ExportRow] : [])]
 }
 export function downloadText(name:string,content:string,type='application/json;charset=UTF-8') {
   const url=URL.createObjectURL(new Blob([content],{type})),link=document.createElement('a')
   link.href=url;link.download=name;link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000)
-}
-export async function verifyAssessment(report:AssessmentReport) {
-  const {run,...payload}=report
-  if(!run || !/^[a-f0-9]{64}$/.test(run.sha256))return false
-  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(payload)))
-  return Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('')===run.sha256
 }

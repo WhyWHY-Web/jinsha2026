@@ -79,4 +79,6 @@ desktop.ini
 tiles/
 tiles_dem/
 /新工作台/tmp/
+/新工作台/data/remote-sensing/
+/新工作台/data/field-data/
 /归档-旧版系统源码-*.tar.gz

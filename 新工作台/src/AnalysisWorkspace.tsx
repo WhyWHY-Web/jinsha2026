@@ -3,13 +3,16 @@ import { Database,Download,Save,Settings2,X } from 'lucide-react'
 import { useDialogFocus } from './dialog-focus'
 
 export type AnalysisView='results'|'map'|'tools'
-export function AnalysisWorkspace({tasks,context,summary,stations,trend,setup,results,tools,map,mapControls,view,onView,onSave,onExport,onMethods,pending,compact,stationEvidence}: {
+export function AnalysisWorkspace({tasks,context,summary,stations,trend,setup,results,tools,map,mapControls,view,onView,onSave,onExport,onMethods,pending,compact,stationEvidence,primaryResults}: {
   tasks:ReactNode;context:ReactNode;summary:ReactNode;stations:ReactNode;trend:ReactNode;setup:ReactNode;results:ReactNode;tools:ReactNode;map:ReactNode;mapControls:ReactNode;
   view:AnalysisView;onView:(view:AnalysisView)=>void;onSave:()=>void;onExport:(kind:'png'|'pdf')=>void;onMethods:()=>void;pending:boolean;compact:boolean
-  stationEvidence?: { selection:string; content:ReactNode }
+  stationEvidence?: { selection:string; content:ReactNode; initialOpen?:boolean }
+  primaryResults?:ReactNode
 }) {
   const conditions=useRef<HTMLDialogElement>(null)
   const [inspectorOpen,setInspectorOpen]=useState(view!=='map')
+  const forecasting=Boolean(primaryResults)
+  useEffect(()=>{if(forecasting)setInspectorOpen(false)},[forecasting])
   const [trendOpen,setTrendOpen]=useState(false)
   const panelTrigger=useRef<HTMLButtonElement|null>(null)
   function closeInspector() {setInspectorOpen(false);panelTrigger.current?.focus()}
@@ -18,9 +21,16 @@ export function AnalysisWorkspace({tasks,context,summary,stations,trend,setup,re
   const modal=compact && inspectorOpen
   const evidenceId=useId()
   const evidenceSelection=stationEvidence?.selection
-  const [expandedSelection,setExpandedSelection]=useState<string | null>(null)
-  useEffect(()=>setExpandedSelection(null),[evidenceSelection])
-  const evidenceOpen=inspectorOpen && view==='results' && expandedSelection===evidenceSelection
+  const [expandedSelection,setExpandedSelection]=useState<string | null>(stationEvidence?.initialOpen ? evidenceSelection ?? null : null)
+  const [openingEvidence,setOpeningEvidence]=useState(Boolean(stationEvidence?.initialOpen))
+  const views:[AnalysisView,string][]=primaryResults?[['map','站点与格点'],['results','模型与核查']]:[['map','站点列表'],['results','结果与证据'],['tools','智能体与修正']]
+  useEffect(()=>{
+    if(!stationEvidence?.initialOpen || !evidenceSelection || openingEvidence)return
+    setExpandedSelection(evidenceSelection)
+    setOpeningEvidence(true)
+    setInspectorOpen(true)
+  },[stationEvidence?.initialOpen,evidenceSelection,openingEvidence])
+  const evidenceOpen=inspectorOpen && view==='results' && Boolean(evidenceSelection && expandedSelection===evidenceSelection)
   const evidenceButton=evidenceSelection && <button type="button" aria-expanded={evidenceOpen} aria-controls={evidenceId} onClick={event=>{
     if (!modal) panelTrigger.current=event.currentTarget
     if (evidenceOpen) {
@@ -51,13 +61,14 @@ export function AnalysisWorkspace({tasks,context,summary,stations,trend,setup,re
           {evidenceButton}
         </div>
         <nav className="output-navigation" aria-label="本次分析的结果视图">
-          {([['map','站点列表'],['results','结果与证据'],['tools','智能体与修正']] as [AnalysisView,string][]).map(([id,label])=><button type="button" key={id} aria-pressed={view===id && inspectorOpen} aria-expanded={view===id && inspectorOpen} aria-controls="analysis-inspector" onClick={event=>{panelTrigger.current=event.currentTarget;onView(id);setInspectorOpen(view!==id || !inspectorOpen)}}>{label}</button>)}
+          {views.map(([id,label])=><button type="button" key={id} aria-pressed={view===id && inspectorOpen} aria-expanded={view===id && inspectorOpen} aria-controls="analysis-inspector" onClick={event=>{panelTrigger.current=event.currentTarget;onView(id);setInspectorOpen(view!==id || !inspectorOpen)}}>{label}</button>)}
           {trend && <button className="trend-toggle" type="button" aria-expanded={trendOpen} aria-controls="analysis-trend" onClick={()=>setTrendOpen(!trendOpen)}>{trendOpen?'收起趋势图':'展开趋势图'}</button>}
         </nav>
-        <div className="analysis-map-view">
+        {primaryResults && <div className="forecast-analysis-view">{primaryResults}</div>}
+        {primaryResults?<details className="forecast-map-details"><summary>查看研究格点地图与框选范围</summary><div className="analysis-map-view"><div className="analysis-map-toolbar">{mapControls}</div><div className="analysis-map-canvas">{map}</div></div></details>:<div className="analysis-map-view">
           <div className="analysis-map-toolbar">{mapControls}<button type="button" disabled={pending} onClick={()=>onExport('png')}>PNG</button></div>
           <div className="analysis-map-canvas">{map}</div>
-        </div>
+        </div>}
         {trend && <section id="analysis-trend" className="analysis-trend" aria-label="所选对象年度趋势" hidden={!trendOpen}>{trend}</section>}
       </div>
       {modal && <button type="button" className="inspector-scrim" aria-label="关闭对象面板遮罩" onClick={closeInspector}/>}

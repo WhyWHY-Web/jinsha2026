@@ -46,6 +46,8 @@ export interface AssessmentScope {
   id: string
   name: string
   kind: string
+  stationIds?:string[]
+  region?:string|null
 }
 
 export interface AssessmentRegion extends AssessmentScope {
@@ -68,6 +70,19 @@ export interface EcologyMetric {
 }
 
 export type MetricValues = Record<string, number | null>
+
+export interface ClimateInputTrace {
+  raw:number|null
+  originalRecord:{file:string;field?:string;rawField?:string|null;station?:string;stationId?:number|string;year?:number;years?:number[]}
+  source:string
+  inputVersion:string|null
+  method:string
+  processed:number|null
+  correction:{id:number;value:number;source:string;reason:string;createdAt:string}|null
+  correctionValue:number|null
+  adopted:number
+  modeled:number
+}
 
 export interface EcologyOptions {
   regions: AssessmentRegion[]
@@ -95,6 +110,7 @@ export interface EcologyStation {
     climateSource: string
     coverSource: string
     amendedFields: ('temp' | 'precip')[]
+    climate?:Record<'temp' | 'precip', ClimateInputTrace>
   }
   baselineMetrics: MetricValues
   delta: MetricValues
@@ -111,6 +127,7 @@ export interface AssessmentReport {
     spatialSupport:string
     totalBasins:number
     sampledBasins:number
+    sampledBasinIds?:string[]
     count: number
     eligible: number
     means: MetricValues | null
@@ -145,8 +162,14 @@ export interface AssessmentReport {
     means: MetricValues | null
     delta: MetricValues | null
     currentMeans:MetricValues | null
+    failureReason?:string|null
+    stations?:{id:string;current:MetricValues;earlier:MetricValues;delta?:MetricValues;inputs?:Pick<EcologyStation['inputs'],'temp'|'precip'|'climate'>}[]
   } | null
-  run:{id:string;sha256:string;generatedAt:string;parameters:{scope:string;bbox:number[]|null;year:number|null;compareYear:number|null;scenario:string};hashScope:string}
+  run:{
+    id:string;sha256:string;generatedAt:string
+    parameters:{scope:string;bbox:number[]|null;year:number|null;compareYear:number|null;scenario:string;stationIds?:string[];region?:string|null}
+    hashScope:string;hashVersion?:number
+  }
   modelCard:{version:string;purpose:string;eeiRange:string;formula:string;gradeBasis:string;spatialSupport:string;inputs:{annual:string;fixed:string;validation:string};domain:string;validation:string;standard:string}
 }
 

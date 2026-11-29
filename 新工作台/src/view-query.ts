@@ -1,19 +1,23 @@
 import type { Metric, Scene } from './data'
 
 export type CameraView = { lon:number; lat:number; zoom:number }
+export type DashboardView = { view:'charts'|'map'; metric:'risk'|'ndvi'; level:string }
+export const dashboardLevels = ['全部','高','中','低','无法评估']
 export type ViewQuery = {
   scene:Scene; station:string | null; year:number | null; metric:Metric;
   relief:boolean; rivers:boolean; border:boolean; expanded:boolean; entire:boolean;
   mapIndicator:'precipitation'|'temperature'|'forest'|'eei'; rsei:boolean; rseiYear:string;
   camera:CameraView | null
   scope:string; bbox:string; scenario:string; compareYear:string;
-  analysis:'current'|'change'|'sensitivity'; forecastBatch:string; forecastDay:string; run:string
-  online:boolean; flat:boolean
+  analysis:'current'|'change'|'sensitivity'; forecastBatch:string; forecastDay:string; forecastStation:string; run:string
+  online:boolean; flat:boolean; model:boolean
   rseiMask:'common'|'annual'
   workspaceView:'results'|'map'|'tools'
+  stationIds?:string; region?:string; rseiCompareYear?:string
+  dashboard?:DashboardView; stationEvidence?:boolean
 }
 
-const scenes: Scene[] = ['ecology','vegetation','water','engineering','dispatch','flood','quality','emergency','warning','data','forecast','methods','results']
+const scenes: Scene[] = ['dashboard','overview','ecology','vegetation','water','engineering','dispatch','flood','quality','emergency','warning','data','forecast','methods','results']
 const metrics: Metric[] = ['ndvi','temperature','precipitation','evapotranspiration','discharge']
 const indicators = ['precipitation','temperature','forest','eei'] as const
 const validNumber = (value:string | null, min:number, max:number) => value !== null && value.trim() !== '' && Number.isFinite(Number(value)) && Number(value)>=min && Number(value)<=max ? Number(value) : null
@@ -23,7 +27,7 @@ export function readViewQuery(search = window.location.search): ViewQuery {
   const lon = validNumber(q.get('lon'),-180,180), lat = validNumber(q.get('lat'),-85,85), zoom = validNumber(q.get('zoom'),0,24)
   const year = validNumber(q.get('year'),1900,2100)
   return {
-    scene:scenes.find(value=>value===q.get('scene')) ?? 'ecology',
+    scene:scenes.find(value=>value===q.get('scene')) ?? 'dashboard',
     station:q.get('station') || null, year:year !== null && Number.isInteger(year) ? year : null,
     metric:metrics.find(value=>value===q.get('metric')) ?? 'ndvi',
     relief:q.get('relief') !== '0', rivers:q.get('rivers') !== '0', border:q.get('border') === '1',
@@ -37,9 +41,16 @@ export function readViewQuery(search = window.location.search): ViewQuery {
     analysis:q.get('analysis') === 'change' ? 'change' : q.get('analysis') === 'sensitivity' ? 'sensitivity' : 'current',
     forecastBatch:/^[a-f0-9]{24}$/.test(q.get('batch') ?? '') ? q.get('batch')! : '',
     forecastDay:/^\d{4}-\d{2}-\d{2}$/.test(q.get('day') ?? '') ? q.get('day')! : '',
+    forecastStation:/^[a-z0-9_-]{1,64}$/i.test(q.get('forecastStation') ?? '') ? q.get('forecastStation')! : '',
     run:/^[a-f0-9]{64}$/.test(q.get('run') ?? '') ? q.get('run')! : '',
     online:q.get('online')!=='0',flat:q.get('flat')==='1',
+    model:q.get('model')!=='0',
     rseiMask:q.get('mask')==='annual'?'annual':'common',
+    rseiCompareYear:/^\d{4}$/.test(q.get('rseiCompareYear') ?? '') ? q.get('rseiCompareYear')! : '',
+    stationIds:q.get('stationIds') ?? '', region:q.get('region') ?? '',
+    dashboard:{view:q.get('board')==='map'?'map':'charts',metric:q.get('boardMetric')==='ndvi'?'ndvi':'risk',
+      level:dashboardLevels.find(level=>level===q.get('boardLevel')) ?? '全部'},
+    stationEvidence:q.get('evidence')==='1',
     workspaceView:q.get('view')==='map'?'map':q.get('view')==='tools'?'tools':'results',
   }
 }
@@ -50,7 +61,7 @@ export function writeViewQuery(view:ViewQuery, url = new URL(window.location.hre
   if (view.station) q.set('station',view.station); else q.delete('station')
   q.set('year',view.year !== null ? String(view.year) : 'baseline')
   q.set('metric',view.metric)
-  for (const key of ['relief','rivers','border','expanded','entire','rsei','online','flat'] as const) q.set(key,view[key]?'1':'0')
+  for (const key of ['relief','rivers','border','expanded','entire','rsei','online','flat','model'] as const) q.set(key,view[key]?'1':'0')
   q.set('indicator',view.mapIndicator)
   if (view.rseiYear) q.set('rseiYear',view.rseiYear); else q.delete('rseiYear')
   if (view.camera) {
@@ -59,7 +70,14 @@ export function writeViewQuery(view:ViewQuery, url = new URL(window.location.hre
   q.set('scope',view.scope);q.set('scenario',view.scenario);q.set('analysis',view.analysis)
   q.set('mask',view.rseiMask)
   q.set('view',view.workspaceView)
-  for (const [key,value] of [['bbox',view.bbox],['compareYear',view.compareYear],['batch',view.forecastBatch],['day',view.forecastDay],['run',view.run]]) {
+  if (view.dashboard) {
+    q.set('board',view.dashboard.view);q.set('boardMetric',view.dashboard.metric);q.set('boardLevel',view.dashboard.level)
+  }
+  if (view.stationEvidence) q.set('evidence','1');else q.delete('evidence')
+  for (const [key,value] of [['stationIds',view.scope==='stations'?view.stationIds:''],['region',view.scope==='stations'?view.region:''],['rseiCompareYear',view.rseiCompareYear]] as const) {
+    if (value) q.set(key,value);else q.delete(key)
+  }
+  for (const [key,value] of [['bbox',view.bbox],['compareYear',view.compareYear],['batch',view.forecastBatch],['day',view.forecastDay],['forecastStation',view.forecastStation],['run',view.run]]) {
     if (value) q.set(key,value); else q.delete(key)
   }
   return url

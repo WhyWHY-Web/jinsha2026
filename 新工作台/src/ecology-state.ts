@@ -36,22 +36,30 @@ export function useEcology(active: boolean, selectedStationId?: string | null, i
   const [scenario,setScenario] = useState(initial?.scenario ?? 'baseline')
   const [compareYear,setCompareYear] = useState(initial?.compareYear ?? '')
   const [bbox,setBbox] = useState(initial?.bbox ?? '')
+  const [stationIds,setStationIds] = useState(initial?.stationIds ?? '')
+  const [region,setRegion] = useState(initial?.region ?? '')
   const [rseiLayer,setRseiLayer] = useState(false)
   const [rseiYear,setRseiYear] = useState('')
+  const [rseiCompareYear,setRseiCompareYear] = useState(initial?.rseiCompareYear ?? '')
   const [rseiMask,setRseiMask]=useState(initial?.rseiMask ?? 'common')
   const [revision,setRevision] = useState(0)
   const options = useEcologyRequest<EcologyOptions>(active ? '/api/ecology/options' : null, revision)
-  const activeScope = selectedStationId ? 'station:'+selectedStationId : scope
+  const activeScope = selectedStationId && scope!=='stations' ? 'station:'+selectedStationId : scope
   const query = new URLSearchParams({ scope:activeScope, scenario })
   if (year) query.set('year',year)
   if (compareYear) query.set('compareYear',compareYear)
-  if (activeScope === 'bbox' && bbox.trim()) query.set('bbox',bbox.trim())
+  if ((activeScope === 'bbox' || activeScope==='stations') && bbox.trim()) query.set('bbox',bbox.trim())
+  if (activeScope==='stations') {
+    query.set('stationIds',stationIds)
+    if (region) query.set('region',region)
+  }
   const hasBounds = activeScope !== 'bbox' || /^(\s*-?\d+(\.\d+)?\s*,){3}\s*-?\d+(\.\d+)?\s*$/.test(bbox)
   const assess = useEcologyRequest<AssessmentReport>(active && hasBounds ? '/api/ecology/assess?'+query : null, revision)
   return {
     options:options.data, report:assess.data, loading:options.loading || assess.loading,
     error:assess.error || options.error, scope, activeScope, year, scenario, compareYear, bbox, rseiLayer, rseiYear,
-    setScope, setYear, setScenario, setCompareYear, setBbox, selectedStationId,
+    setScope, setYear, setScenario, setCompareYear, setBbox, selectedStationId, stationIds, setStationIds, region, setRegion,
+    rseiCompareYear,setRseiCompareYear,
     setRseiLayer, setRseiYear,rseiMask,setRseiMask,
     refresh:() => setRevision(current => current + 1),
   }

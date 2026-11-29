@@ -12,8 +12,18 @@
 | /api/live/status | 各源观测/抓取/有效期、更新状态、覆盖和最近采集记录 |
 | /api/live/forecast?batch=批次ID | 七天逐小时气象快照；指定批次不静默替换；过期标记 |
 | /api/live/observations | NOAA 各站各变量最近有效观测与近期记录 |
+| /api/remote-sensing | 已登记 AOI、真实处理任务及最近发布成果 |
+| POST /api/remote-sensing/jobs | 指定项目站或小范围 bbox，提交真实 Sentinel-2 COG / SCL / NDVI 任务 |
+| /api/remote-sensing/jobs/{id} | 实际进度、错误和已发布成果 |
+| POST /api/remote-sensing/areas/{id} | 开启或暂停此 AOI 的六小时增量检查 |
+| /api/remote-sensing/artifacts/{id}/{file} | 已发布成果的 GeoTIFF、预览与来源 JSON；不接受任意文件路径 |
+| /api/integrations/visualization | 供山海鲸等展示端读取的同版真实数据 JSON |
+| /api/field-data | 人工导入的现场 / 无人机原始记录与审计说明 |
+| POST /api/field-data/preview | CSV 单位、时间、空间和重复项预览；不写入 |
+| POST /api/field-data/imports | 绑定预览哈希与修订号后导入，冲突不覆盖 |
 | POST /api/live/refresh | 本机触发检查，202 返回后后台采集；一分钟冷却与并发去重 |
 | /api/dashboard | 站点、流域面平均气候年值、站点 NDVI 均值、地图和目录 |
+| /api/monitoring/annual?year=2025&metric=eei | 十项年度 / 背景指标的全站点图层；同年基准计算、保留 null，支持公开静态运行 |
 | /api/stations?q=关键词 | 可按站点名称、代号和分区检索 |
 | /api/series?metric=ndvi&station=wudongde | 带单位和来源的时间序列，可用 from / to 筛选年份 |
 | /api/engineering | 梯级工程公开参数与历史调度档案 |
@@ -35,7 +45,9 @@
 | /api/layers/basin | 本地原始流域边界 GeoJSON |
 | /api/layers/expanded-rivers | 新增 HydroRIVERS 河网归档。默认完整河网，detail=major 提供主要河段 |
 
-可查询指标包括 ndvi、temperature、precipitation、evapotranspiration、discharge 和 rsei。NDVI 的流域视图展示有值站点的算术均值。气候的流域视图使用档案中的「流域面平均」序列。径流档案是 GloFAS 模型模拟，部分站点没有该指标。EEI 与分级来自原始档案中的历史评估快照。
+时序接口支持 ndvi、temperature、precipitation、evapotranspiration、discharge 和 rsei。年度监测图层支持 ndvi、eei、temperature、precipitation、evapotranspiration、forest、carbon、water、habitat、risk。温度和降水应用已确认的本机修订；EEI、碳、水源涵养、生境及敏感性复用既有模型同年基准，不能用台账历史快照冒充当年值。forest 与 habitat 为固定背景。缺测保留 null。
+
+NDVI 的流域时序展示有值站点的算术均值；气候时序的流域值使用档案中的「流域面平均」。监测页筛选汇总是站点等权均值。径流是 GloFAS 模型模拟，部分站点没有此指标。
 
 使用 WGS 84 坐标和 Terrarium XYZ 高程瓦片。原有第 10 级高程与第 5–9 级衍生地形按需读取；原本地影像入口保留数据兼容，未核验覆盖及分发许可，前端停用。默认预览为 NASA Blue Marble，在线影像为 EOX 2024 合成。
 

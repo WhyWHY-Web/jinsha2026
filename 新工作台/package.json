@@ -11,12 +11,15 @@
     "build": "tsc --noEmit && vite build && node tools/check_first_screen.mjs",
     "start": "node --experimental-strip-types server/index.ts",
     "test:workflow": "node tools/verify_workflow.mjs",
+    "test:terrain": "node tools/verify_basin_model.mjs",
     "test:live": "node tools/verify_live.mjs",
     "test:research": "node tools/verify_research.mjs",
-    "test": "node tools/verify_live.mjs && node tools/verify_research.mjs && node tools/verify_view_query.mjs && node tools/verify_warning.mjs && node tools/verify_workflow.mjs",
+    "test:remote": "node tools/verify_remote.mjs && node tools/verify_field_data.mjs",
+    "test": "node tools/verify_dashboard_charts.mjs && node tools/verify_dashboard.mjs && node tools/verify_monitoring.mjs && node tools/verify_live.mjs && node tools/verify_research.mjs && node tools/verify_view_query.mjs && node tools/verify_warning.mjs && node tools/verify_workflow.mjs",
     "export:web": "tsc --noEmit && node scripts/export_web.mjs"
   },
   "dependencies": {
+    "echarts": "^6.1.0",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.81.0",

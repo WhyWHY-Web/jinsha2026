@@ -35,5 +35,6 @@ npm run export:web # 导出静态站点
 
 ## 注意
 
+- 修改产品后完成构建和回归检查，并将本次产品改动合入 `main`。GitHub Actions 自动发布到公开站点，交付前检查发布成功，且线上 `RELEASE.json` 的 `gitCommit` 与本次发布提交一致。
 - 不要把 `*.bin`、`*.sqlite`、`tiles/`、`node_modules/` 提交进仓库。
 - 修改评分指标或数据字段前，先读 `新工作台/README.md` 里对应的说明，不要凭猜测改。

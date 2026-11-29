@@ -119,6 +119,7 @@ if (!science.archive?.rows || !options.scenarios?.length) throw new Error('Local
 await compileUi()
 
 const publicMap=dashboard.map
+delete publicMap.modelTerrain
 publicMap.fallbackImageUrl='/assets/source/blue-marble.webp'
 publicMap.imagerySource='NASA Blue Marble · GIBS'
 delete publicMap.imageryUrl
@@ -140,7 +141,8 @@ await Promise.all([
   ...['engineering','water-quality','flood/replay'].map(async route=>saveJson('api/'+route+'.json',await endpoint(route))),
   ...['live/forecast','live/observations'].map(async route=>saveJson('api/'+route+'.json',await endpoint(route))),
   (async()=>{const status=await endpoint('live/status');await saveJson('api/live/status.json',{...status,mode:'snapshot',collecting:false,
-    sources:status.sources.map(source=>({...source,nextCheckAt:null,state:source.state==='fresh'?'offline':source.state}))})})(),
+    sources:status.sources.filter(source=>['forecast','ghcn'].includes(source.id))
+      .map(source=>({...source,nextCheckAt:null,state:source.state==='fresh'?'offline':source.state}))})})(),
   ...['basin','river-network',...(publicMap.expandedRiverUrl?['expanded-rivers']:[])].map(async name=>{
     const route='layers/'+name+(name==='expanded-rivers'?'?detail=major':'')
     await saveJson('map/'+name+'.geojson',await endpoint(route))
@@ -158,8 +160,8 @@ const rawClimate=await readJson(join(source,'climate.json'))
 const rawNdvi=await readJson(join(source,'gee','annual.json'))
 await Promise.all([
   saveJson('source/stations.json',{stations:rawStations.stations.map(row=>pick(row,allowStation))}),
-  saveJson('source/climate.json',{stations:Object.fromEntries(Object.entries(rawClimate.stations ?? {}).map(([key,value])=>[key,{years:value.years}]))}),
-  saveJson('source/climate_annual.json',(await readJson(join(source,'climate_annual.json'))).map(row=>pick(row,['station','year','temp_c','precip_mm','source']))),
+  saveJson('source/climate.json',{...pick(rawClimate,['fetched','note']),stations:Object.fromEntries(Object.entries(rawClimate.stations ?? {}).map(([key,value])=>[key,{years:value.years}]))}),
+  saveJson('source/climate_annual.json',(await readJson(join(source,'climate_annual.json'))).map(row=>pick(row,['station','station_id','year','temp_c','temp_c_raw','precip_mm','precip_mm_raw','source','updated_at']))),
   saveJson('source/climate_monthly.json',(await readJson(join(source,'climate_monthly.json'))).map(row=>pick(row,['station','year','month','precip_mm']))),
   saveJson('source/gee/annual.json',{ndvi:rawNdvi.ndvi}),
   saveJson('source/rsei/rsei_all.json',await readJson(join(source,'rsei','rsei_all.json'))),
@@ -168,7 +170,8 @@ await Promise.all([
 
 for (const name of ['public-api.js','snapshot-io.js']) await copyFile(join(workbench,'public-export',name),'runtime',name)
 const browserIo = [['node:fs/promises','./snapshot-io.js'],['node:path','./snapshot-io.js']]
-await browserModule('ecology',browserIo)
+await browserModule('assessment-integrity',[])
+await browserModule('ecology',[...browserIo,['./assessment-integrity.ts','./assessment-integrity.js']])
 await browserModule('forecast-model',[])
 await browserModule('scientific',browserIo)
 await browserModule('agent',[
@@ -176,12 +179,14 @@ await browserModule('agent',[
   [/process\.env\.JINSHA_AGENT_MODEL\s*\?\?\s*"[^"]+"/g,'"off"'],
 ])
 await save(join(output,'.nojekyll'),'')
-const sourceFiles=['package.json','package-lock.json','server/ecology.ts','server/agent.ts','server/forecast-model.ts',
+const sourceFiles=['package.json','package-lock.json','server/ecology.ts','server/assessment-integrity.ts','server/agent.ts','server/forecast-model.ts',
   ...(await readdir(join(workbench,'src'),{withFileTypes:true})).filter(entry=>entry.isFile()).map(entry=>'src/'+entry.name)]
 const sourceHashes=Object.fromEntries(await Promise.all(sourceFiles.map(async file=>[file,createHash('sha256').update(await readFile(join(workbench,file))).digest('hex')])))
 const commit=spawnSync('git',['rev-parse','HEAD'],{cwd:workbench,encoding:'utf8'})
+const status=spawnSync('git',['status','--porcelain','--','.'],{cwd:workbench,encoding:'utf8'})
 await save(join(output,'RELEASE.json'),JSON.stringify({product:'金沙江生态研究工作台',version:(await readJson(join(workbench,'package.json'))).version,
-  mode:'read-only-snapshot',builtAt:new Date().toISOString(),gitCommit:commit.status===0?commit.stdout.trim():null,sourceHashes},null,2))
+  mode:'read-only-snapshot',builtAt:new Date().toISOString(),gitCommit:commit.status===0?commit.stdout.trim():null,
+  sourceDirty:status.status===0?Boolean(status.stdout.trim()):null,sourceHashes},null,2))
 await save(join(output,'SOURCES.txt'),['Satellite base: NASA EOSDIS GIBS, BlueMarble_ShadedRelief_Bathymetry (Visible Earth).',
   'Coverage: 97.6 E to 105.4 E; 25.9 N to 32.5 N. WMS Web Mercator subset; feathered edges.',
   'Relief: USGS SRTM / Mapzen Terrain Tiles, plus the project published Terrarium DEM.',

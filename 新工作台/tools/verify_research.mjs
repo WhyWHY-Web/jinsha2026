@@ -4,7 +4,7 @@ import { mkdtemp,mkdir,writeFile,rm } from 'node:fs/promises'
 import { dirname,join,resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { ecologyOptions,evaluateEcology,ecologyRseiLayer,stationEcology } from '../server/ecology.ts'
-import { assessmentCsv,assessmentRows,verifyAssessment } from '../src/assessment-export.ts'
+import { assessmentComparisonCsv,assessmentMeans,assessmentCsv,assessmentRows,verifyAssessment } from '../src/assessment-export.ts'
 import { assessmentEvidence,verifySaved } from '../src/saved-runs.ts'
 
 const scratch=await mkdtemp(join(tmpdir(),'jinsha-research-test-'))
@@ -14,7 +14,7 @@ try {
   const save=(file,data)=>writeFile(join(scratch,file),JSON.stringify(data))
   const stations=[{id:'a',name:'甲',lon:100,lat:28,zone:'区',type:'研究站',elev:2000,slope:10,relief:100,temp:15,precip:1000,lc:cover},
     {id:'b',name:'乙',lon:102,lat:28,zone:'区',type:'研究站',elev:1500,slope:20,relief:400,temp:22,precip:800,lc:{...cover,林地:.1,裸地:.6}}]
-  const annual=[{station:'甲',year:2020,temp_c:15,precip_mm:1000},{station:'甲',year:2025,temp_c:15,precip_mm:1000},{station:'乙',year:2025,temp_c:22,precip_mm:800}]
+  const annual=[{station:'甲',year:2020,temp_c:15,precip_mm:1000},{station:'甲',year:2025,temp_c:15,temp_c_raw:12,precip_mm:1000,updated_at:'fixture-1'},{station:'乙',year:2025,temp_c:22,precip_mm:800}]
   const polygon=(id,w,e)=>({type:'Feature',properties:{HYBAS_ID:id},geometry:{type:'Polygon',coordinates:[[[w,27],[e,27],[e,29],[w,29],[w,27]]]}})
   await Promise.all([save('stations.json',{stations}),save('climate_annual.json',annual),save('climate.json',{stations:{}}),
     save('gee/annual.json',{ndvi:{甲:[['2020',.4],['2025',.7]]}}),save('basin/jinsha_basin.geojson',{type:'FeatureCollection',features:[polygon(1,99,101),polygon(2,101,103)]})])
@@ -26,18 +26,60 @@ try {
   assert.equal(report.comparison.currentMeans.eei,report.stations[0].metrics.eei)
   assert.equal(report.comparison.delta.eei,0)
   assert.equal(report.summary.sampledBasins,2)
+  assert.equal(report.stations[0].inputs.climate.temp.raw,12)
+  assert.equal(report.stations[0].inputs.climate.temp.processed,15)
+  assert.equal(report.stations[0].inputs.climate.temp.inputVersion,'fixture-1')
+  assert.equal(report.stations[0].inputs.climate.precip.raw,null)
   const {run,...payload}=report
-  assert.equal(run.sha256,createHash('sha256').update(JSON.stringify(payload)).digest('hex'))
+  assert.equal(run.hashVersion,2)
+  assert.equal(run.id,run.sha256.slice(0,24))
   assert.equal((await evaluateEcology(scratch,params)).run.id,run.id)
   assert.equal(await verifyAssessment(report),true)
-  const tampered=structuredClone(report);tampered.stations[0].metrics.eei++
-  assert.equal(await verifyAssessment(tampered),false)
+  for(const tamper of [
+    evidence=>evidence.stations[0].metrics.eei++,
+    evidence=>evidence.run.parameters.bbox=[99,24,105,31],
+    evidence=>evidence.run.parameters.compareYear=2025,
+    evidence=>evidence.run.id='a'.repeat(24),
+    evidence=>delete evidence.run.hashVersion,
+  ]) {
+    const tampered=structuredClone(report)
+    tamper(tampered)
+    assert.equal(await verifyAssessment(tampered),false)
+  }
+  const reordered=Object.fromEntries(Object.entries(report).reverse())
+  assert.equal(await verifyAssessment(reordered),true)
+  const oldHash=createHash('sha256').update(JSON.stringify(payload)).digest('hex')
+  const {hashVersion,...legacyRun}=run
+  const legacy={...payload,run:{...legacyRun,id:oldHash.slice(0,24),sha256:oldHash}}
+  assert.equal(await verifyAssessment(legacy),true)
   const evidence=assessmentEvidence(report,'http://localhost:8732/?scene=results')
   assert.equal(await verifySaved(evidence),true)
   assert.equal(new URL(evidence.viewUrl).searchParams.get('compareYear'),'2020')
   assert.equal(assessmentCsv(report).includes(run.sha256),true)
   assert.equal(assessmentCsv(report).includes('2020'),true)
+  assert.match(assessmentCsv(report),/本期站点/)
+  const paired=assessmentComparisonCsv(report)
+  assert.equal(paired.split('\r\n').length,2)
+  assert.match(paired,/"2025","2020","a","甲"/)
+  assert.doesNotMatch(paired,/"乙"/)
   assert.ok(assessmentRows(report).some(row=>row[0]==='两期共同样本' && row[1]==='1'))
+  const noPair=await evaluateEcology(scratch,new URLSearchParams({scope:'station:b',year:'2025',compareYear:'2020'}))
+  assert.equal(noPair.comparison.count,0)
+  assert.equal(assessmentMeans(noPair),null)
+  assert.notEqual(noPair.summary.means.eei,null)
+  assert.deepEqual(assessmentRows(noPair).find(row=>row[0]==='生态环境综合指数 EEI'),['生态环境综合指数 EEI','— → —','分 · 差值 —'])
+  assert.ok(assessmentRows(noPair).some(row=>row[0]==='本期全部有效站 EEI' && row[1]!=='—'))
+  const twoPairs=await evaluateEcology(scratch,new URLSearchParams({year:'2025',compareYear:'2025'}))
+  assert.equal(twoPairs.comparison.count,2)
+  assert.equal(assessmentComparisonCsv(twoPairs).split('\r\n').length,3)
+  const noComparison=await evaluateEcology(scratch,new URLSearchParams({year:'2025'}))
+  assert.equal(noComparison.comparison,null)
+  assert.equal(assessmentMeans(noComparison),noComparison.summary.means)
+  const stationSet=await evaluateEcology(scratch,new URLSearchParams({scope:'stations',stationIds:'b,a,b',region:'区',bbox:'99,27,103,29',year:'2025'}))
+  assert.deepEqual(stationSet.run.parameters.stationIds,['a','b'])
+  assert.equal(stationSet.run.parameters.region,'zone:区')
+  assert.deepEqual(stationSet.stations.map(row=>row.id),['a','b'])
+  await assert.rejects(()=>evaluateEcology(scratch,new URLSearchParams({scope:'stations',stationIds:'a,b',region:'区',bbox:'99,27,101,29',year:'2025'})),/超出/)
   for(const scenario of options.scenarios) {
     const result=await evaluateEcology(scratch,new URLSearchParams({scope:'basin',year:'2025',scenario:scenario.id}))
     assert.equal(result.summary.count,2)

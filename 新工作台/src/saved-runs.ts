@@ -1,49 +1,79 @@
 import type { AssessmentReport } from './ecology-types'
 import type { ForecastSnapshot } from '../server/live-types'
-import { verifyAssessment } from './assessment-export.ts'
+import type { ForecastAnalysis } from '../server/forecast-model'
+import { assessmentDigest } from '../server/assessment-integrity.ts'
+
+export { verifySaved } from '../server/evidence.ts'
 
 type SavedBase={schema:'jinsha-evidence-v1';id:string;title:string;savedAt:string;viewUrl:string}
+type ForecastSelection={scope:string;bbox:string;day:string;scopeName?:string;stationIds?:string;region?:string}
+type SavedForecast=SavedBase & {kind:'forecast';snapshot:ForecastSnapshot;selection:ForecastSelection;analysis?:ForecastAnalysis}
 export type SavedRun=(SavedBase & {kind:'assessment';report:AssessmentReport}) |
-  (SavedBase & {kind:'forecast';snapshot:ForecastSnapshot;selection:{scope:string;bbox:string;day:string}})
+  SavedForecast
 const key='jinsha-evidence-v1'
-export function assessmentEvidence(report:AssessmentReport,viewUrl:string):SavedRun {
+export function assessmentEvidenceUrl(report:AssessmentReport,viewUrl:string) {
   const url=new URL(viewUrl),p=report.run.parameters
   for(const [key,value] of Object.entries({scene:'ecology',scope:p.scope,year:p.year===null?'baseline':String(p.year),
     scenario:p.scenario,run:report.run.sha256}))url.searchParams.set(key,value)
   if(p.scope.startsWith('station:'))url.searchParams.set('station',p.scope.slice(8));else url.searchParams.delete('station')
   if(p.bbox)url.searchParams.set('bbox',p.bbox.join(','));else url.searchParams.delete('bbox')
+  if(p.stationIds?.length)url.searchParams.set('stationIds',p.stationIds.join(','));else url.searchParams.delete('stationIds')
+  if(p.region)url.searchParams.set('region',p.region);else url.searchParams.delete('region')
   if(p.compareYear!==null)url.searchParams.set('compareYear',String(p.compareYear));else url.searchParams.delete('compareYear')
+  return url
+}
+export function assessmentEvidence(report:AssessmentReport,viewUrl:string):SavedRun {
   return {schema:'jinsha-evidence-v1',kind:'assessment',id:report.run.sha256,title:report.scope.name+' · '+(report.year ?? '台账基准')+' · '+report.scenario.name,
-    savedAt:new Date().toISOString(),viewUrl:url.href,report}
+    savedAt:new Date().toISOString(),viewUrl:assessmentEvidenceUrl(report,viewUrl).href,report}
 }
-async function hash(value:unknown) {
-  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)))
-  return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('')
+export async function forecastEvidence(snapshot:ForecastSnapshot,selection:ForecastSelection,analysis:ForecastAnalysis,viewUrl:string):Promise<SavedForecast> {
+  const url=new URL(viewUrl)
+  for(const [key,value] of Object.entries({scene:'forecast',batch:snapshot.id,scope:selection.scope,day:selection.day,
+    bbox:selection.bbox,stationIds:selection.stationIds,region:selection.region,forecastStation:analysis.stationId,run:'',
+    station:selection.scope.startsWith('station:')?selection.scope.slice(8):''})) {
+    if(value)url.searchParams.set(key,value);else url.searchParams.delete(key)
+  }
+  return {schema:'jinsha-evidence-v1',kind:'forecast',id:await assessmentDigest({snapshot,selection,analysis}),title:(selection.scopeName ?? selection.scope)+' · 七天气象驱动'+(selection.day?' · '+selection.day:''),
+    savedAt:new Date().toISOString(),viewUrl:url.href,snapshot,selection,analysis}
 }
-export async function forecastEvidence(snapshot:ForecastSnapshot,selection:{scope:string;bbox:string;day:string},viewUrl:string):Promise<SavedRun> {
-  const url=new URL(viewUrl);url.searchParams.set('scene','forecast');url.searchParams.set('batch',snapshot.id);url.searchParams.delete('run')
-  return {schema:'jinsha-evidence-v1',kind:'forecast',id:await hash({snapshot,selection}),title:selection.scope+' · 七天气象驱动'+(selection.day?' · '+selection.day:''),
-    savedAt:new Date().toISOString(),viewUrl:url.href,snapshot,selection}
-}
-export function savedRuns():SavedRun[] {
+function browserRuns():SavedRun[] {
   const text=localStorage.getItem(key)
   if(!text)return []
   const value=JSON.parse(text)
   if(!Array.isArray(value) || value.some(run=>run.schema!=='jinsha-evidence-v1'))throw new Error('本地成果格式异常，请先备份浏览器存储再修复。')
   return value
 }
-export function saveRun(run:SavedRun) {
-  const rows=savedRuns()
+const staticMode=()=>document.documentElement.dataset.jinshaMode==='public'
+async function writeEvidence(body:{action:'save';run:SavedRun}|{action:'remove';id:string}) {
+  const response=await fetch('/api/evidence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+  if(!response.ok)throw new Error((await response.json().catch(()=>null))?.error ?? '本机成果写入失败，请重试。')
+}
+export async function savedRuns():Promise<SavedRun[]> {
+  if(staticMode())return browserRuns()
+  const response=await fetch('/api/evidence',{cache:'no-store'})
+  if(!response.ok)throw new Error('本机成果读取失败，请重试。')
+  const runs=await response.json() as SavedRun[]
+  let previous:SavedRun[]
+  try {previous=browserRuns()} catch {return runs}
+  for(const run of previous) {
+    if(runs.some(item=>item.id===run.id))continue
+    try {await writeEvidence({action:'save',run});runs.push(run)} catch { /* Retain the browser copy if migration fails. */ }
+  }
+  const pending=previous.filter(run=>!runs.some(item=>item.id===run.id))
+  try {if(previous.length)localStorage.setItem(key,JSON.stringify(pending))} catch { /* The original copies remain available. */ }
+  return [...runs,...pending].sort((a,b)=>b.savedAt.localeCompare(a.savedAt))
+}
+export async function saveRun(run:SavedRun) {
+  if(!staticMode())return writeEvidence({action:'save',run})
+  const rows=browserRuns()
   if(rows.some(row=>row.id===run.id))return
   if(rows.length>=30)throw new Error('已保存 30 份成果，请先导出并移除不再需要的成果。')
   try {localStorage.setItem(key,JSON.stringify([run,...rows]))}
   catch {throw new Error('浏览器存储空间不足，请先下载证据 JSON 备份。')}
 }
-export function removeRun(id:string) {localStorage.setItem(key,JSON.stringify(savedRuns().filter(row=>row.id!==id)))}
-export async function verifySaved(run:SavedRun) {
-  if(run.schema!=='jinsha-evidence-v1' || !run.id || !run.title || !run.viewUrl)return false
-  if(run.kind==='assessment')return run.id===run.report?.run?.sha256 && await verifyAssessment(run.report)
-  if(run.kind!=='forecast' || !run.snapshot?.stations?.length || !run.selection)return false
-  const dataHash=await hash({retrievedAt:run.snapshot.retrievedAt,stations:run.snapshot.stations})
-  return dataHash===run.snapshot.sha256 && run.id===await hash({snapshot:run.snapshot,selection:run.selection})
+export async function removeRun(id:string) {
+  if(!staticMode())await writeEvidence({action:'remove',id})
+  let rows:SavedRun[]
+  try {rows=browserRuns()} catch(error) {if(staticMode())throw error;return}
+  if(rows.some(row=>row.id===id))localStorage.setItem(key,JSON.stringify(rows.filter(row=>row.id!==id)))
 }

@@ -1,4 +1,5 @@
 import type { AssessmentReport } from './ecology-types'
+import { assessmentMeans } from './assessment-export'
 export type ExportRow = [string,string,string]
 export type ExportView = {
   element:HTMLElement; topic:string; station:string; year:number | string; metric:string;
@@ -100,19 +101,23 @@ export async function exportPdf(view:ExportView) {
     ctx.drawImage(shot,area.x+(area.w-w)/2,area.y+(area.h-h)/2,w,h)
     footer(ctx,2,view.url);add(canvas,1)
   }
-  {
+  const rowsPerPage=24
+  let tablePage=3
+  for(let offset=0;offset<Math.max(1,view.rows.length);offset+=rowsPerPage) {
     const {canvas,ctx} = page();title(ctx,'指标表',`${view.topic} · ${view.station} · ${period}`)
     ctx.fillStyle='#17324e';ctx.fillRect(90,265,1420,62)
     ctx.fillStyle='#b3d5ec';ctx.font='bold 29px "Microsoft YaHei", sans-serif'
     ctx.fillText('指标',115,309);ctx.fillText('值',800,309);ctx.fillText('单位 / 说明',1110,309)
-    const rowHeight = Math.min(55,680/Math.max(1,view.rows.length))
-    view.rows.forEach(([name,value,unit],i)=>{
+    const rows=view.rows.slice(offset,offset+rowsPerPage)
+    const rowHeight = Math.min(55,680/Math.max(1,rows.length))
+    rows.forEach(([name,value,unit],i)=>{
       const y=340+i*rowHeight
       ctx.fillStyle=i%2 ? '#10253b' : '#0c1d30';ctx.fillRect(90,y,1420,rowHeight-1)
       ctx.fillStyle='#e4f2ff';ctx.font=`${Math.min(25,rowHeight*.6)}px "Microsoft YaHei", sans-serif`
       ctx.fillText(name,115,y+rowHeight*.7,660);ctx.fillText(value,800,y+rowHeight*.7,280);ctx.fillText(unit,1110,y+rowHeight*.7,375)
     })
-    footer(ctx,3,view.url);add(canvas,2)
+    footer(ctx,tablePage,view.url);add(canvas,tablePage-1)
+    tablePage++
   }
   {
     const {canvas,ctx} = page();title(ctx,'数据口径与来源','使用本简报时请同时核对原始档案和当前筛选条件')
@@ -122,11 +127,11 @@ export async function exportPdf(view:ExportView) {
       ctx.fillStyle='#78d6ff';ctx.fillText(label,92,y)
       ctx.fillStyle='#d9eafa';y=wrap(ctx,value,92,y+50,1380,43)+43
     }
-    footer(ctx,4,view.url);add(canvas,3)
+    footer(ctx,tablePage,view.url);add(canvas,tablePage-1)
   }
   if(view.run) {
     const run=view.run
-    const means=run.comparison?.currentMeans ?? run.summary.means
+    const means=assessmentMeans(run)
     pdf.addPage([1600,1131],'landscape')
     pdf.setFont('helvetica');pdf.setTextColor(20,35,50)
     pdf.setFontSize(24);pdf.text('Reproducible assessment record',90,95)
@@ -134,9 +139,14 @@ export async function exportPdf(view:ExportView) {
     const lines=[`Run: ${run.run.id}`,`SHA-256: ${run.run.sha256}`,`Model: ${run.method}`,
       `Scope: ${run.scope.id}`,`BBox (W,S,E,N): ${run.run.parameters.bbox?.join(', ') ?? 'not applicable'}`,
       `Year: ${run.year ?? 'ledger baseline'}; comparison: ${run.comparison?.year ?? 'none'}; scenario: ${run.scenario.id}`,
+      `Integrity: ${run.run.hashVersion===2 ? 'v2, report and normalized parameters' : 'legacy, report content only'}`,
+      ...(run.comparison ? [`Paired stations: ${run.comparison.count}. ${run.comparison.count ? 'Rows use common stations.' : 'No station has valid inputs in both periods.'}`] : []),
+      ...(run.comparison && run.summary.means ? [`Current-only EEI (all ${run.summary.count} valid stations): ${run.summary.means.eei}`] : []),
       `Support: equal-weight station samples; valid ${run.summary.count}/${run.summary.eligible}; not area statistics`,
       'EEI is an empirical score without a fixed maximum of 100. Model is not independently calibrated.',
-      ...run.metricDefinitions.map(metric=>`${metric.id}: ${means?.[metric.id] ?? 'no data'}${run.comparison?.delta ? ' | paired delta: '+(run.comparison.delta[metric.id] ?? 'no data') : ''}`),
+      ...run.metricDefinitions.map(({id})=>run.comparison
+        ? `${id}: comparison ${run.comparison.means?.[id] ?? 'no data'} | current ${means?.[id] ?? 'no data'} | delta ${run.comparison.delta?.[id] ?? 'no data'}`
+        : `${id}: ${means?.[id] ?? 'no data'}`),
       'Archive: download the matching evidence JSON for exact inputs, outputs, method and integrity verification.']
     lines.forEach((line,index)=>pdf.text(line,90,145+index*27))
     pdf.setProperties({title:view.topic,subject:'Run '+run.run.sha256,creator:'Jinsha Workbench'})

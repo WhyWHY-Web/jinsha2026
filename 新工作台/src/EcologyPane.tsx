@@ -3,7 +3,8 @@ import { Bot, Check, Download, LocateFixed, RotateCcw, Send } from 'lucide-react
 import type { Station, StationMark } from './data'
 import { PanelHeader } from './PanelHeader'
 import { useEcology } from './ecology-state'
-import { assessmentCsv } from './assessment-export'
+import { assessmentComparisonCsv,assessmentComparisonNote,assessmentCsv,assessmentMeans } from './assessment-export'
+import { ClimateInputEvidence } from './ClimateInputEvidence'
 import { assessmentEvidence } from './saved-runs'
 import { DataTable } from './DataTable'
 import type {
@@ -53,11 +54,12 @@ function useEcologyRequest<T>(url: string | null, version = 0) {
 
 type EcologyState = ReturnType<typeof useEcology>
 type PaneProps = {
-  side: 'right' | 'setup' | 'results' | 'summary' | 'station-evidence'
+  side: 'right' | 'setup' | 'results' | 'summary' | 'station-evidence' | 'assistant' | 'correction'
   ecology: EcologyState
   stations?: Station[]
   onSelectStation: (id: string | null) => void
   onOpenData?: () => void
+  onShowAssessment?: () => void
   taskControls?:ReactNode
 }
 
@@ -85,7 +87,7 @@ function AssessmentFilters({ ecology, stations, onSelectStation,taskControls }: 
   const [boundaryInput,setBoundaryInput] = useState(ecology.bbox)
   useEffect(()=>setBoundaryInput(ecology.bbox),[ecology.bbox])
   function chooseScope(value: string) {
-    if (value.startsWith('station:')) onSelectStation(value.slice(8))
+    if (value.startsWith('station:')) { ecology.setScope('basin');onSelectStation(value.slice(8)) }
     else { ecology.setScope(value); onSelectStation(null) }
   }
   return <EcologyCard title="本次分析条件" tag="历史研究资料">
@@ -96,6 +98,7 @@ function AssessmentFilters({ ecology, stations, onSelectStation,taskControls }: 
           <option key={region.id} value={region.id}>{region.name}{region.count > 0 ? ' · '+region.count+' 站' : ''}</option>
         ) : <option value="basin">金沙江流域</option>}
         <option value="bbox">自定义范围</option>
+        {ecology.activeScope==='stations' && <option value="stations">{ecology.report?.scope.name ?? (ecology.region.replace(/^zone:/,'') || '监测筛选')} · {ecology.stationIds.split(',').filter(Boolean).length} 站</option>}
         <optgroup label="单站评估">{stations?.map(station => <option key={station.id} value={'station:'+station.id}>{station.name}</option>)}</optgroup>
       </select></label>
       {ecology.activeScope === 'bbox' && <form className="eco-inline" onSubmit={event=>{event.preventDefault(); ecology.setBbox(boundaryInput)}}>
@@ -128,11 +131,12 @@ function IndexRows({ report, values }: { report:AssessmentReport; values:MetricV
   const [expanded,setExpanded] = useState(false)
   const metrics = expanded ? report.metricDefinitions : report.metricDefinitions.filter(item => usualMetrics.includes(item.id))
   return <>
+    <p className="metric-reading-note">“代理 / 估算”是模型推算的比较线索，不是现场实测。展开指标可查看定义与输入类型；敏感性分数不代表灾害概率。</p>
     <dl className="eco-metrics">
-      {metrics.map(item => <div key={item.id} title={item.description}><dt>{item.name}</dt>
+      {metrics.map(item => <div key={item.id}><dt>{item.name}<small className="metric-definition">{item.description}{item.inputRole?' · '+item.inputRole:''}</small></dt>
         <dd>{valueText(values[item.id], item.id === 'fvc' ? 3 : 1)} <small>{item.unit}</small>
           {report.comparison?.delta && typeof report.comparison.delta[item.id] === 'number' && <small className="eco-delta">
-            {report.comparison.delta[item.id]! > 0 ? '+' : ''}{valueText(report.comparison.delta[item.id],2)}
+            {report.comparison.year} 年 {valueText(report.comparison.means?.[item.id],2)} · 差值 {report.comparison.delta[item.id]! > 0 ? '+' : ''}{valueText(report.comparison.delta[item.id],2)}
           </small>}
         </dd></div>)}
     </dl>
@@ -143,12 +147,24 @@ function IndexRows({ report, values }: { report:AssessmentReport; values:MetricV
 }
 
 function AssessmentResults({ report, onSelectStation }: { report:AssessmentReport; onSelectStation:PaneProps['onSelectStation'] }) {
-  const means=report.comparison?.currentMeans ?? report.summary.means
-  const changes = ['eei','risk','carbon'].flatMap(id => {
+  const means=assessmentMeans(report)
+  const changes = report.metricDefinitions.flatMap(metric => {
+    const id=metric.id
     const deltas = report.stations.map(station=>station.delta[id]).filter((value): value is number => typeof value==='number')
-    const metric = report.metricDefinitions.find(item=>item.id===id)
-    return metric && deltas.length > 0 ? [{ metric, value:deltas.reduce((sum,value)=>sum+value,0)/deltas.length }] : []
+    if(!deltas.length)return []
+    const value=deltas.reduce((sum,delta)=>sum+delta,0)/deltas.length
+    return ['eei','risk','carbon'].includes(id) || deltas.some(delta=>delta!==0) ? [{metric,value}] : []
   })
+  const scenarioChain:Record<string,string>={
+    warming:'气温 → 干燥项 → 退化压力 → 复合风险；EEI 公式未纳入温度分量。',
+    drought:'降水 → 水分调节 → EEI；降水同时进入碳密度、滑坡敏感性和退化压力。',
+    wet:'降水 → 水分调节 → EEI；降水同时进入碳密度、滑坡敏感性和退化压力。',
+    degradation:'林地转为裸地 → 覆盖、土壤保持、生境与干扰等分量 → EEI 与复合风险。',
+    restoration:'土地转为林地 → 覆盖、土壤保持、生境与干扰等分量 → EEI 与复合风险。'
+  }
+  const eei=report.stations.flatMap(station=>typeof station.metrics.eei==='number'?[station.metrics.eei]:[])
+  const eeiTotal=eei.reduce((sum,value)=>sum+value,0)
+  const leaveOne=eei.length>1?eei.map(value=>(eeiTotal-value)/(eei.length-1)):[]
   return <>
     <EcologyCard title={report.scope.name+' · 评估结果'} tag={report.summary.count+' / '+report.summary.eligible+' 站'} className="assessment-summary">
       {report.summary.means ? <>
@@ -160,19 +176,25 @@ function AssessmentResults({ report, onSelectStation }: { report:AssessmentRepor
         </div>
         <p className="eco-note">有效 {report.summary.count}/{report.summary.eligible} 站 · 站点等权均值，非流域面积统计。{report.scope.kind==='basin' && `${report.summary.sampledBasins}/${report.summary.totalBasins} 个子流域有纳入站点。`}</p>
         <p className="eco-note">EEI 为经验分，无固定 100 分上限；项目经验等级未作国家标准认证。</p>
-        {report.comparison && <p className="eco-note">与 {report.comparison.year} 年对照，纳入 {report.comparison.count} 站。</p>}
+        <p className="eco-note">{assessmentComparisonNote(report)}</p>
+        {report.comparison && <p className="eco-note">本期全部有效站 EEI {valueText(report.summary.means.eei)} 分 · {report.summary.count} 站</p>}
+        {leaveOne.length>0 && <details className="eco-details"><summary>本期 EEI 站点留一敏感性</summary><p className="eco-note">逐次移除 1 个有效站后，站点等权均值范围为 {valueText(Math.min(...leaveOne),2)}–{valueText(Math.max(...leaveOne),2)} 分。</p></details>}
         {report.scenario.id !== 'baseline' && changes.length > 0 && <details className="eco-details" open>
           <summary>与同年基准比较</summary>
+          <p className="eco-note">{scenarioChain[report.scenario.id]}</p>
           <dl className="eco-metrics">{changes.map(({metric,value})=><div key={metric.id}><dt>{metric.name}</dt>
-            <dd>{value > 0 ? '+' : ''}{valueText(value,2)} <small>{metric.unit}</small></dd></div>)}</dl>
+            <dd>{value > 0 ? '+' : ''}{valueText(value,4)} <small>{metric.unit}{value===0?' · 公式下等权均值差为零':''}</small></dd></div>)}</dl>
         </details>}
         <details className="eco-details metric-details"><summary>查看指标分量与两期差值</summary><IndexRows report={report} values={means ?? {}}/></details>
         <div className="eco-exports">
-          <button className="eco-download" onClick={()=>downloadReport(report)} type="button"><Download size={14}/> 站点 CSV</button>
+          <button className="eco-download" onClick={()=>downloadReport(report)} type="button"><Download size={14}/> 本期站点 CSV</button>
+          {Boolean(report.comparison?.stations?.length) && <button className="eco-download" type="button" onClick={()=>downloadFile(
+            '金沙江-两期共同样本-'+(report.year ?? '台账')+'-'+report.comparison!.year+'.csv',assessmentComparisonCsv(report),'text/csv;charset=UTF-8'
+          )}>两期共同样本 CSV</button>}
           <button className="eco-download" onClick={()=>downloadFile('金沙江-评估证据-'+(report.year ?? '台账')+'.json',
             JSON.stringify(assessmentEvidence(report,window.location.href),null,2),'application/json;charset=UTF-8')} type="button">完整证据 JSON</button>
         </div>
-      </> : <p className="eco-note" role="status">该范围暂无满足评估条件的站点，不能据此判为低风险。子流域可在右侧“遥感与土壤资料”检查有效覆盖，或改选有站范围。</p>}
+      </> : <p className="eco-note" role="status">该范围暂无满足评估条件的站点。{report.comparison && assessmentComparisonNote(report)}</p>}
       <p className="eco-note">运行 {report.run.id} · {report.method}</p>
     </EcologyCard>
     {report.stations.length > 1 && <EcologyCard title="站点明细与核查" tag={report.stations.length+' 站'} className="assessment-station-table">
@@ -224,7 +246,9 @@ function ResearchAgent({ ecology, onAction, canAmend }: { ecology:EcologyState; 
         prompt:question, stationId:ecology.selectedStationId ?? undefined,
         scope:ecology.activeScope, year:ecology.year ? Number(ecology.year) : undefined,
         ledger:!ecology.year,scenario:ecology.scenario,compareYear:ecology.compareYear?Number(ecology.compareYear):undefined,
-        bbox:ecology.activeScope === 'bbox' ? ecology.bbox : undefined,
+        bbox:['bbox','stations'].includes(ecology.activeScope) ? ecology.bbox : undefined,
+        stationIds:ecology.activeScope==='stations' ? ecology.stationIds : undefined,
+        region:ecology.activeScope==='stations' ? ecology.region : undefined,
       })
       setInteractions(current=>[...current.slice(-4), { prompt:question, reply }])
       setPrompt('')
@@ -378,8 +402,9 @@ function RegionAmendment({ stations, ecology, preset, afterWrite }: {
   </>
 }
 
-function StationEvidence({ station,year }: { station:EcologyStation; year?:number | null }) {
+function StationEvidence({ station,year,comparison }: { station:EcologyStation; year?:number | null; comparison?:AssessmentReport['comparison'] }) {
   const { inputs } = station
+  const earlier = comparison?.stations?.find(pair=>pair.id===station.id)?.inputs
   return <EcologyCard title={station.name+' · 评估依据'} tag={station.grade}>
     <p className="eco-note">{year !== undefined && (year === null ? '台账基准 · ' : year+' 年 · ')}{station.zone} · {station.riskLevel}</p>
     <dl className="eco-metrics">
@@ -391,7 +416,8 @@ function StationEvidence({ station,year }: { station:EcologyStation; year?:numbe
       <div><dt>坡度</dt><dd>{valueText(inputs.slope)}°</dd></div>
     </dl>
     <p className="eco-note">{inputs.climateSource} · {inputs.coverSource}</p>
-    {inputs.amendedFields.length > 0 && <p className="eco-note">此评估使用了记录在修正历史中的输入。</p>}
+    <details className="eco-details" open><summary>逐值气候来源</summary><ClimateInputEvidence climate={inputs.climate}/></details>
+    {earlier?.climate && <details className="eco-details"><summary>{comparison?.year} 年气候来源</summary><ClimateInputEvidence climate={earlier.climate}/></details>}
   </EcologyCard>
 }
 
@@ -400,13 +426,14 @@ function RseiEvidence({ ecology, basin }: { ecology:EcologyState; basin:string |
   const { data, error, loading } = useEcologyRequest<RseiArchive>(endpoint)
   const common=ecology.rseiMask==='common'
   const setCommon=(value:boolean)=>ecology.setRseiMask(value?'common':'annual')
-  const compareYear=ecology.compareYear
-  const setCompareYear=ecology.setCompareYear
+  const compareYear=ecology.rseiCompareYear
+  const setCompareYear=ecology.setRseiCompareYear
   const record = data?.records.find(item=>item.year === Number(ecology.rseiYear)) ?? data?.records.at(-1)
   const region = data?.research?.region
   const annual = region?.records.find(item=>item.year===record?.year)
   const summary = common ? annual?.allYearsCommon : annual
   const comparison = region?.pairs.find(item => item.startYear===Number(compareYear) && item.endYear===record?.year)
+  const comparisonRecord=data?.records.find(item=>item.year===Number(compareYear))
   return <div className="eco-research-panel">
     <h3>遥感生态指数 RSEI</h3>
     {loading && <p className="eco-note" role="status">读取 Landsat 档案…</p>}
@@ -440,15 +467,28 @@ function RseiEvidence({ ecology, basin }: { ecology:EcologyState; basin:string |
       </dl>
       {region && <div className="eco-form"><label>两期共同覆盖对照
         <select aria-label="两期共同覆盖对照" value={compareYear} onChange={event=>setCompareYear(event.target.value)}>
-          <option value="">选择基准年</option>{region.pairs.filter(item=>item.endYear===record.year).map(item=>
-            <option key={item.startYear} value={item.startYear}>{item.startYear}</option>)}
+          <option value="">选择基准年</option>{region.pairs.filter(item=>item.endYear===record.year).map(item=>{
+            const sensor=data.records.find(archive=>archive.year===item.startYear)?.sensor
+            return <option key={item.startYear} value={item.startYear}>{item.startYear} · {sensor}{sensor===record.sensor?'（同传感器）':''}</option>
+          })}
         </select>
       </label></div>}
       {comparison && <dl className="eco-metrics">
         <div><dt>共同覆盖面积</dt><dd>{valueText(comparison.coverageKm2,0)} km²</dd></div>
+        <div><dt>两期共同覆盖率</dt><dd>{valueText(region && region.areaKm2>0?comparison.coverageKm2/region.areaKm2*100:null,2)}%</dd></div>
+        <div><dt>两期传感器</dt><dd>{comparisonRecord?.sensor ?? '—'} → {record.sensor}</dd></div>
         <div><dt>RSEI 两期变化</dt><dd>{valueText(comparison.startValue,3)} → {valueText(comparison.endValue,3)}</dd></div>
         <div><dt>差值</dt><dd>{valueText(comparison.delta,3)}</dd></div>
       </dl>}
+      {comparison && <p className="eco-note">两期对照使用共同有效像元。指数沿用各期独立拟合的第一主成分载荷，跨传感器和载荷差异均可能影响对照。</p>}
+      {comparisonRecord && comparison && <details className="eco-details"><summary>对照两期第一主成分载荷</summary>
+        <DataTable name="两期 RSEI 第一主成分载荷" rows={Object.entries(record.loadings).map(([key,current])=>({key,current,previous:comparisonRecord.loadings[key]}))} columns={[
+          {key:'key',label:'分量',value:row=>row.key.toUpperCase()},
+          {key:'previous',label:String(comparisonRecord.year),value:row=>row.previous,numeric:true},
+          {key:'current',label:String(record.year),value:row=>row.current,numeric:true},
+        ]}/>
+        <p className="eco-note">共用载荷重算需要逐像元四分量及统一标准化参数，当前档案提供各期已经计算的 RSEI。</p>
+      </details>}
       <details className="eco-details"><summary>处理口径</summary>
         {data.research && <p className="eco-note">{data.research.version} · {data.research.crs} · {data.research.note}</p>}
         <p className="eco-note">以下四分量及载荷取自全流域原始档案。</p>
@@ -496,9 +536,9 @@ function ResearchEvidence({ ecology,initialOpen=false }: { ecology:EcologyState;
   </EcologyCard>
 }
 
-export function EcologyPane({ side, ecology, stations = noStations, onSelectStation, onOpenData,taskControls }: PaneProps) {
+export function EcologyPane({ side, ecology, stations = noStations, onSelectStation, onOpenData,onShowAssessment,taskControls }: PaneProps) {
   const canAmend = document.documentElement.dataset.jinshaMode !== 'public'
-  const [editOpen,setEditOpen] = useState(false)
+  const [editOpen,setEditOpen] = useState(side==='correction')
   const [preset,setPreset] = useState<EditorPreset | null>(null)
   const [editVersion,setEditVersion] = useState(0)
   function applyAction(action: AgentAction) {
@@ -510,6 +550,7 @@ export function EcologyPane({ side, ecology, stations = noStations, onSelectStat
       onSelectStation(null)
     }
     if (action.year != null) ecology.setYear(String(action.year))
+    if (action.type==='showStation' || action.type==='showAssessment') onShowAssessment?.()
     if (action.type === 'draftAmendment' && canAmend) {
       setPreset(action)
       setEditVersion(current=>current+1)
@@ -517,11 +558,12 @@ export function EcologyPane({ side, ecology, stations = noStations, onSelectStat
     }
   }
   if(side==='summary') {
-    const report=ecology.report,means=report?.comparison?.currentMeans ?? report?.summary.means
+    const report=ecology.report,means=report ? assessmentMeans(report) : null
     return <div className="workspace-summary">
       {ecology.loading ? <p role="status">正在计算当前条件…</p> : ecology.error ? <p role="alert">{ecology.error}</p> : report && <>
         <div className="workspace-metrics">{(['eei','risk','carbon','fvc'] as const).map(id=><div key={id}><span>{report.metricDefinitions.find(item=>item.id===id)?.name ?? id}</span><strong>{valueText(means?.[id],id==='fvc'?3:1)}</strong><small>{report.metricDefinitions.find(item=>item.id===id)?.unit}{report.comparison?.delta?.[id]!=null && ` · 对照差值 ${report.comparison.delta[id]!>0?'+':''}${valueText(report.comparison.delta[id],2)}`}</small></div>)}</div>
-        <p>{report.scope.name} · {report.year ?? '台账基准'} · {report.scenario.name} · 有效 {report.summary.count}/{report.summary.eligible} 站 · 站点等权，非面积统计 · EEI 经验分无固定上限{report.comparison && ` · ${report.comparison.year} 年共同样本 ${report.comparison.count} 站`}</p>
+        <p>{report.scope.name} · {report.year ?? '台账基准'} · {report.scenario.name} · 有效 {report.summary.count}/{report.summary.eligible} 站 · 站点等权 · EEI 经验分无固定上限 · {assessmentComparisonNote(report)}</p>
+        {report.comparison && report.summary.means && <p>本期全部有效站 EEI {valueText(report.summary.means.eei)} 分 · {report.summary.count} 站</p>}
       </>}
     </div>
   }
@@ -531,7 +573,7 @@ export function EcologyPane({ side, ecology, stations = noStations, onSelectStat
     const station=report?.run.parameters.scope===activeScope && report.year===year
       ? report.stations.find(item=>item.id===selectedStationId)
       : undefined
-    if(station)return <StationEvidence station={station} year={year}/>
+    if(station)return <StationEvidence station={station} year={year} comparison={report?.comparison}/>
     const message=!selectedStationId ? '请选择一个站点后查看本站依据。'
       : loading ? '正在读取本站依据…' : '当前站点在所选年份暂无可用依据。'
     return <p className="eco-note" role="status">{message}</p>
@@ -545,14 +587,14 @@ export function EcologyPane({ side, ecology, stations = noStations, onSelectStat
   </>
   const focused = ecology.report?.stations.find(station=>station.id===ecology.selectedStationId)
   return <>
-    <ResearchEvidence ecology={ecology}/>
-    {focused && <StationEvidence station={focused}/>}
-    <ResearchAgent ecology={ecology} onAction={applyAction} canAmend={canAmend}/>
-    <EcologyCard title="区域数据修正">
+    {side==='right' && <ResearchEvidence ecology={ecology}/>}
+    {side==='right' && focused && <StationEvidence station={focused}/>}
+    {side!=='correction' && <ResearchAgent ecology={ecology} onAction={applyAction} canAmend={canAmend}/>}
+    {(side!=='assistant' || editOpen) && <EcologyCard title="区域数据修正">
       {canAmend ? <>
         <button className="eco-text-button" type="button" onClick={()=>setEditOpen(!editOpen)} aria-expanded={editOpen}>{editOpen ? '收起修正表单' : '打开修正与历史'}</button>
         {editOpen && <RegionAmendment key={editVersion} ecology={ecology} stations={stations} preset={preset} afterWrite={ecology.refresh}/>}
       </> : <p className="eco-note">数据修正请使用桌面版。</p>}
-    </EcologyCard>
+    </EcologyCard>}
   </>
 }

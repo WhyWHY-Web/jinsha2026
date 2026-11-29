@@ -6,17 +6,19 @@ export const dateTime=(value:string|null|undefined)=>value ? new Date(value).toL
 
 export function useLiveStatus() {
   const [status,setStatus]=useState<LiveStatus|null>(null),[error,setError]=useState(''),[version,setVersion]=useState(0)
+  const [checkedAt,setCheckedAt]=useState(0)
   useEffect(()=>{
     const controller=new AbortController()
     async function load() {
       try {
-        const response=await fetch('/api/live/status',{signal:controller.signal})
+        const response=await fetch('/api/live/status',{signal:controller.signal,cache:'no-store'})
         if(!response.ok)throw new Error('资料状态暂不可用')
         const payload=await response.json();if(!controller.signal.aborted){setStatus(payload);setError('')}
       }catch(error){if(!controller.signal.aborted)setError(String((error as Error).message))}
+      finally {if(!controller.signal.aborted)setCheckedAt(Date.now())}
     }
     void load();const timer=window.setInterval(()=>void load(),30_000)
     return ()=>{controller.abort();window.clearInterval(timer)}
   },[version])
-  return {status,error,refresh:()=>setVersion(v=>v+1)}
+  return {status,error,checkedAt,refresh:()=>setVersion(v=>v+1)}
 }

@@ -5,22 +5,44 @@ import {fileURLToPath} from 'node:url'
 
 const directory = fileURLToPath(new URL('../dist/',import.meta.url))
 const manifest = JSON.parse(readFileSync(resolve(directory,'.vite/manifest.json'),'utf8'))
-const assets = new Set()
-const visited = new Set()
-function collect(key) {
-  if (visited.has(key)) return
-  visited.add(key)
-  const chunk = manifest[key]
-  assets.add(chunk.file)
-  for (const file of chunk.css ?? []) assets.add(file)
-  for (const dependency of chunk.imports ?? []) collect(dependency)
+const kib = bytes => (bytes/1024).toFixed(1)+' KiB'
+const read = file => readFileSync(resolve(directory,file))
+function collect(keys) {
+  const visited = new Set()
+  const code = new Set()
+  const assets = new Set()
+  function visit(key) {
+    if (visited.has(key)) return
+    visited.add(key)
+    const chunk = manifest[key]
+    if (!chunk) throw new Error('构建清单缺少 '+key)
+    code.add(chunk.file)
+    for (const file of chunk.css ?? []) code.add(file)
+    for (const file of chunk.assets ?? []) assets.add(file)
+    for (const dependency of chunk.imports ?? []) visit(dependency)
+  }
+  keys.forEach(visit)
+  return {code,assets,visited}
 }
-for (const [key,chunk] of Object.entries(manifest)) if (chunk.isEntry) collect(key)
-const bytes = [...assets].reduce((sum,asset)=>sum+gzipSync(readFileSync(resolve(directory,asset))).length,0)
-const kib = (bytes/1024).toFixed(1)
-console.log(`首屏入口 JS/CSS gzip: ${kib} KiB`)
-if (bytes>=200*1024) throw new Error('首屏入口超过 200 KiB gzip 预算')
-for (const name of ['vendor-maplibre']) {
-  const chunk = Object.values(manifest).find(chunk=>chunk.file.includes(name) && chunk.file.endsWith('.js'))
-  if (chunk) console.log(`${name} 延迟模块 gzip: ${(gzipSync(readFileSync(resolve(directory,chunk.file))).length/1024).toFixed(1)} KiB`)
+
+function budget(label,files,maximum,compressed=false) {
+  const bytes = [...files].reduce((sum,file)=>{
+    const contents=read(file)
+    return sum+(compressed?gzipSync(contents).length:contents.length)
+  },0)
+  console.log(`${label} · ${kib(bytes)} / ${maximum} KiB`)
+  if (bytes>=maximum*1024) throw new Error(`${label}超过 ${maximum} KiB 预算`)
 }
+
+const entries=Object.keys(manifest).filter(key=>manifest[key].isEntry)
+const dashboard='src/EcologicalDashboard.tsx', charts='src/DashboardChart.tsx', map='src/TerrainMap.tsx'
+const entry=collect(entries)
+const kpi=collect([...entries,dashboard])
+const full=collect([...entries,dashboard,charts])
+if (kpi.visited.has(charts) || kpi.visited.has(map) || [...kpi.code].some(file=>file.includes('vendor-maplibre'))) {
+  throw new Error('默认大屏的首批模块包含延迟加载的图表或地图')
+}
+budget('入口 JS/CSS gzip',entry.code,200,true)
+budget('默认大屏首批 JS/CSS gzip',kpi.code,200,true)
+budget('默认大屏首批图像与静态资源',kpi.assets,64)
+budget('默认大屏图表加载完成后 JS/CSS gzip',full.code,420,true)

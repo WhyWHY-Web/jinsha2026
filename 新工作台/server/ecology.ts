@@ -1,22 +1,28 @@
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { assessmentDigest,assessmentHashVersion } from './assessment-integrity.ts'
 
 const coverFields = ['林地', '草地灌丛', '农田', '建成区', '裸地', '水体', '湿地'] as const
 type CoverField = typeof coverFields[number]
 type Cover = Record<CoverField,number>
-type Climate = { temp:number; precip:number; source:string }
+type ClimateArchive = {fetched?:string;note?:string;stations?:Record<string,{years:Array<[string,number,number,number]>}>}
 type Station = {
   id:string; name:string; en?:string; lon:number; lat:number; zone:string; type:string; elev:number
   slope:number; relief?:number; temp:number; precip:number; lc?:Record<string,number>
   lcSrc?:string; climSrc?:string; elevSrc?:string
 }
-type ClimateYear = { station:string; year:number; temp_c:number; precip_mm:number; source?:string }
+type ClimateYear = {
+  station:string; station_id?:number; year:number; temp_c:number; temp_c_raw?:number
+  precip_mm:number; precip_mm_raw?:number; source?:string; updated_at?:string
+}
 type Position = readonly [number,number]
 type Bounds = readonly [number,number,number,number]
 type Geometry = {type:'Polygon';coordinates:Position[][]} | {type:'MultiPolygon';coordinates:Position[][][]}
 type Basin = {properties:{HYBAS_ID:number|string;SUB_AREA?:number};geometry:Geometry}
 type NdviSeries = Record<string, Array<[string,number|null]>>
-type StationOverrides = Record<string,{temp?:number;precip?:number}>
+type ClimateField = 'temp' | 'precip'
+type Correction = {id:number;value:number;source:string;reason:string;createdAt:string}
+type StationOverrides = Record<string,{temp?:number;precip?:number;records?:Partial<Record<ClimateField,Correction>>}>
 type Grade = 'A'|'B'|'C'|'D'
 type RiskLevel = '高'|'中'|'低'
 type AssessmentInput = {temp:number;precip:number;slope:number;relief:number;cover:Cover}
@@ -198,6 +204,15 @@ function yearParameter(value:string|null,years:number[]) {
   return year
 }
 
+function boundsParameter(value:string|null) {
+  const raw = value?.split(',').map(part=>part.trim())
+  if (raw?.length!==4 || raw.some(part=>!part || !numeric(Number(part)))) throw new EcologyInputError('框选范围须包含西、南、东、北四个坐标')
+  const bounds = raw.map(Number) as unknown as Bounds
+  const [west,south,east,north] = bounds
+  if (west < -180 || east > 180 || south < -90 || north > 90 || west >= east || south >= north) throw new EcologyInputError('框选范围的坐标无效')
+  return {bounds,inside:(row:Station)=>row.lon>=west && row.lon<=east && row.lat>=south && row.lat<=north}
+}
+
 function scopeParameter(params:URLSearchParams, stations:Station[], basins:Basin[]) {
   const id = params.get('scope') ?? (params.has('station') ? 'station:'+params.get('station') : params.has('bbox') ? 'bbox' : 'basin')
   if (id.startsWith('station:')) {
@@ -207,22 +222,40 @@ function scopeParameter(params:URLSearchParams, stations:Station[], basins:Basin
     return {id,name:station.name,kind:'station',includes:(row:Station)=>row.id===stationId}
   }
   if (id === 'bbox') {
-    const raw = params.get('bbox')?.split(',').map(part=>part.trim())
-    if (raw?.length!==4 || raw.some(part=>!part || !numeric(Number(part)))) throw new EcologyInputError('框选范围须包含西、南、东、北四个坐标')
-    const bounds = raw.map(Number) as unknown as Bounds
-    const [west,south,east,north] = bounds
-    if (west < -180 || east > 180 || south < -90 || north > 90 || west >= east || south >= north) throw new EcologyInputError('框选范围的坐标无效')
-    return {id,name:'自定义范围',kind:'bbox',bbox:bounds,includes:(row:Station)=>row.lon>=west && row.lon<=east && row.lat>=south && row.lat<=north}
+    const {bounds,inside} = boundsParameter(params.get('bbox'))
+    return {id,name:'自定义范围',kind:'bbox',bbox:bounds,includes:inside}
+  }
+  if (id === 'stations') {
+    const raw = params.get('stationIds')
+    if (raw === null || raw.length>4096) throw new EcologyInputError('请选择评估站点集合')
+    const stationIds = raw ? [...new Set(raw.split(',').map(item=>item.trim()))].sort() : []
+    const regionName = params.get('region')
+    const region = regionName ? definitions(stations,basins).find(item=>item.id===regionName
+      || (item.kind==='zone' && item.name===regionName)) : undefined
+    if (regionName && !region) throw new EcologyInputError('未找到指定分区',404)
+    const box = params.has('bbox') ? boundsParameter(params.get('bbox')) : null
+    if (stationIds.some(id=>!stations.some(row=>row.id===id && (!region || region.includes(row)) && (!box || box.inside(row))))) {
+      throw new EcologyInputError('站点集合包含无效站点或超出指定范围')
+    }
+    const ids = new Set(stationIds)
+    const name = [region?.name,box ? '地图框选' : null].filter(Boolean).join(' ∩ ') || '监测站点集合'
+    return {id,name,kind:'stations',stationIds,region:region?.id ?? null,bbox:box?.bounds ?? null,includes:(row:Station)=>ids.has(row.id)}
   }
   const region = definitions(stations,basins).find(row=>row.id===id)
   if (!region) throw new EcologyInputError('未找到指定范围',404)
   return region
 }
 
-function meanClimate(timeseries:Array<[string,number,number,number]>|undefined, station:Station):Climate {
-  const valid = timeseries?.filter(row=>numeric(row[1]) && numeric(row[2]) && row[2]>=0) ?? []
-  return valid.length ? {temp:mean(valid.map(row=>row[1])),precip:mean(valid.map(row=>row[2])),source:climateDataset+'多年均值'}
-    : {temp:station.temp,precip:station.precip,source:station.climSrc ?? '站点台账气候参考值'}
+function meanClimate(archive:ClimateArchive|null, station:Station) {
+  const valid = archive?.stations?.[station.name]?.years.filter(row=>numeric(row[1]) && numeric(row[2]) && row[2]>=0) ?? []
+  return valid.length ? {
+    temp:mean(valid.map(row=>row[1])),precip:mean(valid.map(row=>row[2])),source:climateDataset+'多年均值',
+    file:'climate.json',record:{station:station.name,years:valid.map(row=>Number(row[0]))},version:archive?.fetched ?? null,
+    method:'有效年度气温和降水分别取算术均值。'+(archive?.note ?? '')
+  } : {
+    temp:station.temp,precip:station.precip,source:station.climSrc ?? '站点台账气候参考值',
+    file:'stations.json',record:{stationId:station.id},version:null,method:'使用站点台账参考值。台账未附逐值加工记录。'
+  }
 }
 function roundMetrics(values:Metrics) {
   return Object.fromEntries(metricDefinitions.map(({id})=>[id,round(values[id])])) as Metrics
@@ -287,7 +320,7 @@ export async function evaluateEcology(
 ) {
   const [{stations,annual,basins}, climateArchive, greenness] = await Promise.all([
     loadEcology(dataDir),
-    readJson<{stations?:Record<string,{years:Array<[string,number,number,number]>}>}>(join(dataDir,'climate.json')).catch(()=>null),
+    readJson<ClimateArchive>(join(dataDir,'climate.json')).catch(()=>null),
     readJson<{ndvi:NdviSeries}>(join(dataDir,'gee','annual.json')).catch(()=>null)
   ])
   const years = listYears(annual)
@@ -303,8 +336,10 @@ export async function evaluateEcology(
     const row = targetYear === null ? undefined : climateByYear.get(station.name+'|'+targetYear)
     if (!numeric(station.slope) || station.slope<0 || station.slope>90 || !numeric(station.relief) || station.relief<0 || !station.lc) return null
     const amendedFields = (['temp','precip'] as const).filter(field=>numeric(adjustment?.[field]))
-    const archived = targetYear === null ? meanClimate(climateArchive?.stations?.[station.name]?.years,station) : {
-      temp:row?.temp_c,precip:row?.precip_mm,source:row?.source ?? climateDataset
+    const archived = targetYear === null ? meanClimate(climateArchive,station) : {
+      temp:row?.temp_c,precip:row?.precip_mm,source:row?.source ?? climateDataset,
+      file:'climate_annual.json',record:{station:station.name,stationId:row?.station_id ?? station.id,year:targetYear},
+      version:row?.updated_at ?? null,method:row ? '年度档案未附该条记录的加工公式或处理版本。' : '年度档案缺少对应记录。'
     }
     const temp = adjustment?.temp ?? archived.temp
     const precip = adjustment?.precip ?? archived.precip
@@ -318,7 +353,16 @@ export async function evaluateEcology(
       slope:station.slope,cover
     }
     const climateSource = amendedFields.length===2 ? '本地气候资料修订' : archived.source
-    return {station,input,climateSource,amendedFields}
+    const climateTrace = (field:ClimateField,adopted:number,raw:unknown)=>({
+      raw:numeric(raw) ? raw : null, originalRecord:{file:archived.file,...archived.record,
+        field:targetYear===null ? field : field==='temp' ? 'temp_c' : 'precip_mm',
+        rawField:numeric(raw) ? field==='temp' ? 'temp_c_raw' : 'precip_mm_raw' : null},
+      source:archived.source, inputVersion:archived.version, method:archived.method,
+      processed:numeric(archived[field]) ? archived[field] : null, correction:adjustment?.records?.[field] ?? null,
+      correctionValue:adjustment?.[field] ?? null, adopted
+    })
+    return {station,input,climateSource,amendedFields,
+      climate:{temp:climateTrace('temp',temp,row?.temp_c_raw),precip:climateTrace('precip',precip,row?.precip_mm_raw)}}
   }
 
   const allInputs = stations.flatMap(station=> {
@@ -326,7 +370,7 @@ export async function evaluateEcology(
     return entry ? [entry] : []
   })
   const ids = new Set(selected.map(station=>station.id))
-  const rows = allInputs.filter(row=>ids.has(row.station.id)).map(({station,input,climateSource,amendedFields})=>{
+  const rows = allInputs.filter(row=>ids.has(row.station.id)).map(({station,input,climateSource,amendedFields,climate})=>{
     const modeled = scenarioInputs(input,selectedScenario.id)
     const base = stationEcology(input)
     const metrics = stationEcology(modeled)
@@ -334,7 +378,8 @@ export async function evaluateEcology(
     return {
       id:station.id,name:station.name,lon:station.lon,lat:station.lat,zone:station.zone,type:station.type,
       elev:station.elev,grade:grade(metrics.eei),riskLevel:riskLevel(metrics.risk),ndvi,
-      inputs:{...modeled,year,climateSource,coverSource:station.lcSrc ?? '站点土地覆盖档案',amendedFields},
+      inputs:{...modeled,year,climateSource,coverSource:station.lcSrc ?? '站点土地覆盖档案',amendedFields,
+        climate:{temp:{...climate.temp,modeled:modeled.temp},precip:{...climate.precip,modeled:modeled.precip}}},
       baselineInputs:input,
       metrics:roundMetrics(metrics),baselineMetrics:roundMetrics(base),delta:roundMetrics(metricDifferences(metrics,base))
     }
@@ -348,21 +393,26 @@ export async function evaluateEcology(
   const pairs = compareYear === null ? [] : rows.flatMap(row=> {
     const station = selected.find(value=>value.id===row.id)!
     const earlier = inputs(station,compareYear,(compareYear===year ? overrides : comparisonOverrides)[station.id])
-    return earlier ? [{id:row.id,current:row.metrics,earlier:roundMetrics(stationEcology(scenarioInputs(earlier.input,selectedScenario.id))),
-      inputs:scenarioInputs(earlier.input,selectedScenario.id)}] : []
+    if (!earlier) return []
+    const modeled = scenarioInputs(earlier.input,selectedScenario.id)
+    const metrics = roundMetrics(stationEcology(modeled))
+    return [{id:row.id,current:row.metrics,earlier:metrics,delta:roundMetrics(metricDifferences(row.metrics,metrics)),
+      inputs:{...modeled,climate:{temp:{...earlier.climate.temp,modeled:modeled.temp},precip:{...earlier.climate.precip,modeled:modeled.precip}}}}]
   })
   const comparisonMeans = metricMeans(pairs.map(row=>row.earlier))
   const currentMeans = metricMeans(pairs.map(row=>row.current))
   const comparison = compareYear===null ? null : {
     year:compareYear,count:pairs.length,means:comparisonMeans,currentMeans,stations:pairs,
+    failureReason:pairs.length ? null : '所选范围内两期均有有效评估输入的站点为 0。',
     delta:comparisonMeans && currentMeans ? roundMetrics(metricDifferences(currentMeans,comparisonMeans)) : null
   }
-  const sampledBasins = basins.filter(basin=>rows.some(row=>covers(basin.geometry,[row.lon,row.lat]))).length
+  const sampledBasinIds = basins.filter(basin=>rows.some(row=>covers(basin.geometry,[row.lon,row.lat])))
+    .map(basin=>String(basin.properties?.HYBAS_ID ?? ''))
   const report = {
     ok:true,method:formulaVersion,modelCard:ecologyModelCard,scope,year,scenario:selectedScenario,
     metricDefinitions:metricDefinitions.map(item=>({...item,inputRole:['eei','ei','risk','slide','deg','carbon','wri','water'].includes(item.id) ? '年度气候 + 固定背景' : '固定背景'})),stations:rows,
     summary:{count:rows.length,eligible:selected.length,means:aggregates,grades,riskLevels,
-      spatialSupport:'有效站点等权均值',totalBasins:basins.length,sampledBasins},comparison,
+      spatialSupport:'有效站点等权均值',totalBasins:basins.length,sampledBasins:sampledBasinIds.length,sampledBasinIds},comparison,
     quality:{
       missingStations,anomalies:qualityScreen(allInputs,ids),
       notes:[
@@ -373,11 +423,13 @@ export async function evaluateEcology(
       ]
     }
   }
-  const digest = await globalThis.crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(report)))
-  const sha256 = Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('')
+  const parameters = {
+    scope:scope.id,bbox:'bbox' in scope ? scope.bbox : null,year,compareYear,scenario:selectedScenario.id,
+    ...('stationIds' in scope ? {stationIds:scope.stationIds,region:scope.region} : {})
+  }
+  const sha256 = await assessmentDigest(report,parameters)
   return {...report,run:{id:sha256.slice(0,24),sha256,generatedAt:new Date().toISOString(),
-    parameters:{scope:scope.id,bbox:'bbox' in scope ? scope.bbox : null,year,compareYear,scenario:selectedScenario.id},
-    hashScope:'除 run 外的完整响应 JSON（含实际输入、共同样本站点、结果、方法卡及质量说明）'}}
+    parameters,hashVersion:assessmentHashVersion,hashScope:'版本 2 · 评估内容与规范化参数，运行 ID 由哈希导出'}}
 }
 
 type RseiRow = {
@@ -409,8 +461,10 @@ export async function ecologyRseiLayer(newDataDir:string,year:number,mask='commo
     const coverage = record && region.areaKm2 > 0 ? within(record.coverageKm2/region.areaKm2,0,1) : 0
     return [{id:region.id.slice('subbasin:'.length),value:record?.value ?? null,coverage:round(coverage,6)}]
   })
+  const annual = support.regions.basin?.records.find(row=>row.year===year)
+  const coverageKm2 = (mask==='common'?annual?.allYearsCommon:annual)?.coverageKm2 ?? null
   return {
-    year,mask, source:support.source, method:support.version, note:support.note,
+    year,mask,coverageKm2, source:support.source, method:support.version, note:support.note,
     values:Object.fromEntries(entries.map(row=>[row.id,row.value])),
     coverage:Object.fromEntries(entries.map(row=>[row.id,row.coverage]))
   }

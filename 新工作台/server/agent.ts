@@ -2,6 +2,7 @@ import { EcologyInputError, evaluateEcology, ecologyOptions } from "./ecology.ts
 import { WorkflowError } from "./workflow.ts";
 import type { ClimateOverrides } from "./workflow.ts";
 import { readScientificSummary } from "./scientific.ts";
+import type { RemoteJob } from './remote-types.ts';
 
 type Station = { id: string; name: string; en?: string; zone?: string; lat: number; lon: number };
 type Intent = "assess" | "locate" | "evidence" | "soil" | "amend" | "help";
@@ -12,6 +13,7 @@ type Context = {
   newData?: string;
   stations: Station[];
   overrides: (year: number) => ClimateOverrides;
+  submitRemote?: (stationId:string,bbox?:number[])=>Promise<RemoteJob>;
 };
 const intents = new Set<Intent>(["assess", "locate", "evidence", "soil", "amend", "help"]);
 const number = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
@@ -69,6 +71,15 @@ export async function runEcologyAgent(input: Record<string, unknown>, context: C
   }
   const prompt = input.prompt.trim();
   const { stations, sourceData } = context;
+  if(/Sentinel|卫星影像|近期植被|最新植被|更新.*植被/iu.test(prompt) && /更新|计算|检索|处理|获取|查看|最新/u.test(prompt) && context.submitRemote) {
+    if(/AI\s*Earth/iu.test(prompt))return {mode:'local' as const,answer:'AI Earth 的账号授权和算子尚未验证。请在数据管理导出 AOI 并配置授权后执行；当前可直接执行的遥感计算端为开放 Sentinel-2。',evidence:[],action:{type:'showData'}};
+    const chosen=matchStation(stations,prompt) ?? stations.find(station=>station.id===input.stationId)
+    const bbox=input.scope==='bbox' && typeof input.bbox==='string'?input.bbox.split(',').map(Number):undefined
+    if(!chosen && !bbox)return {mode:'local' as const,answer:'请指定项目站（例如石鼓）或不超过 0.3° × 0.3° 的区域，才能提交真实影像处理。',evidence:[],action:{type:'showData'}};
+    const job=await context.submitRemote(chosen?.id ?? '',bbox)
+    return {mode:'local' as const,answer:'已提交 '+job.name+' 的真实 Sentinel-2 取数与 NDVI 处理任务。将在数据管理显示实际进度、观测时间、掩膜和有效覆盖；失败会保留原因，不生成替代数值。',
+      evidence:[{label:'真实遥感任务 '+job.id,detail:job.stage,url:'/api/remote-sensing/jobs/'+job.id}],action:{type:'showData'}};
+  }
   const rule = localIntent(prompt);
   const proposed = await interpret(prompt, stations);
   const mode = proposed ? "ollama" as const : "local" as const;
@@ -77,7 +88,7 @@ export async function runEcologyAgent(input: Record<string, unknown>, context: C
   const directStation = matchStation(stations,prompt)
     ?? (typeof proposed?.station === "string" && prompt.includes(proposed.station) ? matchStation(stations,proposed.station) : undefined);
   const station = directStation ?? (typeof input.stationId === "string" ? stations.find(item=>item.id===input.stationId) : undefined);
-  const currentScope = typeof input.scope === "string" && /^(basin|bbox|seg_(up|mid|low)|subbasin:\d{1,16}|zone:[^\s]{1,40})$/u.test(input.scope)
+  const currentScope = typeof input.scope === "string" && /^(basin|bbox|stations|seg_(up|mid|low)|subbasin:\d{1,16}|zone:[^\s]{1,40})$/u.test(input.scope)
     ? input.scope : "basin";
   const zone=stations.map(row=>row.zone).find(value=>value && prompt.includes(value));
   const namedScope = zone ? "zone:"+zone : /西部/u.test(prompt) ? "seg_up" : /中部/u.test(prompt) ? "seg_mid" : /东部/u.test(prompt) ? "seg_low" : undefined;
@@ -86,7 +97,7 @@ export async function runEcologyAgent(input: Record<string, unknown>, context: C
       evidence:[{label:'分区口径',detail:'项目西部 <100°E，中部 100–102.8°E，东部 ≥102.8°E；尚无河段上下游分界依据。'}]};
   }
   const scope = /全流域|流域总体|流域平均/u.test(prompt) ? "basin"
-    : directStation ? "station:"+directStation.id : namedScope ?? (station ? "station:"+station.id : currentScope);
+    : directStation ? "station:"+directStation.id : namedScope ?? (station && currentScope!=="stations" ? "station:"+station.id : currentScope);
   const year = rule.year ?? (Number.isInteger(input.year) ? Number(input.year) : undefined);
   const evidence: {label:string;detail:string;url?:string}[] = [];
 
@@ -139,7 +150,9 @@ export async function runEcologyAgent(input: Record<string, unknown>, context: C
     const params = new URLSearchParams({scope,
       ...(typeof input.scenario === 'string' ? {scenario:input.scenario} : {}),
       ...(Number.isInteger(input.compareYear) ? {compareYear:String(input.compareYear)} : {}),
-      ...(scope === "bbox" && typeof input.bbox === "string" ? {bbox:input.bbox} : {}),
+      ...((scope === "bbox" || scope === "stations") && typeof input.bbox === "string" && input.bbox ? {bbox:input.bbox} : {}),
+      ...(scope === "stations" && typeof input.stationIds === "string" ? {stationIds:input.stationIds} : {}),
+      ...(scope === "stations" && typeof input.region === "string" && input.region ? {region:input.region} : {}),
       ...(targetYear === undefined ? {} : {year:String(targetYear)})});
     let report: Awaited<ReturnType<typeof evaluateEcology>>;
     try {
@@ -155,12 +168,18 @@ export async function runEcologyAgent(input: Record<string, unknown>, context: C
     if (!report.summary.means) {
       return {mode,answer:title+"在指定年份缺少符合模型要求的输入。",evidence,action};
     }
-    const { eei, risk, carbon, ei } = report.summary.means;
+    const means = report.comparison ? report.comparison.currentMeans : report.summary.means;
+    if (!means) return {mode,answer:title+"。"+report.comparison?.failureReason
+      +" 本期全部 "+report.summary.count+" 个有效站的 EEI 为 "+number.format(report.summary.means.eei)+"。",evidence,action};
+    const { eei, risk, carbon, ei } = means;
+    const pairedIds = new Set(report.comparison?.stations.map(row=>row.id));
+    const sample = report.comparison ? report.stations.filter(row=>pairedIds.has(row.id)) : report.stations;
     const ranking = /高风险|风险站点|风险排|哪些站|风险最高/u.test(prompt)
-      ? " 筛查分值较高的站点为 " + [...report.stations].sort((a,b)=>b.metrics.risk-a.metrics.risk).slice(0,4)
+      ? " 筛查分值较高的站点为 " + [...sample].sort((a,b)=>b.metrics.risk-a.metrics.risk).slice(0,4)
         .map(item=>item.name+" "+number.format(item.metrics.risk)+"（"+item.riskLevel+"）").join("、") + "。"
       : "";
     const answer = `${title} ${targetYear ?? "多年基准"} · ${report.scenario.name}：EEI 经验分为 ${number.format(eei)}，生态指数 EI 为 ${number.format(ei)}，综合敏感性为 ${number.format(risk)}，模型碳密度为 ${number.format(carbon)} tC/ha。${ranking} EEI 无固定 100 分上限。以上为站点等权研究结果，建议核对固定土地覆盖背景与年度气候证据。`;
+    if (report.comparison) evidence.push({label:"两期共同样本",detail:report.comparison.count+" 站 · 对照 "+report.comparison.year+" 年"});
     evidence.push({label:"模型口径",detail:"区域值为有效站点等权平均。指数和风险来自经验模型，碳密度为模型估算。"});
     const amendments = report.stations.filter(item=>item.inputs.amendedFields.length).length;
     if (amendments) evidence.push({label:"数据修正",detail:amendments+" 个站点采用工作台留痕数据。"});

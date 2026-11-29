@@ -1,4 +1,4 @@
-export type Scene = 'ecology' | 'vegetation' | 'water' | 'engineering' | 'dispatch' | 'flood' | 'quality' | 'emergency' | 'warning' | 'data' | 'forecast' | 'methods' | 'results'
+export type Scene = 'dashboard' | 'overview' | 'ecology' | 'vegetation' | 'water' | 'engineering' | 'dispatch' | 'flood' | 'quality' | 'emergency' | 'warning' | 'data' | 'forecast' | 'methods' | 'results'
 export type Metric = 'ndvi' | 'temperature' | 'precipitation' | 'evapotranspiration' | 'discharge'
 
 export interface MapLocation {
@@ -63,6 +63,7 @@ export interface MapConfig {
   bounds: [number, number, number, number]
   terrainUrl: string
   terrainMaxZoom?: number
+  modelTerrain?: { url:string; maxZoom:number }
   regionalTerrain?: { url:string; bounds:[number,number,number,number] }
   imageryUrl?: string
   onlineImagery?: { url:string; minZoom:number; maxZoom:number; year:string; resolution:string; attribution:string; licenseUrl:string }
@@ -79,6 +80,7 @@ export interface MapConfig {
 export interface RseiLayer {
   year: number
   mask:'common'|'annual'
+  coverageKm2:number|null
   values: Record<string,number | null>
   coverage: Record<string,number>
 }

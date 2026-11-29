@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { Compass, LocateFixed, Maximize, Minus, Plus } from 'lucide-react'
-import { Map as MapLibreMap, Marker, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource, type StyleSpecification } from 'maplibre-gl'
+import { Map as MapLibreMap, Marker, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource, type StyleSpecification, type PaddingOptions } from 'maplibre-gl'
 import type { FeatureCollection, Point as GeoPoint } from 'geojson'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import terrainWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { MapConfig, MapLocation, RseiLayer, Scene, Station, StationMark } from './data'
 import { compactLabel } from './map-labels'
 import type { CameraView } from './view-query'
+import { basinProtocol } from './basin-protocol'
+import { MODEL_BACKGROUND } from './basin-model'
+import './basin-model.css'
 
 setWorkerUrl(terrainWorker)
 
@@ -27,19 +30,45 @@ const riverColors: Partial<Record<Scene, [string, string]>> = {
 
 const vegetationColors = ['#bc846b','#c8ad67','#90be78','#45ad8e','#43caba']
 
+function fitBasinModel(instance:MapLibreMap, boundary:Awaited<ReturnType<typeof basinProtocol>>) {
+  instance.setMinZoom(3)
+  instance.fitBounds(boundary.bounds,{padding:24,pitch:48,bearing:38,duration:0})
+  const canvas=instance.getCanvas()
+  // Recheck the actual silhouette after recentering because perspective changes its screen extent.
+  for(let pass=0;pass<3;pass++) {
+    const extent=[Infinity,Infinity,-Infinity,-Infinity]
+    for(const feature of boundary.collection.features) {
+      const polygons=feature.geometry.type==='Polygon'?[feature.geometry.coordinates]:feature.geometry.coordinates
+      for(const polygon of polygons)for(const [lon,lat] of polygon[0]) {
+        const point=instance.project([lon,lat])
+        extent[0]=Math.min(extent[0],point.x);extent[1]=Math.min(extent[1],point.y)
+        extent[2]=Math.max(extent[2],point.x);extent[3]=Math.max(extent[3],point.y)
+      }
+    }
+    const scale=Math.min(canvas.clientWidth*.90/(extent[2]-extent[0]),canvas.clientHeight*.80/(extent[3]-extent[1]))
+    const zoom=Math.min(12,instance.getZoom()+Math.log2(Math.max(.1,scale)))
+    const center=instance.unproject([(extent[0]+extent[2])/2,(extent[1]+extent[3])/2])
+    instance.jumpTo({center,zoom,padding:{top:0,bottom:0,left:0,right:0}})
+  }
+  instance.setMinZoom(instance.getZoom())
+}
+
 export function TerrainMap({ config, stations, selected, scene, relief, rivers, border, expanded, onSelect, vegetation, entire, marks, metricMarks, stationIds, location,
-  basinId, onBasin, rsei, focusTick, compare, initialView, onViewChange,
-  online,flat,onFlatChange,drawing,bbox,onBounds }: {
+  basinId, onBasin, rsei, sampledBasinIds, focusTick, compare, initialView, onViewChange,
+  online,flat,onFlatChange,drawing,bbox,onBounds,raster,initialModel=true,onModelChange }: {
   config: MapConfig, stations: Station[], selected: Station | null, scene: Scene, relief: boolean,
   rivers: boolean, border: boolean, expanded: boolean, onSelect: (station: Station) => void, vegetation?: Record<string,number>, entire: boolean,
   marks?: Record<string,StationMark>, metricMarks?: Record<string,StationMark>, stationIds?: readonly string[], location?: MapLocation | null,
-  basinId?: string, onBasin?: (id:string)=>void, rsei?: RseiLayer, focusTick?:number,
+  basinId?: string, onBasin?: (id:string)=>void, rsei?: RseiLayer, sampledBasinIds?:string[], focusTick?:number,
   compare?: {a:Record<string,number>;b:Record<string,number>;blend:number} | null,
   initialView?:CameraView | null, onViewChange?:(view:CameraView)=>void
   online:boolean;flat:boolean;onFlatChange:(value:boolean)=>void;drawing:boolean;bbox?:string;onBounds:(value:string)=>void
+  raster?:{url:string;bounds:number[]}
+  initialModel?:boolean;onModelChange?:(value:boolean)=>void
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const map = useRef<MapLibreMap | null>(null)
+  const readyMap = useRef<MapLibreMap | null>(null)
   const choices = useRef(onSelect)
   choices.current = onSelect
   const basinChoice = useRef(onBasin)
@@ -66,11 +95,23 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
   const [retry,setRetry]=useState(0)
   const [fullscreen,setFullscreen] = useState(false)
   const [mapHint,setMapHint] = useState("")
+  const [model,setModel]=useState(initialModel)
+  const modelNow=useRef(model);modelNow.current=model
+  const [modelReady,setModelReady]=useState(false)
+  const [modelError,setModelError]=useState('')
+  const [modelDemFailed,setModelDemFailed]=useState(false)
+  const [modelImageFailed,setModelImageFailed]=useState(false)
+  const [exaggeration,setExaggeration]=useState(1)
+  const [modelTopDown,setModelTopDown]=useState(false)
+  const restoreModelView=useRef(Boolean(initialModel && initialView))
+  const modelData=useRef<Awaited<ReturnType<typeof basinProtocol>>|null>(null)
+  const previousEntire=useRef(entire)
+  const previousMapView=useRef<{center:[number,number];zoom:number;pitch:number;bearing:number;padding:PaddingOptions}|null>(null)
   const sceneCamera = scene === 'engineering' || scene === 'dispatch' ? cascadeCamera : scene === 'flood' ? floodCamera : camera
 
   useEffect(() => {
     if (!ref.current) return
-    setStatus('loading');setOnlineFailed(false);setLayerError('')
+    setStatus('loading');setOnlineFailed(false);setLayerError('');setModelReady(false);setModelDemFailed(false);setModelImageFailed(false)
     const [west,south,east,north] = config.bounds
     const contextImage = config.context && {
       type:'image' as const, url:config.context.url,
@@ -131,7 +172,7 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
     let instance: MapLibreMap
     try {
       instance = new MapLibreMap({
-        container:ref.current, style, ...camera,
+        container:ref.current, style, ...camera,pitch:flat?0:camera.pitch,bearing:flat?0:camera.bearing,
         ...(initialCamera.current ? {center:[initialCamera.current.lon,initialCamera.current.lat] as [number,number],zoom:initialCamera.current.zoom} : {}),
         canvasContextAttributes:{preserveDrawingBuffer:true}, maxPitch:75, minZoom:4, maxZoom:16,
         renderWorldCopies:false, attributionControl:false, dragRotate:true, fadeDuration:100
@@ -141,19 +182,27 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
       return
     }
     map.current = instance
+    readyMap.current = null
     instance.on('error',event=>{
       const sourceId=(event as typeof event & {sourceId?:string}).sourceId
       const message=String(event.error?.message ?? '')
+      if(sourceId?.startsWith('model-')) {
+        if(sourceId==='model-dem' || sourceId==='model-shade')setModelDemFailed(true)
+        if(sourceId==='model-imagery')setModelImageFailed(true)
+        setModelError(sourceId==='model-imagery'?'在线影像不可用，当前仅显示真实高程晕渲。':'在线高程未能加载，已改用本地较粗 DEM。')
+        return
+      }
       if(sourceId==='detail-imagery' || message.includes('tiles.maps.eox.at')) {
         setOnlineFailed(true);setLayerError('在线影像加载失败，已回退区域预览。')
         if(instance.getLayer('detail-imagery'))instance.setLayoutProperty('detail-imagery','visibility','none')
       } else if(sourceId==='dem' || sourceId==='regional' || /\/(?:terrain|regional-dem)\//.test(message)) {
-        setLayerError('部分地形缺失，已回退二维地图。');flatChange.current(true);instance.setTerrain(null)
+        setLayerError('部分地形缺失，已回退二维地图。');if(!modelNow.current){flatChange.current(true);instance.setTerrain(null)}
       } else {setLayerError('部分地图资料未能加载，请检查网络或重试图层。')}
     })
     let loaded = false
     instance.on('load', () => {
       loaded = true
+      readyMap.current = instance
       setStatus('ready')
       const center = instance.getCenter()
       viewChange.current?.({lon:center.lng,lat:center.lat,zoom:instance.getZoom()})
@@ -217,10 +266,15 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
     instance.on('moveend', () => {
       const center = instance.getCenter()
       setZoomLevel(instance.getZoom())
+      if(ref.current){ref.current.dataset.zoom=instance.getZoom().toFixed(2);ref.current.dataset.pitch=instance.getPitch().toFixed(1)}
       viewChange.current?.({lon:center.lng,lat:center.lat,zoom:instance.getZoom()})
     })
     instance.on('rotate', () => setHeading(instance.getBearing()))
-    const resize = new ResizeObserver(() => instance.resize())
+    const resize = new ResizeObserver(() => {
+      const whole=instance.getZoom()<=instance.getMinZoom()+.02
+      instance.resize()
+      if(modelNow.current && modelData.current && whole)fitBasinModel(instance,modelData.current)
+    })
     resize.observe(ref.current)
     return () => {
       window.clearTimeout(pulseTimer.current)
@@ -228,24 +282,94 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
       for (const pin of pins.current) pin.marker.remove()
       pins.current = []
       instance.remove()
+      modelData.current?.dispose();modelData.current=null
       map.current = null
+      readyMap.current = null
     }
   },[config, stations,retry])
 
+  useEffect(()=>{
+    const instance=map.current
+    if(!model || status!=='ready' || !instance || modelReady)return
+    const controller=new AbortController()
+    setModelError('')
+    basinProtocol(config,controller.signal).then(result=>{
+      if(controller.signal.aborted || map.current!==instance){result.dispose();return}
+      modelData.current=result
+      if(config.modelTerrain) {
+        instance.addSource('model-dem',{type:'raster-dem',tiles:[result.url('dem')],tileSize:256,minzoom:5,maxzoom:config.modelTerrain.maxZoom,encoding:'terrarium',bounds:result.bounds})
+        instance.addSource('model-shade',{type:'raster-dem',tiles:[result.url('dem')],tileSize:256,minzoom:5,maxzoom:config.modelTerrain.maxZoom,encoding:'terrarium',bounds:result.bounds})
+      }
+      if(config.regionalTerrain)instance.addSource('model-local',{type:'raster-dem',tiles:[result.url('local')],tileSize:256,minzoom:5,maxzoom:7,encoding:'terrarium',bounds:result.bounds})
+      instance.addSource('model-rivers',{type:'raster',tiles:[result.url('rivers')],tileSize:256,minzoom:5,maxzoom:14,bounds:result.bounds})
+      instance.addLayer({id:'model-rivers',type:'raster',source:'model-rivers',layout:{visibility:'none'},paint:{'raster-fade-duration':0,'raster-opacity':['interpolate',['linear'],['zoom'],9,1,11,0]}})
+      instance.addSource('model-base',{type:'raster',tiles:[result.url('base')],tileSize:256,minzoom:5,maxzoom:14,bounds:result.bounds})
+      instance.addLayer({id:'model-base',type:'raster',source:'model-base',layout:{visibility:'none'},paint:{'raster-fade-duration':0}},'basin-tint')
+      if(config.onlineImagery) {
+        instance.addSource('model-imagery',{type:'raster',tiles:[result.url('imagery')],tileSize:256,minzoom:5,maxzoom:config.onlineImagery.maxZoom,bounds:result.bounds})
+        instance.addLayer({id:'model-imagery',type:'raster',source:'model-imagery',layout:{visibility:'none'},paint:{'raster-fade-duration':120}},'basin-tint')
+      }
+      if(config.modelTerrain || config.regionalTerrain)instance.addLayer({id:'model-hillshade',type:'hillshade',source:config.modelTerrain?'model-shade':'model-local',layout:{visibility:'none'},paint:{'hillshade-exaggeration':.42,'hillshade-shadow-color':'#172821','hillshade-highlight-color':'#e5dfc3','hillshade-illumination-direction':315}},'basin-tint')
+      if(config.regionalTerrain)instance.addLayer({id:'model-local-shade',type:'hillshade',source:'model-local',layout:{visibility:'none'},paint:{'hillshade-exaggeration':.42}},'basin-tint')
+      setModelReady(true)
+    }).catch(error=>{if(!controller.signal.aborted)setModelError(error instanceof Error?error.message:'流域模型加载失败')})
+    return ()=>controller.abort()
+  },[model,status,modelReady,config])
+
+  useEffect(()=>{
+    const instance=map.current,result=modelData.current
+    if(!instance || status!=='ready')return
+    const active=model
+    for(const id of ['context-relief','relief','satellite','detail-imagery'])if(instance.getLayer(id)) {
+      const visible=!active && (id!=='detail-imagery' || (relief && online && !onlineFailed))
+      instance.setLayoutProperty(id,'visibility',visible?'visible':'none')
+    }
+    for(const id of ['model-base','model-imagery'])if(instance.getLayer(id))instance.setLayoutProperty(id,'visibility',active && (id!=='model-imagery' || (relief && online && !modelImageFailed))?'visible':'none')
+    instance.setPaintProperty('sky-floor','background-color',active?MODEL_BACKGROUND:'#09172a')
+    instance.setSky(active?{'sky-color':MODEL_BACKGROUND,'horizon-color':MODEL_BACKGROUND,'fog-color':MODEL_BACKGROUND,'sky-horizon-blend':0,'horizon-fog-blend':0,'fog-ground-blend':0}:{'sky-color':'#0b2546','horizon-color':'#254263','fog-color':'#132d49','sky-horizon-blend':.4,'horizon-fog-blend':.32,'fog-ground-blend':.2})
+    if(active && result) {
+      const center=instance.getCenter()
+      previousMapView.current={center:[center.lng,center.lat],zoom:instance.getZoom(),pitch:instance.getPitch(),bearing:instance.getBearing(),padding:instance.getPadding()}
+      instance.setTerrain({source:config.modelTerrain?'model-dem':'model-local',exaggeration})
+      fitBasinModel(instance,result)
+      setModelTopDown(false)
+      if(restoreModelView.current && initialCamera.current) {
+        const saved=initialCamera.current
+        instance.jumpTo({center:[saved.lon,saved.lat],zoom:Math.max(instance.getMinZoom(),saved.zoom)})
+        restoreModelView.current=false
+      }
+    }
+    return ()=>{
+      if(active && map.current===instance && previousMapView.current){instance.setMinZoom(4);instance.easeTo({...previousMapView.current,duration:0})}
+    }
+  },[model,modelReady,status])
+
+  useEffect(()=>{
+    if(previousEntire.current===entire)return
+    previousEntire.current=entire
+    if(!model || !modelReady || !map.current || !modelData.current)return
+    if(entire){fitBasinModel(map.current,modelData.current);setModelTopDown(false)}
+    else map.current.easeTo({...sceneCamera,duration:700})
+  },[entire,model,modelReady,sceneCamera])
+
   useEffect(() => {
     const instance = map.current
-    if (!instance || status !== 'ready') return
+    if (!instance || status !== 'ready' || readyMap.current !== instance) return
     const update=()=>{
       const center=instance.getCenter(),[west,south,east,north]=config.bounds
       const fine=center.lng>=west && center.lng<=east && center.lat>=south && center.lat<=north && instance.getZoom()>=6.5
       const source=(!entire || fine || !config.regionalTerrain)?'dem':'regional'
       const terrain=instance.getTerrain()
-      if(flat){if(terrain)instance.setTerrain(null)}
+      if(model && !modelReady){if(terrain)instance.setTerrain(null)}
+      else if(model && modelReady) {
+        const modelSource=config.modelTerrain && !modelDemFailed?'model-dem':config.regionalTerrain?'model-local':null
+        if(modelSource && (terrain?.source!==modelSource || terrain.exaggeration!==exaggeration))instance.setTerrain({source:modelSource,exaggeration})
+      } else if(flat){if(terrain)instance.setTerrain(null)}
       else if(terrain?.source!==source || terrain.exaggeration!==1)instance.setTerrain({source,exaggeration:1})
     }
     update();instance.on('moveend',update)
     return ()=>{instance.off('moveend',update)}
-  },[status,flat,entire,config])
+  },[status,flat,entire,config,model,modelReady,modelDemFailed,exaggeration])
 
   useEffect(() => {
     const onChange = () => setFullscreen(Boolean(document.fullscreenElement))
@@ -255,12 +379,16 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
 
   useEffect(() => {
     const instance = map.current
-    if (!instance || status !== 'ready') return
+    if (!instance || status !== 'ready' || readyMap.current !== instance) return
     instance.setPaintProperty('satellite','raster-opacity', relief ? .96 : 0)
     instance.setPaintProperty('relief','hillshade-exaggeration',relief ? .1 : .35)
-    if(instance.getLayer('detail-imagery'))instance.setLayoutProperty('detail-imagery','visibility',relief && online && !onlineFailed?'visible':'none')
+    if(instance.getLayer('detail-imagery'))instance.setLayoutProperty('detail-imagery','visibility',!model && relief && online && !onlineFailed?'visible':'none')
+    if(instance.getLayer('model-imagery'))instance.setLayoutProperty('model-imagery','visibility',model && modelReady && relief && online && !modelImageFailed?'visible':'none')
+    if(instance.getLayer('model-hillshade'))instance.setLayoutProperty('model-hillshade','visibility',model && modelReady && !modelDemFailed?'visible':'none')
+    if(instance.getLayer('model-local-shade'))instance.setLayoutProperty('model-local-shade','visibility',model && modelReady && modelDemFailed?'visible':'none')
+    if(instance.getLayer('model-rivers'))instance.setLayoutProperty('model-rivers','visibility',model && modelReady && rivers?'visible':'none')
     for (const layer of ['river-background','river-glow','river-core','river-flow']) {
-      instance.setLayoutProperty(layer,'visibility',rivers?'visible':'none')
+      instance.setLayoutProperty(layer,'visibility',rivers && !model?'visible':'none')
     }
     const showBasins = border || scene === 'ecology'
     for (const layer of ['basin-tint','boundaries']) instance.setLayoutProperty(layer,'visibility',showBasins?'visible':'none')
@@ -271,16 +399,16 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
         paint:{'line-color':'#4eacd0','line-opacity':.56,'line-width':['interpolate',['linear'],['zoom'],5,.42,9,1.45]}
       },'river-background')
     }
-    if (instance.getLayer('expanded-network')) instance.setLayoutProperty('expanded-network','visibility',expanded?'visible':'none')
+    if (instance.getLayer('expanded-network')) instance.setLayoutProperty('expanded-network','visibility',expanded && !model?'visible':'none')
     const [core,glow] = riverColors[scene] ?? ['#a5ebff','#1ba5ff']
     instance.setPaintProperty('river-core','line-color',['case',['==',['get','role'],'main'],core,'#4aa9cc'])
     instance.setPaintProperty('river-glow','line-color',glow)
     instance.setPaintProperty('river-flow','line-color',core)
-  },[status, scene, relief, rivers, border, expanded, config.expandedRiverUrl,online,onlineFailed])
+  },[status, scene, relief, rivers, border, expanded, config.expandedRiverUrl,online,onlineFailed,model,modelReady,modelImageFailed,modelDemFailed])
 
   useEffect(()=>{
     const instance=map.current
-    if(!instance || status!=='ready')return
+    if(!instance || status!=='ready' || readyMap.current!==instance)return
     if(!instance.getSource('analysis-bounds')) {
       instance.addSource('analysis-bounds',{type:'geojson',data:{type:'FeatureCollection',features:[]}})
       instance.addLayer({id:'analysis-bounds-fill',type:'fill',source:'analysis-bounds',paint:{'fill-color':'#87e7bd','fill-opacity':.12}})
@@ -308,16 +436,27 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
 
   useEffect(() => {
     const instance = map.current
-    if (!instance || status !== 'ready') return
+    if (!instance || status !== 'ready' || readyMap.current !== instance) return
     const asColor = (value: number | null) => value == null ? '#647f90' : vegetationColors[Math.min(4,Math.floor(Math.max(0,value)*5))]
     const color: ExpressionSpecification | string = rsei && Object.keys(rsei.values).length > 0
       ? ['match',['to-string',['get','HYBAS_ID']], ...Object.entries(rsei.values).flatMap(([id,value])=>[id,asColor(value)]),'#647f90'] as ExpressionSpecification
-      : '#1599d9'
+      : sampledBasinIds?.length
+        ? ['match',['to-string',['get','HYBAS_ID']],sampledBasinIds,'#1599d9','#728194']
+        : sampledBasinIds ? '#728194' : '#1599d9'
     instance.setPaintProperty('basin-tint','fill-color',color)
-    instance.setPaintProperty('basin-tint','fill-opacity',rsei ? .39 : .045)
+    instance.setPaintProperty('basin-tint','fill-opacity',rsei ? .39 : sampledBasinIds ? .34 : .045)
     instance.setLayoutProperty('basin-selected','visibility',basinId?'visible':'none')
     if (basinId) instance.setFilter('basin-selected',['==',['to-string',['get','HYBAS_ID']],basinId])
-  },[status,basinId,rsei])
+  },[status,basinId,rsei,sampledBasinIds])
+
+  useEffect(()=>{
+    const instance=map.current
+    if(!raster || !instance || status!=='ready' || readyMap.current!==instance)return
+    const [w,s,e,n]=raster.bounds
+    instance.addSource('remote-result',{type:'image',url:raster.url,coordinates:[[w,n],[e,n],[e,s],[w,s]]})
+    instance.addLayer({id:'remote-result',type:'raster',source:'remote-result',paint:{'raster-opacity':.85,'raster-resampling':'nearest'}},'river-background')
+    return ()=>{if(map.current===instance && readyMap.current===instance){if(instance.getLayer('remote-result'))instance.removeLayer('remote-result');if(instance.getSource('remote-result'))instance.removeSource('remote-result')}}
+  },[status,raster?.url,raster?.bounds[0],raster?.bounds[1],raster?.bounds[2],raster?.bounds[3]])
 
   useEffect(() => {
     if (status !== 'ready') return
@@ -365,7 +504,7 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
 
   useEffect(() => {
     const instance = map.current
-    if (!instance || status !== 'ready') return
+    if (!instance || status !== 'ready' || readyMap.current !== instance) return
     const collection = (values:Record<string,number>):FeatureCollection<GeoPoint> => ({type:'FeatureCollection',features:stations.flatMap(station => {
       const value=values[station.id]
       return Number.isFinite(value) ? [{type:'Feature' as const,properties:{color:vegetationColors[Math.min(4,Math.floor(Math.max(0,value)*5))]},
@@ -386,7 +525,7 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
   },[status,stations,compare])
 
   useEffect(() => {
-    if (status !== 'ready' || !map.current || selected || location) return
+    if (status !== 'ready' || !map.current || readyMap.current !== map.current || selected || location || model) return
     if (skipInitialReframe.current) { skipInitialReframe.current = false; return }
     if (entire && config.expandedRiverBounds) {
       const horizontal = Math.min(185,Math.floor((ref.current?.clientWidth ?? 850)/4))
@@ -395,11 +534,11 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
     } else {
       map.current.easeTo({ ...sceneCamera, pitch:flat?0:sceneCamera.pitch, duration:750 })
     }
-  },[entire, status, config.expandedRiverBounds, config.regionalTerrain, selected, location, sceneCamera,flat])
+  },[entire, status, config.expandedRiverBounds, config.regionalTerrain, selected, location, sceneCamera,flat,model])
 
   useEffect(() => {
     const instance = map.current
-    if (status !== 'ready' || !instance || !location) return
+    if (status !== 'ready' || !instance || readyMap.current !== instance || !location) return
     const marker = document.createElement('div')
     marker.className = 'external-pin'
     marker.textContent = location.name
@@ -409,7 +548,10 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
     return () => { pin.remove() }
   },[location,status,flat])
 
-  const reframe = () => map.current?.easeTo({ ...sceneCamera, pitch:flat?0:sceneCamera.pitch,duration:950 })
+  const reframe = () => {
+    if(model && modelData.current && map.current){fitBasinModel(map.current,modelData.current);setModelTopDown(false)}
+    else map.current?.easeTo({ ...sceneCamera, pitch:flat?0:sceneCamera.pitch,duration:950 })
+  }
   function toggleFullscreen() {
     const root = ref.current?.closest('main')
     if (!root?.requestFullscreen) {
@@ -419,22 +561,28 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
     const change = document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen()
     void change.then(()=>setMapHint("")).catch(()=>setMapHint('当前窗口无法切换全屏'))
   }
-  return <div className="map-surface" data-map-status={status}>
+  return <div className={'map-surface'+(model?' basin-model-view':'')} data-map-status={status==='ready' && model && !modelReady?'loading':status} data-model-ready={modelReady}>
     <div ref={ref} className="terrain" aria-label="金沙江数字高程三维地图"/>
+    <div className="terrain-view-switch" role="group" aria-label="地形展示方式">
+      <button type="button" aria-pressed={model} onClick={()=>{setModel(true);onModelChange?.(true);onFlatChange(false)}}>流域三维模型</button>
+      <button type="button" aria-pressed={!model} onClick={()=>{setModel(false);onModelChange?.(false)}}>三维地图</button>
+    </div>
+    {model && <div className="basin-model-caption"><b>金沙江流域 · 真实地形</b><span>按原始流域边界裁切 · 右键拖动旋转 · 滚轮放大</span><label>垂直比例<select aria-label="模型垂直比例" value={exaggeration} onChange={event=>setExaggeration(Number(event.target.value))}><option value={1}>1× 真实比例</option><option value={3}>3× 起伏增强</option><option value={5}>5× 起伏增强</option></select></label></div>}
+    {model && !modelReady && status==='ready' && <div className="map-status" role="status">{modelError || '正在按真实流域边界提取三维地形…'}</div>}
     {status !== 'ready' && <div className="map-status" role="status">{status === 'loading' ? '正在读取地形与河网' : '三维地图暂不可用'}</div>}
     <div className="map-tools" aria-label="地图控制">
       <button type="button" onClick={() => map.current?.setBearing(0)} aria-label="恢复北向"><Compass size={19} style={{transform:'rotate('+(-heading)+'deg)'}}/></button>
       <button type="button" onClick={reframe} aria-label="复位地图"><LocateFixed size={17}/></button>
       <button type="button" onClick={() => map.current?.zoomIn()} aria-label="放大地图"><Plus size={17}/></button>
       <button type="button" onClick={() => map.current?.zoomOut()} aria-label="缩小地图"><Minus size={17}/></button>
-      <button type="button" onClick={()=>onFlatChange(!flat)} aria-label={flat?'切换三维地形':'切换二维地图'}>{flat?'3D':'2D'}</button>
+      <button type="button" onClick={()=>{if(model){map.current?.easeTo({pitch:modelTopDown?48:0,duration:400});setModelTopDown(!modelTopDown)}else onFlatChange(!flat)}} aria-label={model?modelTopDown?'倾斜查看模型':'俯视模型':flat?'切换三维地形':'切换二维地图'}>{(model?modelTopDown:flat)?'3D':'2D'}</button>
       <button type="button" onClick={toggleFullscreen} aria-label={fullscreen?'退出全屏':'全屏工作台'}><Maximize size={16}/></button>
       {mapHint && <small role="status" className="map-control-hint">{mapHint}</small>}
     </div>
-    <div className="map-source-note"><b>{online && !onlineFailed && zoomLevel>=7?'EOX 多级影像 · 2024 年合成':'区域影像预览 · 采集日期未提供'}</b>
+    {model ? <details className="map-source-note basin-model-source" open={modelError?true:undefined}><summary><b>{relief && online && !modelImageFailed?'真实 DEM · EOX 2024 合成影像':'真实 DEM 高程晕渲'} · 垂直 {exaggeration}×</b><span>数据与精度</span></summary><div><span>{config.modelTerrain && !modelDemFailed?'Mapzen Terrarium / SRTM · 高程瓦片按视域细化至 14 级':'本地 DEM · 区域地形最高 7 级，放大不增加真实高程细节'}；底座为展示切面。</span><span>影像源采样约 10 m；高程精度取决于原始 DEM，显示层级不代表实测精度。</span><a href="https://www.mapzen.com/rights/" target="_blank" rel="noreferrer">高程：Mapzen / SRTM 等开放数据</a>{relief && online && !modelImageFailed && <a href="https://cloudless.eox.at/documentation/license" target="_blank" rel="noreferrer">EOxCloudless by EOX · Contains modified Copernicus Sentinel data 2024 · CC BY-NC-SA 4.0</a>}{modelError && <span role="status">{modelError}<button type="button" onClick={()=>setRetry(v=>v+1)}>重试模型</button></span>}</div></details> : <div className="map-source-note"><b>{online && !onlineFailed && zoomLevel>=7?'EOX 多级影像 · 2024 年合成':'区域影像预览 · 采集日期未提供'}</b>
       <span>{online && !onlineFailed && zoomLevel>=7?`源采样 10 m · 请求层级 ≤${Math.min(14,Math.floor(zoomLevel))}；${zoomLevel>14?'已达源层级上限':'非实时实景'}`:'预览约 180–370 m/像素，放大不会增加真实细节'}</span>
       {online && !onlineFailed && config.onlineImagery && <a href="https://cloudless.eox.at/documentation/license" target="_blank" rel="noreferrer">EOxCloudless by EOX · Contains modified Copernicus Sentinel data 2024 · CC BY-NC-SA 4.0</a>}
       {layerError && <span role="status">{layerError}<button type="button" onClick={()=>{const center=map.current?.getCenter();if(center && map.current)initialCamera.current={lon:center.lng,lat:center.lat,zoom:map.current.getZoom()};setRetry(v=>v+1)}}>重试图层</button></span>}
-    </div>
+    </div>}
   </div>
 }

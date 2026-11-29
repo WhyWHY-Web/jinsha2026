@@ -96,8 +96,9 @@ export function parseForecast(payload:unknown,stations:Station[],retrievedAt:str
     return {id:station.id,name:station.name,lon:station.lon,lat:station.lat,elevation:station.elev ?? null,
       grid:{lon:grid.longitude,lat:grid.latitude,elevation:typeof grid.elevation==='number'?grid.elevation:null},hours}
   })
-  const validFrom=parsed[0].hours[0].time,validTo=new Date(Date.parse(parsed[0].hours.at(-1)!.time)+3_600_000).toISOString()
-  if(Date.parse(validFrom)>Date.parse(retrievedAt)+24*3_600_000 || Date.parse(validTo)<=Date.parse(retrievedAt))throw new Error('来源预报有效期异常')
+  const firstTime=Date.parse(parsed[0].hours[0].time)
+  const validFrom=new Date(firstTime-3_600_000).toISOString(),validTo=new Date(parsed[0].hours.at(-1)!.time).toISOString()
+  if(firstTime>Date.parse(retrievedAt)+24*3_600_000 || Date.parse(validTo)<=Date.parse(retrievedAt))throw new Error('来源预报有效期异常')
   const sha256=checksum(JSON.stringify({retrievedAt,stations:parsed}))
   return {id:sha256.slice(0,24),sha256,source:'Open-Meteo',sourceUrl:forecastSource,productVersion:'Forecast API v1 / best_match',
     sourceKind:'model_forecast',issuedAt:null,retrievedAt,validFrom,validTo,modelStatus:'drivers_only',stations:parsed,
@@ -106,6 +107,7 @@ export function parseForecast(payload:unknown,stations:Station[],retrievedAt:str
 }
 
 export function createLiveService(dataDir:string,sourceDir:string,runtime:string) {
+  const automaticUpdates=process.env.JINSHA_LIVE_UPDATES!=='off'
   let forecast:ForecastSnapshot|null=null,observations:ObservationSnapshot|null=null,pending:Promise<void>|null=null
   let sources:SourceStatus[]=[empty('forecast','未来七天气象','Open-Meteo',forecastSource,'模型预报','v1 / best_match',12),
     empty('ghcn','近期气象观测','NOAA GHCN-Daily',noaaSource,'站点观测','GHCN-Daily v3',72)]
@@ -121,7 +123,26 @@ export function createLiveService(dataDir:string,sourceDir:string,runtime:string
     await ready
     const views=sources.map(source=>{
       const view={...source}
-      if(view.state==='fresh' && ((view.id==='forecast' && (!forecast || !forecastUsable(forecast))) || (view.id==='ghcn' && (!view.observedAt || Date.now()-Date.parse(view.observedAt)>72*3_600_000))))view.state='delayed'
+      if(view.id==='forecast' && view.state==='fresh' && (!forecast || !forecastUsable(forecast)))view.state='delayed'
+      if(view.id==='ghcn') {
+        const stations=observations?.stations ?? []
+        const valid=stations.filter(station=>!station.error && station.observedAt && Date.now()-Date.parse(station.observedAt)<72*3_600_000).length
+        const failures=stations.filter(station=>station.error).length
+        view.observedAt=stations.flatMap(station=>station.observedAt?[station.observedAt]:[]).sort().at(-1) ?? null
+        view.coverage={valid,total:stations.length,unit:'72小时内有观测站'}
+        const freshness=`${valid}/${stations.length} 站有近三日资料；${failures} 站采集失败。各变量时效需逐站核对。`
+        if(view.state==='fresh' || view.state==='delayed') {
+          view.state=stations.length>0 && valid===stations.length?'fresh':'delayed'
+          view.detail=freshness
+        } else {
+          const failureDetail=source.detail.split('；当前时效：')[0].replace(/；自动更新已关闭，可手动检查资料。$/,'')
+          view.detail=/^\d+\/\d+ 站有近三日资料；\d+ 站采集失败。各变量时效需逐站核对。$/.test(failureDetail)?freshness:failureDetail+'；当前时效：'+freshness
+        }
+      }
+      if(!automaticUpdates) {
+        view.nextCheckAt=null
+        if(!view.detail.endsWith('自动更新已关闭，可手动检查资料。'))view.detail+='；自动更新已关闭，可手动检查资料。'
+      }
       return view
     })
     return {asOf:iso(),mode:'service',collecting:pending!==null,sources:views,history}
@@ -190,7 +211,7 @@ export function createLiveService(dataDir:string,sourceDir:string,runtime:string
     })().finally(()=>{pending=null})
     return pending
   }
-  const timer=process.env.JINSHA_LIVE_UPDATES==='off'?null:setInterval(()=>{void refresh().catch(error=>console.error('资料采集失败：'+error.message))},60_000)
+  const timer=automaticUpdates?setInterval(()=>{void refresh().catch(error=>console.error('资料采集失败：'+error.message))},60_000):null
   timer?.unref()
   if(timer)void refresh().catch(error=>console.error('资料采集初始化失败：'+error.message))
   return {status,refresh,close:()=>{if(timer)clearInterval(timer)},

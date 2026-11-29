@@ -199,6 +199,19 @@ async function route(url, method, body, signal) {
       .sort((a,b)=>a.month-b.month).map(row=>({month:row.month,value:row.precip_mm}))
     return json({rows,scope,source:'NASA POWER · MERRA-2',unit:'mm'})
   }
+  if (key==='monitoring/annual') {
+    const metric=params.get('metric') || 'ndvi',year=Number(params.get('year'))
+    if (!Number.isInteger(year) || year<1900 || year>2100 || !['ndvi','temperature','precipitation','evapotranspiration','forest','eei','carbon','water','habitat','risk'].includes(metric)) return error('请选择有效的年度和监测指标',400)
+    const {stations}=await dashboard()
+    const assessment=['eei','carbon','water','habitat','risk'].includes(metric)?await evaluateEcology(sourceData,new URLSearchParams({scope:'basin',year:String(year),scenario:'baseline'})):null
+    const lookup=!assessment && metric!=='forest'?await read('api/series.json'):null
+    const values=Object.fromEntries(stations.map(station=>{
+      const forest=station.cover?.['林地']
+      const value=assessment?assessment.stations.find(row=>row.id===station.id)?.metrics[metric]:metric==='forest'?typeof forest==='number'?forest<=1?forest*100:forest:null:lookup[station.id.toLowerCase()+'|'+metric]?.values.find(row=>row.year===year)?.value
+      return [station.id,typeof value==='number' && Number.isFinite(value)?value:null]
+    }))
+    return json({year,metric,values,source:assessment?'jinsha-legacy-ecology-v1 · 同年基准经验评估':metric==='forest'?'站点土地覆盖台账 · 固定背景':metric==='ndvi'?'MODIS MOD13Q1 · 站点缓冲区':'NASA POWER MERRA-2 · 公开年度基准档案'})
+  }
   if (key==='layers/ndvi') {
     const year=params.get('year') || ''
     if (!/^\d{4}$/.test(year) || Number(year)<1000) return error('请选择 NDVI 档案年份',400)

@@ -1,6 +1,9 @@
 import { createReadStream } from "node:fs";
+import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
+import { DatabaseSync } from "node:sqlite";
+import { mkdirSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { dirname, extname, join, resolve } from "node:path";
 import { archiveCatalog, readArchive } from "./archives.ts";
@@ -14,6 +17,11 @@ import { readScientificSummary } from "./scientific.ts";
 import { fileURLToPath } from "node:url";
 import { createLiveService } from "./live.ts";
 import { forecastUsable } from "./forecast-model.ts";
+import { createRemoteSensingService,validateRemoteBounds } from "./remote-sensing.ts";
+import { createFieldDataStore } from './field-data.ts';
+import { serveModelTerrain } from './model-terrain.ts';
+import { verifySaved } from './evidence.ts';
+import type { SavedRun } from '../src/saved-runs.ts';
 
 const workbenchRoot = fileURLToPath(new URL("../", import.meta.url));
 const sourceRoot = process.env.JINSHA_WORKBENCH_SOURCE || fileURLToPath(new URL("../../系统/", import.meta.url));
@@ -23,10 +31,31 @@ const newData = join(workbenchRoot, "data");
 const host = "127.0.0.1";
 const port = Number(process.env.JINSHA_WORKBENCH_PORT || 8732);
 const statePath = process.env.JINSHA_WORKBENCH_STATE || join(newData, "ecology-workflow.sqlite");
+const runtimeRoot = process.env.JINSHA_WORKBENCH_RUNTIME || join(dirname(statePath),"live-data");
 const workflow = createWorkflow(sourceData, statePath);
-const live = createLiveService(newData,sourceData,process.env.JINSHA_WORKBENCH_RUNTIME || join(dirname(statePath),"live-data"));
+const live = createLiveService(newData,sourceData,runtimeRoot);
+const remoteSensing=createRemoteSensingService(workbenchRoot,join(runtimeRoot,'remote-sensing'),join(newData,'remote-sensing'));
+const fieldData=createFieldDataStore(join(runtimeRoot,'field-data','imports.json'),join(newData,'field-data','imports.json'));
 const bounds = [97.6, 25.9, 105.4, 32.5];
 const regionalBounds = [88,20,112,39];
+
+async function productStatus() {
+  const [status,remote]=await Promise.all([live.status(),remoteSensing.status()])
+  if(!remote.areas.length)return status
+  const results=remote.areas.flatMap(area=>area.result?[area.result]:[])
+  const checked=remote.areas.flatMap(area=>area.lastCheck?[area.lastCheck]:[]).sort((a,b)=>a.at.localeCompare(b.at)).at(-1)
+  const latest=remote.jobs.at(-1),pending=remote.processor.available && remote.jobs.some(job=>job.status==='queued' || job.status==='running')
+  const valid=results.length
+  status.collecting ||= pending
+  status.sources.push({id:'sentinel2',label:'Sentinel-2 近期遥感',source:'Element 84 Earth Search',sourceUrl:'https://earth-search.aws.element84.com/v1',kind:'遥感反演',
+    version:results.at(-1)?.method ?? 'sentinel2-c1-ndvi-scl-v1',observedAt:results.map(result=>result.observedAt).sort().at(-1) ?? null,issuedAt:null,retrievedAt:null,
+    lastSuccessAt:results.map(result=>result.processedAt).sort().at(-1) ?? null,lastAttemptAt:latest?.createdAt ?? null,
+    nextCheckAt:remote.automaticUpdates && remote.processor.available?remote.areas.filter(area=>area.automatic).map(area=>area.nextCheckAt).sort()[0] ?? null:null,
+    staleAfterHours:12,validFrom:null,validTo:null,state:!remote.processor.available || checked?.status==='failed'?'failed':checked?.status==='insufficient_coverage'?'invalid':!valid?'missing':checked && Date.now()-Date.parse(checked.at)<12*3_600_000?'fresh':'delayed',
+    detail:`${valid}/${remote.areas.length} 个已配置 AOI 有有效成果。最近目录检查 ${checked?.at ?? '未完成'}。${remote.processor.available?(checked?.detail ?? ''):remote.processor.detail}`,
+    coverage:{valid,total:remote.areas.length,unit:'已配置 AOI'},contentHash:createHash('sha256').update(JSON.stringify(results)).digest('hex')})
+  return status
+}
 
 type SourceStation = {
   id: string; name: string; en: string; lon: number; lat: number; type: string; zone: string;
@@ -301,6 +330,18 @@ function yearBound(value: string | null) {
   return Number(value);
 }
 
+let evidenceDb:DatabaseSync | undefined;
+function evidenceDatabase() {
+  if(evidenceDb)return evidenceDb;
+  mkdirSync(dirname(statePath),{recursive:true});
+  const db=new DatabaseSync(statePath);
+  db.exec(`
+    PRAGMA busy_timeout=3500;
+    CREATE TABLE IF NOT EXISTS saved_evidence (id TEXT PRIMARY KEY, saved_at TEXT NOT NULL, payload TEXT NOT NULL)
+  `);
+  return evidenceDb=db;
+}
+
 async function api(request: IncomingMessage, response: ServerResponse, url: URL) {
   const path = url.pathname;
   if (request.method === "POST") {
@@ -309,9 +350,42 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     if (origin && !localOrigins.includes(origin) && !/^http:\/\/(?:127\.0\.0\.1|localhost):517[3-9]$/.test(origin)) {
       throw new WorkflowError("请从本机工作台提交请求", 403);
     }
+    if (path === '/api/evidence') {
+      const body=await readJsonBody(request,8_100_000);
+      const db=evidenceDatabase();
+      if(body.action==='remove' && typeof body.id==='string' && /^[a-f0-9]{64}$/.test(body.id)) {
+        db.prepare('DELETE FROM saved_evidence WHERE id=?').run(body.id);
+      } else if(body.action==='save' && body.run && typeof body.run==='object') {
+        const run=body.run as SavedRun;
+        if(!Number.isFinite(Date.parse(run.savedAt)) || !await verifySaved(run).catch(()=>false))throw new WorkflowError('证据格式或 SHA-256 校验未通过');
+        const {changes}=db.prepare('INSERT OR IGNORE INTO saved_evidence SELECT ?,?,? WHERE (SELECT count(*) FROM saved_evidence)<30')
+          .run(run.id,run.savedAt,JSON.stringify(run));
+        if(!changes && !db.prepare('SELECT id FROM saved_evidence WHERE id=?').get(run.id))throw new WorkflowError('已保存 30 份成果，请先导出并移除旧成果。',409);
+      } else throw new WorkflowError('成果操作无效');
+      reply(request,response,200,{ok:true});return;
+    }
     if (path === "/api/live/refresh") {
       void live.refresh(true).catch(error=>console.error(error.message));
       reply(request,response,202,{accepted:true,message:"后台检查资料，可在数据与方法查看进度"});return;
+    }
+    if(path==='/api/remote-sensing/jobs') {
+      const body=await readJsonBody(request)
+      const station=(await workflow.sources()).stations.find(station=>station.id===body.stationId)
+      if(!station && !body.bbox)throw new WorkflowError('请选择已有项目站或指定小范围 AOI')
+      const radius=.045,dx=station?radius/Math.cos(station.lat*Math.PI/180):0
+      const bbox=validateRemoteBounds(body.bbox ?? [station!.lon-dx,station!.lat-radius,station!.lon+dx,station!.lat+radius])
+      const job=await remoteSensing.submit({name:station?station.name+'周边':typeof body.name==='string'?body.name:'自定义 AOI',bbox,automatic:body.automatic!==false})
+      reply(request,response,202,{job});return;
+    }
+    if(path==='/api/field-data/preview' || path==='/api/field-data/imports') {
+      const body=await readJsonBody(request)
+      reply(request,response,path.endsWith('/imports')?201:200,path.endsWith('/imports')?await fieldData.commit(body):await fieldData.preview(body.csv));return;
+    }
+    const remoteArea=/^\/api\/remote-sensing\/areas\/([a-f0-9]{16})$/.exec(path)
+    if(remoteArea) {
+      const body=await readJsonBody(request)
+      if(typeof body.automatic!=='boolean')throw new WorkflowError('请指定是否自动检查')
+      reply(request,response,200,await remoteSensing.areaAutomatic(remoteArea[1],body.automatic));return;
     }
     const revertPath = /^\/api\/ecology\/amendments\/(\d+)\/revert$/.exec(path);
     if (!revertPath && !["/api/ecology/amendments/preview", "/api/ecology/amendments", "/api/ecology/agent"].includes(path)) {
@@ -329,11 +403,44 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     } else {
       reply(request, response, 200, await runEcologyAgent(body,{
         sourceData, newData, stations:(await workflow.sources()).stations, overrides:workflow.overrides,
+        submitRemote:async(stationId,bounds)=>{
+          const station=(await workflow.sources()).stations.find(station=>station.id===stationId)
+          if(!station && !bounds)throw new WorkflowError('请选择已登记站点或有效区域')
+          const dy=.045,dx=station?dy/Math.cos(station.lat*Math.PI/180):0
+          return remoteSensing.submit({name:station?station.name+'周边':'自定义 AOI',bbox:bounds ?? [station!.lon-dx,station!.lat-dy,station!.lon+dx,station!.lat+dy],automatic:true})
+        },
       }));
     }
     return;
   }
-  if (path === "/api/live/status") {reply(request,response,200,await live.status());return;}
+  if(path==='/api/evidence') {
+    const rows=evidenceDatabase().prepare('SELECT payload FROM saved_evidence ORDER BY saved_at DESC').all();
+    reply(request,response,200,rows.map(row=>JSON.parse(String(row.payload))));return;
+  }
+  if (path === "/api/live/status") {reply(request,response,200,await productStatus());return;}
+  if(path==='/api/field-data'){reply(request,response,200,await fieldData.list());return;}
+  if(path==='/api/integrations/visualization') {
+    const [research,status,observations,forecast,remote]=await Promise.all([loadResearchData(),productStatus(),live.observations(),live.forecast(),remoteSensing.status()])
+    const payload={projectStations:mapStations(research),observationNetwork:observations,forecast:{snapshot:forecast,usable:forecast?forecastUsable(forecast):false,kind:'model_forecast'},
+      sources:status.sources,remoteAreas:remote.areas,notes:['项目站、NOAA 观测站和预报格点分别登记。','时间为源观测时间或预报有效期，不能以接口刷新时间代替。']}
+    const dataVersion=createHash('sha256').update(JSON.stringify(payload)).digest('hex')
+    const allowedOrigin=process.env.JINSHA_DISPLAY_ORIGIN
+    if(allowedOrigin && request.headers.origin===allowedOrigin)response.setHeader('Access-Control-Allow-Origin',allowedOrigin)
+    reply(request,response,200,{dataVersion,generatedAt:new Date().toISOString(),...payload});return;
+  }
+  if(path==='/api/remote-sensing') {reply(request,response,200,await remoteSensing.status());return;}
+  const remoteJob=/^\/api\/remote-sensing\/jobs\/([a-f0-9-]{36})$/.exec(path)
+  if(remoteJob) {
+    const job=(await remoteSensing.status()).jobs.find(job=>job.id===remoteJob[1])
+    if(!job)throw new WorkflowError('遥感任务不存在',404)
+    reply(request,response,200,{job});return;
+  }
+  const remoteArtifact=/^\/api\/remote-sensing\/artifacts\/([a-f0-9-]{36})\/([a-z.]+)$/.exec(path)
+  if(remoteArtifact) {
+    const file=await remoteSensing.artifact(remoteArtifact[1],remoteArtifact[2])
+    if(!await sendFile(request,response,file,0))throw new WorkflowError('成果文件不存在',404)
+    return;
+  }
   if (path === "/api/live/forecast") {
     const batch=url.searchParams.get("batch");
     if(batch && !/^[a-f0-9]{24}$/.test(batch))throw new WorkflowError("预报批次格式无效");
@@ -436,6 +543,28 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
       .sort((a,b)=>a.month-b.month).map(row => ({month:row.month,value:row.precip_mm}));
     reply(request,response,200,{rows,scope:name,source:"NASA POWER · MERRA-2",unit:"mm"});
     return;
+  }
+  if (path === "/api/monitoring/annual") {
+    const metric = url.searchParams.get('metric') || 'ndvi';
+    const year = Number(url.searchParams.get('year'));
+    if (!Number.isInteger(year) || year<1900 || year>2100 || !['ndvi','temperature','precipitation','evapotranspiration','forest','eei','carbon','water','habitat','risk'].includes(metric)) {
+      reply(request,response,400,{error:'请选择有效的年度和监测指标'});return;
+    }
+    const data = await loadResearchData();
+    const assessment = ['eei','carbon','water','habitat','risk'].includes(metric)
+      ? await evaluateEcology(sourceData,new URLSearchParams({scope:'basin',year:String(year),scenario:'baseline'}),workflow.overrides(year)) : null;
+    const values = Object.fromEntries(data.registry.stations.map(station=>{
+      let value:number|null|undefined;
+      if (assessment) value=assessment.stations.find(row=>row.id===station.id)?.metrics[metric as 'eei'];
+      else if (metric==='forest') {const forest=station.lc['林地'];value=typeof forest==='number'?forest<=1?forest*100:forest:null;}
+      else {
+        value=seriesFor(data,metric as Metric,station).find(row=>row.year===year)?.value;
+        if (metric==='temperature' || metric==='precipitation') value=workflow.stationSeries(station.id,metric)?.get(year) ?? value;
+      }
+      return [station.id,typeof value==='number' && Number.isFinite(value)?value:null];
+    }));
+    const source=assessment?'jinsha-legacy-ecology-v1 · 同年基准经验评估':metric==='forest'?'站点土地覆盖台账 · 固定背景':metric==='ndvi'?metrics.ndvi.source:'NASA POWER MERRA-2 · 年度档案（含已确认修正）';
+    reply(request,response,200,{year,metric,values,source});return;
   }
   if (path === "/api/layers/ndvi") {
     let year: number;
@@ -541,6 +670,7 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
   ]);
   const baseView = {
     ...map,
+    modelTerrain:{url:"/api/model-terrain/{z}/{x}/{y}.png",maxZoom:14},
     onlineImagery:{url:"https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg",
       minZoom:0,maxZoom:14,year:"2024 年合成（非实时）",resolution:"10 m 源采样；瓦片显示不代表定位精度",
       attribution:"Sentinel-2 cloudless © EOX · contains modified Copernicus Sentinel data 2024",licenseUrl:"https://maps.eox.at/"},
@@ -597,6 +727,10 @@ createServer(async (request, response) => {
     }
     const url = new URL(requestTarget, "http://" + host);
     const path = url.pathname;
+    if(path.startsWith('/api/model-terrain/')) {
+      await serveModelTerrain(request,response,path);
+      return;
+    }
     if (path.startsWith("/api/")) {
       await api(request, response, url);
       return;

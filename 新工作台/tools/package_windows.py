@@ -11,7 +11,7 @@ import socket
 import subprocess
 from tempfile import TemporaryDirectory
 import time
-from urllib.request import ProxyHandler, build_opener
+from urllib.request import ProxyHandler, Request, build_opener
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
@@ -42,6 +42,7 @@ WORKBENCH_DATA = {
 }
 ARCHIVE_DIRS = ("ghcn", "precipitation", "landcover", "scientific")
 RIVER_FILES = ("river-mainstem.geojson", "rivers-major.geojson", "rivers.geojson", "rivers.source.json", "河网来源.md")
+PROCESSOR_FILES = ("process_sentinel.py", "requirements-sentinel.txt")
 asset_hashes = {}
 
 
@@ -94,6 +95,8 @@ def add(archive, path, destination, base):
 
 
 def preflight(source, node):
+    for filename in PROCESSOR_FILES:
+        validated_asset(WORKBENCH / "tools" / filename, WORKBENCH / "tools")
     for relative in REQUIRED_SOURCE_FILES:
         validated_asset(source / relative, source)
     for folder, names in WORKBENCH_DATA.items():
@@ -127,6 +130,8 @@ def add_build(archive):
             add(archive, path, "app/dist/" + path.relative_to(build).as_posix(), build)
     for path in sorted((WORKBENCH / "server").glob("*.ts")):
         add(archive, path, "app/server/" + path.name, WORKBENCH / "server")
+    for filename in PROCESSOR_FILES:
+        add(archive, WORKBENCH / "tools" / filename, "app/tools/" + filename, WORKBENCH / "tools")
     metadata = '{"type":"module","private":true}\n'
     archive.writestr(f"{PACKAGE}/app/package.json", metadata)
     from hashlib import sha256
@@ -211,24 +216,33 @@ def write_package(zip_path, launcher, node, source):
         archive.writestr(f"{PACKAGE}/BUILD.json", json.dumps(manifest, ensure_ascii=False, indent=2))
 
 
-def local_url(base, route):
+def local_url(base, route, body=None):
     request = build_opener(ProxyHandler({}))
-    with request.open(base + route, timeout=5) as response:
+    target = base + route
+    if body is not None:
+        target = Request(target, json.dumps(body).encode("utf-8"), {"Content-Type": "application/json"})
+    with request.open(target, timeout=5) as response:
         return response.read()
 
 
-def exercise_portable_data(root, state):
+def exercise_portable_data(root, state, launcher_port):
     """Start the packaged service directly to verify the data-dependent entry points."""
     with socket.socket() as available:
         available.bind(("127.0.0.1", 0))
         port = available.getsockname()[1]
+        if port == launcher_port:
+            with socket.socket() as alternate:
+                alternate.bind(("127.0.0.1", 0))
+                port = alternate.getsockname()[1]
     base = f"http://127.0.0.1:{port}"
     env = dict(os.environ)
     for inherited in ("NODE_OPTIONS", "NODE_PATH", "JINSHA_WORKBENCH_ORIGIN"):
         env.pop(inherited, None)
     env.update(
         JINSHA_WORKBENCH_SOURCE=str(root / "sources"), JINSHA_WORKBENCH_PORT=str(port),
-        JINSHA_WORKBENCH_STATE=str(state / "service-test.sqlite"), JINSHA_AGENT_MODEL="off", JINSHA_LIVE_UPDATES="off",
+        JINSHA_WORKBENCH_STATE=str(state / "ecology-workflow.sqlite"), JINSHA_AGENT_MODEL="off", JINSHA_LIVE_UPDATES="off",
+        JINSHA_WORKBENCH_RUNTIME=str(state / "live-data"),
+        JINSHA_GEO_PYTHON=str(state / "missing-python.exe"),
     )
     with subprocess.Popen(
         [str(root / "runtime/node.exe"), "--disable-warning=ExperimentalWarning", "server/index.ts"],
@@ -261,6 +275,29 @@ def exercise_portable_data(root, state):
                         raise RuntimeError(f"Empty packaged response: {route}")
                 elif len(result.get(key, [])) < minimum:
                     raise RuntimeError(f"Incomplete packaged data at {route}")
+            processor = json.loads(local_url(base, "/api/remote-sensing"))["processor"]
+            if processor["available"] or "requirements-sentinel.txt" not in processor["detail"]:
+                raise RuntimeError("The packaged service did not explain the missing Python capability")
+            for filename in PROCESSOR_FILES:
+                validated_asset(root / "app/tools" / filename, root / "app/tools")
+            if not (state / "live-data/remote-sensing").is_dir():
+                raise RuntimeError("The packaged service did not use the per-user remote runtime")
+            report = json.loads(local_url(base, "/api/ecology/assess?year=2025"))
+            evidence = {
+                "schema": "jinsha-evidence-v1", "kind": "assessment", "id": report["run"]["sha256"],
+                "title": "Portable evidence check", "savedAt": datetime.now(timezone.utc).isoformat(),
+                "viewUrl": base + "/?scene=ecology&year=2025", "report": report,
+            }
+            local_url(base, "/api/evidence", {"action": "save", "run": evidence})
+            field_csv = (
+                "kind,record_id,object_name,observed_at,lon,lat,west,south,east,north,variable,value,unit,source\n"
+                "sensor,portable-test,Test station,2025-01-01T00:00:00Z,100,28,,,,,precipitation,0,mm,Test reading"
+            )
+            preview = json.loads(local_url(base, "/api/field-data/preview", {"csv": field_csv}))
+            local_url(base, "/api/field-data/imports", {
+                "csv": field_csv, "reason": "Portable persistence check", "previewHash": preview["previewHash"],
+            })
+            return evidence["id"]
             catalog = json.loads(local_url(base, "/api/catalog"))["datasets"]
             queryable = [item["id"] for item in catalog if item.get("queryable")]
             if len(queryable) < 4:
@@ -308,8 +345,19 @@ def smoke(zip_path, scratch):
         raise RuntimeError(f"Fallback port check failed: {selected}")
     if not (state / "ecology-workflow.sqlite").is_file():
         raise RuntimeError("No per-user journal was created during launch")
-    exercise_portable_data(root, state)
+    evidence_id = exercise_portable_data(root, state, int(selected.rsplit(":", 1)[1]))
+    check_restarted_state(root, state, evidence_id)
     print(f"Validated the compiled launcher in a fresh path. Its fallback address was {selected}")
+
+
+def check_restarted_state(root, state, evidence_id):
+    launcher = root / (PACKAGE + ".exe")
+    env = dict(os.environ, JINSHA_LAUNCHER_TEST_STATE=str(state), JINSHA_LIVE_UPDATES="off",
+               JINSHA_LAUNCHER_TEST_EVIDENCE=evidence_id)
+    result = subprocess.run([str(launcher), "--self-test"], cwd=root, env=env, creationflags=HIDDEN, timeout=45)
+    if result.returncode:
+        error = state / "self-test-error.txt"
+        raise RuntimeError(error.read_text(encoding="utf-8-sig") if error.exists() else "Portable restart check failed")
 
 
 def file_hash(path):

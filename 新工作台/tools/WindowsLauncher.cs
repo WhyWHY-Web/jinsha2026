@@ -54,6 +54,12 @@ internal static class WindowsLauncher
                             Verify(address, "/api/dashboard", "\"stations\"");
                             Verify(address, "/api/ecology/options", "\"metricDefinitions\"");
                             Verify(address, "/api/ecology/amendments", "\"revision\"");
+                            string evidence = Environment.GetEnvironmentVariable("JINSHA_LAUNCHER_TEST_EVIDENCE");
+                            if (!String.IsNullOrEmpty(evidence))
+                            {
+                                Verify(address, "/api/evidence", evidence);
+                                Verify(address, "/api/field-data", "\"recordId\":\"portable-test\"");
+                            }
                             File.WriteAllText(Path.Combine(state, "self-test-result.txt"), address, Encoding.UTF8);
                             return 0;
                         }
