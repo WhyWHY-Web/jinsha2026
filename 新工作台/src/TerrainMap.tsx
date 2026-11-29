@@ -101,6 +101,9 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
   const [modelError,setModelError]=useState('')
   const [modelDemFailed,setModelDemFailed]=useState(false)
   const [modelImageFailed,setModelImageFailed]=useState(false)
+  const modelElevationSource=online && config.modelTerrain && !modelDemFailed?'model-dem':config.regionalTerrain?'model-local':null
+  const modelImagery=Boolean(online && relief && config.onlineImagery && !modelImageFailed)
+  const mapImagery=Boolean(online && relief && config.onlineImagery && !onlineFailed && zoomLevel>=7)
   const [exaggeration,setExaggeration]=useState(1)
   const [modelTopDown,setModelTopDown]=useState(false)
   const restoreModelView=useRef(Boolean(initialModel && initialView))
@@ -189,7 +192,8 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
       if(sourceId?.startsWith('model-')) {
         if(sourceId==='model-dem' || sourceId==='model-shade')setModelDemFailed(true)
         if(sourceId==='model-imagery')setModelImageFailed(true)
-        setModelError(sourceId==='model-imagery'?'在线影像不可用，当前仅显示真实高程晕渲。':'在线高程未能加载，已改用本地较粗 DEM。')
+        setModelError(sourceId==='model-imagery'?'在线影像暂不可用，已恢复内置高程晕渲。':
+          sourceId==='model-dem' || sourceId==='model-shade'?'在线高程暂不可用，已改用内置高程。':'部分内置模型资料未能读取。')
         return
       }
       if(sourceId==='detail-imagery' || message.includes('tiles.maps.eox.at')) {
@@ -302,15 +306,16 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
       }
       if(config.regionalTerrain)instance.addSource('model-local',{type:'raster-dem',tiles:[result.url('local')],tileSize:256,minzoom:5,maxzoom:7,encoding:'terrarium',bounds:result.bounds})
       instance.addSource('model-rivers',{type:'raster',tiles:[result.url('rivers')],tileSize:256,minzoom:5,maxzoom:14,bounds:result.bounds})
-      instance.addLayer({id:'model-rivers',type:'raster',source:'model-rivers',layout:{visibility:'none'},paint:{'raster-fade-duration':0,'raster-opacity':['interpolate',['linear'],['zoom'],9,1,11,0]}})
+      instance.addLayer({id:'model-rivers',type:'raster',source:'model-rivers',layout:{visibility:'none'},paint:{'raster-fade-duration':0}})
       instance.addSource('model-base',{type:'raster',tiles:[result.url('base')],tileSize:256,minzoom:5,maxzoom:14,bounds:result.bounds})
       instance.addLayer({id:'model-base',type:'raster',source:'model-base',layout:{visibility:'none'},paint:{'raster-fade-duration':0}},'basin-tint')
       if(config.onlineImagery) {
         instance.addSource('model-imagery',{type:'raster',tiles:[result.url('imagery')],tileSize:256,minzoom:5,maxzoom:config.onlineImagery.maxZoom,bounds:result.bounds})
         instance.addLayer({id:'model-imagery',type:'raster',source:'model-imagery',layout:{visibility:'none'},paint:{'raster-fade-duration':120}},'basin-tint')
       }
-      if(config.modelTerrain || config.regionalTerrain)instance.addLayer({id:'model-hillshade',type:'hillshade',source:config.modelTerrain?'model-shade':'model-local',layout:{visibility:'none'},paint:{'hillshade-exaggeration':.42,'hillshade-shadow-color':'#172821','hillshade-highlight-color':'#e5dfc3','hillshade-illumination-direction':315}},'basin-tint')
-      if(config.regionalTerrain)instance.addLayer({id:'model-local-shade',type:'hillshade',source:'model-local',layout:{visibility:'none'},paint:{'hillshade-exaggeration':.42}},'basin-tint')
+      const shade={'hillshade-exaggeration':.42,'hillshade-shadow-color':'#172821','hillshade-highlight-color':'#e5dfc3','hillshade-illumination-direction':315}
+      if(config.modelTerrain)instance.addLayer({id:'model-hillshade',type:'hillshade',source:'model-shade',layout:{visibility:'none'},paint:shade},'basin-tint')
+      if(config.regionalTerrain)instance.addLayer({id:'model-local-shade',type:'hillshade',source:'model-local',layout:{visibility:'none'},paint:shade},'basin-tint')
       setModelReady(true)
     }).catch(error=>{if(!controller.signal.aborted)setModelError(error instanceof Error?error.message:'流域模型加载失败')})
     return ()=>controller.abort()
@@ -320,17 +325,14 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
     const instance=map.current,result=modelData.current
     if(!instance || status!=='ready')return
     const active=model
-    for(const id of ['context-relief','relief','satellite','detail-imagery'])if(instance.getLayer(id)) {
-      const visible=!active && (id!=='detail-imagery' || (relief && online && !onlineFailed))
-      instance.setLayoutProperty(id,'visibility',visible?'visible':'none')
-    }
-    for(const id of ['model-base','model-imagery'])if(instance.getLayer(id))instance.setLayoutProperty(id,'visibility',active && (id!=='model-imagery' || (relief && online && !modelImageFailed))?'visible':'none')
+    for(const id of ['context-relief','relief','satellite'])if(instance.getLayer(id))instance.setLayoutProperty(id,'visibility',active?'none':'visible')
+    if(instance.getLayer('model-base'))instance.setLayoutProperty('model-base','visibility',active?'visible':'none')
     instance.setPaintProperty('sky-floor','background-color',active?MODEL_BACKGROUND:'#09172a')
     instance.setSky(active?{'sky-color':MODEL_BACKGROUND,'horizon-color':MODEL_BACKGROUND,'fog-color':MODEL_BACKGROUND,'sky-horizon-blend':0,'horizon-fog-blend':0,'fog-ground-blend':0}:{'sky-color':'#0b2546','horizon-color':'#254263','fog-color':'#132d49','sky-horizon-blend':.4,'horizon-fog-blend':.32,'fog-ground-blend':.2})
     if(active && result) {
       const center=instance.getCenter()
       previousMapView.current={center:[center.lng,center.lat],zoom:instance.getZoom(),pitch:instance.getPitch(),bearing:instance.getBearing(),padding:instance.getPadding()}
-      instance.setTerrain({source:config.modelTerrain?'model-dem':'model-local',exaggeration})
+      if(modelElevationSource)instance.setTerrain({source:modelElevationSource,exaggeration})
       fitBasinModel(instance,result)
       setModelTopDown(false)
       if(restoreModelView.current && initialCamera.current) {
@@ -362,14 +364,13 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
       const terrain=instance.getTerrain()
       if(model && !modelReady){if(terrain)instance.setTerrain(null)}
       else if(model && modelReady) {
-        const modelSource=config.modelTerrain && !modelDemFailed?'model-dem':config.regionalTerrain?'model-local':null
-        if(modelSource && (terrain?.source!==modelSource || terrain.exaggeration!==exaggeration))instance.setTerrain({source:modelSource,exaggeration})
+        if(modelElevationSource && (terrain?.source!==modelElevationSource || terrain.exaggeration!==exaggeration))instance.setTerrain({source:modelElevationSource,exaggeration})
       } else if(flat){if(terrain)instance.setTerrain(null)}
       else if(terrain?.source!==source || terrain.exaggeration!==1)instance.setTerrain({source,exaggeration:1})
     }
     update();instance.on('moveend',update)
     return ()=>{instance.off('moveend',update)}
-  },[status,flat,entire,config,model,modelReady,modelDemFailed,exaggeration])
+  },[status,flat,entire,config,model,modelReady,modelElevationSource,exaggeration])
 
   useEffect(() => {
     const onChange = () => setFullscreen(Boolean(document.fullscreenElement))
@@ -383,10 +384,13 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
     instance.setPaintProperty('satellite','raster-opacity', relief ? .96 : 0)
     instance.setPaintProperty('relief','hillshade-exaggeration',relief ? .1 : .35)
     if(instance.getLayer('detail-imagery'))instance.setLayoutProperty('detail-imagery','visibility',!model && relief && online && !onlineFailed?'visible':'none')
-    if(instance.getLayer('model-imagery'))instance.setLayoutProperty('model-imagery','visibility',model && modelReady && relief && online && !modelImageFailed?'visible':'none')
-    if(instance.getLayer('model-hillshade'))instance.setLayoutProperty('model-hillshade','visibility',model && modelReady && !modelDemFailed?'visible':'none')
-    if(instance.getLayer('model-local-shade'))instance.setLayoutProperty('model-local-shade','visibility',model && modelReady && modelDemFailed?'visible':'none')
-    if(instance.getLayer('model-rivers'))instance.setLayoutProperty('model-rivers','visibility',model && modelReady && rivers?'visible':'none')
+    if(instance.getLayer('model-imagery'))instance.setLayoutProperty('model-imagery','visibility',model && modelReady && modelImagery?'visible':'none')
+    if(instance.getLayer('model-hillshade'))instance.setLayoutProperty('model-hillshade','visibility',model && modelReady && modelElevationSource==='model-dem'?'visible':'none')
+    if(instance.getLayer('model-local-shade'))instance.setLayoutProperty('model-local-shade','visibility',model && modelReady && modelElevationSource==='model-local'?'visible':'none')
+    if(instance.getLayer('model-rivers')) {
+      instance.setLayoutProperty('model-rivers','visibility',model && modelReady && rivers?'visible':'none')
+      instance.setPaintProperty('model-rivers','raster-opacity',modelImagery?['interpolate',['linear'],['zoom'],9,1,11,0]:1)
+    }
     for (const layer of ['river-background','river-glow','river-core','river-flow']) {
       instance.setLayoutProperty(layer,'visibility',rivers && !model?'visible':'none')
     }
@@ -404,7 +408,7 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
     instance.setPaintProperty('river-core','line-color',['case',['==',['get','role'],'main'],core,'#4aa9cc'])
     instance.setPaintProperty('river-glow','line-color',glow)
     instance.setPaintProperty('river-flow','line-color',core)
-  },[status, scene, relief, rivers, border, expanded, config.expandedRiverUrl,online,onlineFailed,model,modelReady,modelImageFailed,modelDemFailed])
+  },[status, scene, relief, rivers, border, expanded, config.expandedRiverUrl,online,onlineFailed,model,modelReady,modelImagery,modelElevationSource])
 
   useEffect(()=>{
     const instance=map.current
@@ -561,14 +565,21 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
     const change = document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen()
     void change.then(()=>setMapHint("")).catch(()=>setMapHint('当前窗口无法切换全屏'))
   }
-  return <div className={'map-surface'+(model?' basin-model-view':'')} data-map-status={status==='ready' && model && !modelReady?'loading':status} data-model-ready={modelReady}>
-    <div ref={ref} className="terrain" aria-label="金沙江数字高程三维地图"/>
+  function switchView(nextModel:boolean,nextFlat:boolean) {
+    setModel(nextModel)
+    onModelChange?.(nextModel)
+    onFlatChange(nextFlat)
+  }
+  return <div className={'map-surface'+(model?' basin-model-view':'')} data-map-status={status==='ready' && model && !modelReady?'loading':status} data-model-ready={modelReady}
+    data-map-view={model?'model':flat?'2d':'3d'} data-terrain-source={model?modelElevationSource ?? 'none':flat?'none':'map-dem'}>
+    <div ref={ref} className="terrain" aria-label={model?'金沙江流域三维模型':flat?'金沙江二维地图':'金沙江三维地形地图'}/>
     <div className="terrain-view-switch" role="group" aria-label="地形展示方式">
-      <button type="button" aria-pressed={model} onClick={()=>{setModel(true);onModelChange?.(true);onFlatChange(false)}}>流域三维模型</button>
-      <button type="button" aria-pressed={!model} onClick={()=>{setModel(false);onModelChange?.(false)}}>三维地图</button>
+      <button type="button" aria-pressed={!model && flat} onClick={()=>switchView(false,true)}>二维地图</button>
+      <button type="button" aria-pressed={!model && !flat} onClick={()=>switchView(false,false)}>三维地图</button>
+      <button type="button" aria-pressed={model} onClick={()=>switchView(true,false)}>流域三维模型</button>
     </div>
     {model && <div className="basin-model-caption"><b>金沙江流域 · 真实地形</b><span>按原始流域边界裁切 · 右键拖动旋转 · 滚轮放大</span><label>垂直比例<select aria-label="模型垂直比例" value={exaggeration} onChange={event=>setExaggeration(Number(event.target.value))}><option value={1}>1× 真实比例</option><option value={3}>3× 起伏增强</option><option value={5}>5× 起伏增强</option></select></label></div>}
-    {model && !modelReady && status==='ready' && <div className="map-status" role="status">{modelError || '正在按真实流域边界提取三维地形…'}</div>}
+    {model && !modelReady && status==='ready' && <div className="map-status" role="status">{modelError || '正在按真实流域边界提取三维地形…'}{modelError && <button type="button" onClick={()=>setRetry(v=>v+1)}>重试模型</button>}</div>}
     {status !== 'ready' && <div className="map-status" role="status">{status === 'loading' ? '正在读取地形与河网' : '三维地图暂不可用'}</div>}
     <div className="map-tools" aria-label="地图控制">
       <button type="button" onClick={() => map.current?.setBearing(0)} aria-label="恢复北向"><Compass size={19} style={{transform:'rotate('+(-heading)+'deg)'}}/></button>
@@ -579,10 +590,15 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
       <button type="button" onClick={toggleFullscreen} aria-label={fullscreen?'退出全屏':'全屏工作台'}><Maximize size={16}/></button>
       {mapHint && <small role="status" className="map-control-hint">{mapHint}</small>}
     </div>
-    {model ? <details className="map-source-note basin-model-source" open={modelError?true:undefined}><summary><b>{relief && online && !modelImageFailed?'真实 DEM · EOX 2024 合成影像':'真实 DEM 高程晕渲'} · 垂直 {exaggeration}×</b><span>数据与精度</span></summary><div><span>{config.modelTerrain && !modelDemFailed?'Mapzen Terrarium / SRTM · 高程瓦片按视域细化至 14 级':'本地 DEM · 区域地形最高 7 级，放大不增加真实高程细节'}；底座为展示切面。</span><span>影像源采样约 10 m；高程精度取决于原始 DEM，显示层级不代表实测精度。</span><a href="https://www.mapzen.com/rights/" target="_blank" rel="noreferrer">高程：Mapzen / SRTM 等开放数据</a>{relief && online && !modelImageFailed && <a href="https://cloudless.eox.at/documentation/license" target="_blank" rel="noreferrer">EOxCloudless by EOX · Contains modified Copernicus Sentinel data 2024 · CC BY-NC-SA 4.0</a>}{modelError && <span role="status">{modelError}<button type="button" onClick={()=>setRetry(v=>v+1)}>重试模型</button></span>}</div></details> : <div className="map-source-note"><b>{online && !onlineFailed && zoomLevel>=7?'EOX 多级影像 · 2024 年合成':'区域影像预览 · 采集日期未提供'}</b>
-      <span>{online && !onlineFailed && zoomLevel>=7?`源采样 10 m · 请求层级 ≤${Math.min(14,Math.floor(zoomLevel))}；${zoomLevel>14?'已达源层级上限':'非实时实景'}`:'预览约 180–370 m/像素，放大不会增加真实细节'}</span>
-      {online && !onlineFailed && config.onlineImagery && <a href="https://cloudless.eox.at/documentation/license" target="_blank" rel="noreferrer">EOxCloudless by EOX · Contains modified Copernicus Sentinel data 2024 · CC BY-NC-SA 4.0</a>}
-      {layerError && <span role="status">{layerError}<button type="button" onClick={()=>{const center=map.current?.getCenter();if(center && map.current)initialCamera.current={lon:center.lng,lat:center.lat,zoom:map.current.getZoom()};setRetry(v=>v+1)}}>重试图层</button></span>}
+    {model ? <details className="map-source-note basin-model-source" open={modelError?true:undefined}><summary><b>{modelImagery?'真实 DEM · EOX 2024 合成影像':modelElevationSource==='model-dem'?'在线高程 · DEM 晕渲':'内置高程 · DEM 晕渲'} · 垂直 {exaggeration}×</b><span>数据与精度</span></summary><div>
+      <span>{modelElevationSource==='model-dem'?'在线高程瓦片最高 14 级。':'内置区域高程瓦片最高 7 级，可查看流域整体起伏。'}底座为展示切面。</span>
+      <a href="https://www.mapzen.com/rights/" target="_blank" rel="noreferrer">高程资料 · Mapzen Terrarium / SRTM 等</a>
+      {modelImagery && <a href="https://cloudless.eox.at/documentation/license" target="_blank" rel="noreferrer">EOxCloudless by EOX · Contains modified Copernicus Sentinel data 2024 · CC BY-NC-SA 4.0</a>}
+      {modelReady && modelError && (online || !modelDemFailed && !modelImageFailed) && <span role="status">{modelError}<button type="button" onClick={()=>setRetry(v=>v+1)}>重试模型</button></span>}
+    </div></details> : <div className="map-source-note"><b>{mapImagery?'EOX 多级影像 · 2024 年合成':relief?'内置区域底图'+(config.imagerySource?' · '+config.imagerySource:''):'内置地形晕渲'}</b>
+      <span>{mapImagery?'影像源采样约 10 m，最高源瓦片 14 级':'流域边界、河网和站点随工作台提供。'}</span>
+      {mapImagery && <a href="https://cloudless.eox.at/documentation/license" target="_blank" rel="noreferrer">EOxCloudless by EOX · Contains modified Copernicus Sentinel data 2024 · CC BY-NC-SA 4.0</a>}
+      {layerError && (online || !onlineFailed) && <span role="status">{layerError}<button type="button" onClick={()=>{const center=map.current?.getCenter();if(center && map.current)initialCamera.current={lon:center.lng,lat:center.lat,zoom:map.current.getZoom()};setRetry(v=>v+1)}}>重试图层</button></span>}
     </div>}
   </div>
 }

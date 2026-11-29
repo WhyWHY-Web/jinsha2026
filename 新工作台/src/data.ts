@@ -69,6 +69,7 @@ export interface MapConfig {
   onlineImagery?: { url:string; minZoom:number; maxZoom:number; year:string; resolution:string; attribution:string; licenseUrl:string }
   imageryManifest?: { verified:boolean; note:string }
   fallbackImageUrl: string
+  imagerySource?:string
   riverUrl: string
   mainstemProductUrl?: string
   basinUrl: string

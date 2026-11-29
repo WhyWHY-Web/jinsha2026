@@ -43,7 +43,7 @@ export function readViewQuery(search = window.location.search): ViewQuery {
     forecastDay:/^\d{4}-\d{2}-\d{2}$/.test(q.get('day') ?? '') ? q.get('day')! : '',
     forecastStation:/^[a-z0-9_-]{1,64}$/i.test(q.get('forecastStation') ?? '') ? q.get('forecastStation')! : '',
     run:/^[a-f0-9]{64}$/.test(q.get('run') ?? '') ? q.get('run')! : '',
-    online:q.get('online')!=='0',flat:q.get('flat')==='1',
+    online:q.get('online')==='1',flat:q.get('flat')==='1',
     model:q.get('model')!=='0',
     rseiMask:q.get('mask')==='annual'?'annual':'common',
     rseiCompareYear:/^\d{4}$/.test(q.get('rseiCompareYear') ?? '') ? q.get('rseiCompareYear')! : '',

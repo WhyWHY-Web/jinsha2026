@@ -13,4 +13,7 @@
 .basin-model-source summary b {margin:0}.basin-model-source>div {display:grid;gap:4px;padding-top:8px}
 .dashboard-map .terrain-view-switch {right:85px;left:10px;width:max-content;max-width:calc(100% - 95px)}
 .dashboard-map .dashboard-map-selection {top:165px}
+.dashboard-map>header {flex-wrap:wrap}
+.board-map-online {display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:11px;color:#b7cee1}
+.terrain-view-switch {max-width:calc(100% - 92px);flex-wrap:wrap}
 @media(max-width:700px) {.terrain-view-switch {top:8px;left:8px}.terrain-view-switch button {font-size:12px;padding:5px 7px}.basin-model-caption {left:12px;top:57px}.basin-model-caption b {font-size:14px}.basin-model-caption>span {display:none}.basin-model-view .map-source-note {max-height:88px;overflow:auto}}

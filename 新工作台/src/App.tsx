@@ -566,7 +566,8 @@ export default function App() {
       {!sheet && !analysisWorkspace && !overview && !dashboard && mapCanvas}
       <div className="stage-shade" aria-hidden="true" hidden={analysisWorkspace || sheet || overview || dashboard}/>
       {dashboard && data && <Suspense fallback={<p className="stage-message" role="status">正在准备生态态势大屏</p>}><EcologicalDashboard data={data} live={live} year={year} onYear={setYear} selected={selected} onSelect={setSelected}
-        board={boardView} onBoard={setBoardView} onAssess={(id,selectedYear)=>annualAssessment(id,selectedYear,undefined,Boolean(id))}
+        board={boardView} onBoard={setBoardView} online={onlineImagery} onOnline={setOnlineImagery}
+        onAssess={(id,selectedYear)=>annualAssessment(id,selectedYear,undefined,Boolean(id))}
         onMonitor={openMonitoring} onManage={()=>changeScene('methods')} onResults={()=>changeScene('results')}/></Suspense>}
       {overview && data && <Suspense fallback={<p className="stage-message">正在准备监测总览</p>}><MonitoringOverview data={data} live={live} onContext={monitorContext}
         onAssess={annualAssessment}
@@ -605,7 +606,7 @@ export default function App() {
         onMethods={()=>changeScene('methods')} mapControls={<><button type="button" aria-pressed={drawing} onClick={()=>setDrawing(!drawing)}>{drawing?'取消框选':'地图框选'}</button>
           {eco && <button type="button" aria-pressed={ecology.rseiLayer} onClick={()=>{if(!ecology.rseiYear)ecology.setRseiYear('2025');ecology.setRseiLayer(!ecology.rseiLayer)}}>RSEI · {ecology.rseiMask==='common'?'八期共同覆盖':'当期覆盖'}</button>}
           {eco && ecology.rseiLayer && <span role="status">{ecology.rseiYear} 年 · {ecologicalLayer?.data ? '全流域有效面积 '+format(ecologicalLayer.data.coverageKm2)+' km²' : ecologicalLayer?.error ? '图层读取失败' : '读取图层中'}</span>}
-          <label><input type="checkbox" checked={onlineImagery} onChange={event=>setOnlineImagery(event.target.checked)}/>EOX 在线影像</label>
+          <label><input type="checkbox" checked={onlineImagery} onChange={event=>setOnlineImagery(event.target.checked)}/>在线增强</label>
           <button type="button" onClick={()=>{setEntire(!entire);if(!entire){setExpanded(true);setBorder(true)}}}>{entire?'研究窗口':'查看全流域'}</button>
           <details className="workspace-layers"><summary>图层</summary><div>{([['地形影像',relief,setRelief],['河网',rivers,setRivers],['子流域边界',border,setBorder],['扩展河网',expanded,setExpanded]] as const).map(([label,checked,control])=><label key={label}><input type="checkbox" checked={checked} onChange={event=>control(event.target.checked)}/>{label}</label>)}</div></details>
           {drawing && <span>在地图按住并拖动，或在分析条件中输入范围坐标</span>}</>}/></Suspense>}
@@ -653,7 +654,7 @@ export default function App() {
         <section className="hud layer-panel">
           <button className="panel-trigger" type="button" onClick={()=>setLayersOpen(!layersOpen)} aria-expanded={layersOpen}><Layers3 size={16}/> 地图图层 <ChevronRight size={16}/></button>
           {layersOpen && <div className="layer-controls">
-            <label><span>EOX 2024 在线多级影像</span><input type="checkbox" checked={onlineImagery} onChange={e=>setOnlineImagery(e.target.checked)}/></label>
+            <label><span>在线增强</span><input type="checkbox" checked={onlineImagery} onChange={e=>setOnlineImagery(e.target.checked)}/></label>
             {([
               ['卫星影像',relief,setRelief],['金沙江干支流',rivers,setRivers],['子流域边界',border,setBorder],
               ['扩展河网',expanded,setExpanded]
