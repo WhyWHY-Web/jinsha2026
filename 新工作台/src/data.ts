@@ -89,6 +89,7 @@ export interface Dashboard {
   stations: Station[]
   climate: ClimatePoint[]
   ndvi: Point[]
+  ndviHistory?: Record<string, Point[]>
   catalog: Dataset[]
   runoffStations?: string[]
   map: MapConfig

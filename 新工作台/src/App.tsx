@@ -31,6 +31,7 @@ const ResearchCenter = lazy(()=>import('./ResearchCenter').then(module=>({defaul
 const AnalysisWorkspace = lazy(()=>import('./AnalysisWorkspace').then(module=>({default:module.AnalysisWorkspace})))
 const MonitoringOverview = lazy(()=>import('./MonitoringOverview').then(module=>({default:module.MonitoringOverview})))
 const EcologicalDashboard = lazy(()=>import('./EcologicalDashboard').then(module=>({default:module.EcologicalDashboard})))
+const AssessmentVisual = lazy(()=>import('./AssessmentVisual').then(module=>({default:module.AssessmentVisual})))
 
 const sceneGroup = (value: Scene) => value==='dashboard'?'态势大屏':['ecology','forecast','warning'].includes(value) ? '生态评估' : ['overview','vegetation'].includes(value) ? '监测检索' : value==='results' ? '成果中心' : '数据管理'
 const navScenes = [{id:'dashboard',name:'态势大屏',purpose:'全貌与风险排行',icon:LayoutDashboard},{id:'overview',name:'监测检索',purpose:'查指标与站点',icon:ChartNoAxesCombined},{id:'ecology',name:'生态评估',purpose:'状态、变化与情景',icon:Leaf},
@@ -158,7 +159,7 @@ export default function App() {
   useDialogFocus(helpElement,helpOpen,()=>closeHelp())
   useDialogFocus(drawerElement,Boolean(drawerElement),()=>setDrawer(null))
   const [metric,setMetric] = useState<Metric>(initialQuery.metric)
-  const [selectedId,setSelectedId] = useState<string | null>(initialQuery.station)
+  const [selectedId,setSelectedId] = useState<string | null>(initialQuery.station ?? (initialQuery.scope.startsWith('station:')?initialQuery.scope.slice(8):null))
   const selected = data?.stations.find(station=>station.id===selectedId) ?? null
   const setSelected = (station:Station | null) => setSelectedId(station?.id ?? null)
   const [archive,setArchive] = useState<Dataset | null>(null)
@@ -213,7 +214,7 @@ export default function App() {
   const forecastNow=useMemo(()=>Date.now(),[future,live.checkedAt,forecastSnapshot])
   const forecastValid=Boolean(forecastSnapshot && forecastUsable(forecastSnapshot,forecastNow))
   const forecastScoped=useMemo(()=>{
-    const ids=new Set(ecology.report?.stations.map(row=>row.id))
+    const ids=new Set(ecology.report?.summary.eligibleStationIds ?? ecology.report?.stations.map(row=>row.id))
     return forecastSnapshot?.stations.filter(row=>ids.has(row.id)) ?? []
   },[forecastSnapshot,ecology.report])
   const forecastAnalysis=useMemo(()=>forecastValid?analyzeForecast(forecastScoped,forecastStation,forecastDay,forecastNow):null,
@@ -246,9 +247,10 @@ export default function App() {
     if (opsScene) return operationStations.map(station=>station.id)
     if (flood || scene === 'water') return data?.runoffStations
     if (topic) return []
+    if (eco && analysis==='change' && ecology.report?.comparison) return ecology.report.comparison.stations?.map(station=>station.id)
     if ((eco || future) && ecology.activeScope==='stations') return ecology.stationIds.split(',').filter(Boolean)
     if ((eco || future) && ecology.report && ecology.activeScope !== 'basin') return ecology.report.stations.map(station=>station.id)
-  },[opsScene,operationStations,flood,scene,data?.runoffStations,topic,eco,future,ecology.report,ecology.activeScope,ecology.stationIds])
+  },[opsScene,operationStations,flood,scene,data?.runoffStations,topic,eco,future,analysis,ecology.report,ecology.activeScope,ecology.stationIds])
   const detailEndpoint = selected && (!special || eco) ? '/api/series?station='+encodeURIComponent(selected.id)+'&metric='+metric : null
   const series = useJson<Series>(detailEndpoint)
 
@@ -393,7 +395,7 @@ export default function App() {
 
   function closeHelp() {setHelpOpen(false);try{localStorage.setItem('jinsha-onboarding-v1','seen')}catch{/* Private browsing can disable local storage. */}}
   function annualAssessment(id:string|null,selectedYear:number,scope?:MonitoringScope,showEvidence=false) {
-    setSelectedId(id);ecology.setScope(scope?'stations':'basin');ecology.setBbox(scope?.bbox ?? '')
+    setSelectedId(id);ecology.setScope(scope?'stations':id?'station:'+id:'basin');ecology.setBbox(scope?.bbox ?? '')
     ecology.setStationIds(scope?.stationIds.join(',') ?? '');ecology.setRegion(scope?.region ?? '')
     ecology.setYear(String(selectedYear));setYear(selectedYear)
     setOpenStationEvidence(showEvidence);setReturnToDashboard(scene==='dashboard')
@@ -406,7 +408,7 @@ export default function App() {
     changeScene('overview')
   }
   function startTask(task:'current'|'change'|'future') {
-    closeHelp();setExpectedRun('');ecology.setScenario('baseline');ecology.setScope('basin');ecology.setBbox('');setSelectedId('shigu');ecology.setYear('2025')
+    closeHelp();setExpectedRun('');ecology.setScenario('baseline');ecology.setScope('station:shigu');ecology.setBbox('');setSelectedId('shigu');ecology.setYear('2025')
     ecology.setCompareYear(task==='change'?'2020':'');setAnalysis(task==='change'?'change':'current');changeScene(task==='future'?'forecast':'ecology')
     setWorkspaceView('map')
   }
@@ -544,10 +546,11 @@ export default function App() {
     <div className="task-actions" aria-label="生态评估内的分析任务">{(['current','change','future','sensitivity'] as const).map(task=><button key={task} type="button" aria-pressed={task==='future'?future:eco && analysis===task} onClick={()=>{
       if(task==='future')changeScene('forecast')
       else {changeScene('ecology');setAnalysis(task);if(task==='change'){ecology.setScenario('baseline');if(!ecology.compareYear)ecology.setCompareYear('2020');if(!ecology.year)ecology.setYear('2025')}
-        if(task==='current'){ecology.setCompareYear('');ecology.setScenario('baseline')}if(task==='sensitivity' && ecology.scenario==='baseline')ecology.setScenario('restoration')}
+        if(task==='current'){ecology.setCompareYear('');ecology.setScenario('baseline')}
+        if(task==='sensitivity'){ecology.setCompareYear('');if(ecology.scenario==='baseline')ecology.setScenario('restoration')}}
       setWorkspaceView('map')
     }}><b>{{current:'年度状态',change:'两期变化',future:'未来七天',sensitivity:'情景敏感性'}[task]}</b><small>{{current:'看综合分与站点等级',change:'比较同一批站点的变化',future:'查有效期内的气象驱动',sensitivity:'检验输入变化的影响'}[task]}</small></button>)}</div>
-    <p className="task-scope"><b>{selected?.name ?? ecology.report?.scope.name ?? '全流域研究站点'}</b><span>{future?'模型预报 · '+(forecastDay || '未来七天'):ecology.year?ecology.year+' 年历史研究资料':'台账多年基准'}</span></p>
+    <p className="task-scope"><b>{ecology.report?.scope.name ?? '当前分析范围'}</b><span>{future?'模型预报 · '+(forecastDay || '未来七天'):ecology.year?ecology.year+' 年历史研究资料':'台账多年基准'}</span>{eco && selected && ecology.activeScope!=='station:'+selected.id && <span>查看对象 · {selected.name}</span>}</p>
     {eco && expectedRun && ecology.report && ecology.report.run.sha256!==expectedRun && <p className="run-mismatch" role="alert">原运行与当前输入不一致，请导入原证据 JSON 核对。当前结果保留独立运行号。</p>}
   </div>
 
@@ -584,8 +587,8 @@ export default function App() {
         onManage={()=>changeScene('methods')}/></Suspense>}
       {analysisWorkspace && <Suspense fallback={<p className="stage-message">正在准备生态研究工作区</p>}><AnalysisWorkspace compact={compact} tasks={ecologicalTasks}
         context={<>
-          {eco && returnToDashboard && <button type="button" onClick={()=>window.history.back()}>返回态势大屏</button>}
-          <label>范围<select aria-label="工作区分析范围" value={ecology.activeScope} onChange={event=>{const value=event.target.value;if(value.startsWith('station:')){ecology.setScope('basin');focusById(value.slice(8))}else{ecology.setScope(value);setSelected(null)}}}>
+          {returnToDashboard && <button type="button" onClick={()=>window.history.back()}>返回态势大屏</button>}
+          <label>范围<select aria-label="工作区分析范围" value={ecology.activeScope} onChange={event=>{const value=event.target.value;ecology.setScope(value);if(value.startsWith('station:'))focusById(value.slice(8));else setSelected(null)}}>
             {(ecology.options?.regions ?? [{id:'basin',name:'全流域研究站点',count:0}]).filter(region=>!region.id.startsWith('station:') && region.id!=='bbox').map(region=><option key={region.id} value={region.id}>{region.name}</option>)}
             {ecology.activeScope==='bbox' && <option value="bbox">当前框选范围</option>}
             {ecology.activeScope==='stations' && <option value="stations">{ecology.report?.scope.name ?? (ecology.region.replace(/^zone:/,'') || '监测筛选')} · {ecology.stationIds.split(',').filter(Boolean).length} 站</option>}
@@ -598,11 +601,12 @@ export default function App() {
         </>}
         summary={future?forecastPane('summary'):ecologyPane('summary')}
         stationEvidence={eco && selected?{selection:selected.id+'|'+ecology.year,content:ecologyPane('station-evidence'),initialOpen:openStationEvidence}:undefined}
+        assessmentVisual={eco && ecology.report && <AssessmentVisual task={analysis} report={ecology.report} selected={selectedId} onSelect={focusById}/>}
         stations={future?<>
           <section className="workspace-selection"><b>{forecastScopeName} · {forecastScoped.length} 个研究格点</b></section>
           <div className="station-list">{forecastScoped.map(station=><button key={station.id} type="button" className={'station-row'+(station.id===forecastDetail?.id?' selected':'')} aria-pressed={station.id===forecastDetail?.id} onClick={()=>setForecastStation(station.id)}><MapPin size={15}/><span><b>{station.name}</b><small>{station.grid.lon.toFixed(3)}°E，{station.grid.lat.toFixed(3)}°N</small></span><ArrowUpRight size={14}/></button>)}{!forecastScoped.length && <p>该范围没有预报格点</p>}</div>
         </>:<>
-          {selected && <section className="workspace-selection"><b>{selected.name}</b><button type="button" onClick={()=>setSelected(null)}>清除站点选择</button><StationInformation station={selected} point={metric==='ndvi'?current:undefined}/></section>}
+          {selected && <section className="workspace-selection"><b>{selected.name}</b><button type="button" onClick={()=>{if(ecology.activeScope.startsWith('station:'))ecology.setScope('basin');setSelected(null)}}>清除站点选择</button><StationInformation station={selected} point={metric==='ndvi'?current:undefined}/></section>}
           <label className="station-search"><Search size={15}/><input aria-label="搜索研究站点" value={search} onChange={event=>setSearch(event.target.value)} placeholder="搜索站名或分区"/></label>
           <div className="station-list">{filtered.map(station=><button key={station.id} type="button" className={'station-row'+(station.id===selectedId?' selected':'')} aria-pressed={station.id===selectedId} onClick={()=>focusStation(station)}><MapPin size={15}/><span><b>{station.name}</b><small>{station.zone}</small></span><ArrowUpRight size={14}/></button>)}{!filtered.length && <p>没有匹配的站点</p>}</div>
         </>}
@@ -613,6 +617,7 @@ export default function App() {
 
         setup={future?forecastPane('setup'):ecologyPane('setup')} results={future?forecastPane('right'):ecologyPane('results')} primaryResults={future?forecastPane('results'):undefined}
         tools={ecologyPane('right')} map={mapCanvas} view={workspaceView} onView={setWorkspaceView} onSave={()=>void saveCurrent()} onExport={kind=>void runExport(kind)} pending={exporting}
+        canSave={future?Boolean(forecastAnalysis?.days.some(row=>!forecastDay || row.date===forecastDay)):Boolean(ecology.report)}
         onMethods={()=>changeScene('methods')} mapControls={<><button type="button" aria-pressed={drawing} onClick={()=>setDrawing(!drawing)}>{drawing?'取消框选':'地图框选'}</button>
           {eco && <button type="button" aria-pressed={ecology.rseiLayer} onClick={()=>{if(!ecology.rseiYear)ecology.setRseiYear('2025');ecology.setRseiLayer(!ecology.rseiLayer)}}>RSEI · {ecology.rseiMask==='common'?'八期共同覆盖':'当期覆盖'}</button>}
           {eco && ecology.rseiLayer && <span role="status">{ecology.rseiYear} 年 · {ecologicalLayer?.data ? '全流域有效面积 '+format(ecologicalLayer.data.coverageKm2)+' km²' : ecologicalLayer?.error ? '图层读取失败' : '读取图层中'}</span>}
@@ -620,7 +625,7 @@ export default function App() {
           <button type="button" onClick={()=>{setEntire(!entire);if(!entire){setExpanded(true);setBorder(true)}}}>{entire?'研究窗口':'查看全流域'}</button>
           <details className="workspace-layers"><summary>图层</summary><div>{([['地形影像',relief,setRelief],['河网',rivers,setRivers],['子流域边界',border,setBorder],['扩展河网',expanded,setExpanded]] as const).map(([label,checked,control])=><label key={label}><input type="checkbox" checked={checked} onChange={event=>control(event.target.checked)}/>{label}</label>)}</div></details>
           {drawing && <span>在地图按住并拖动，或在分析条件中输入范围坐标</span>}</>}/></Suspense>}
-      {sheet && <Suspense fallback={<p className="stage-message">正在读取研究工作区</p>}><ResearchCenter key={scene} mode={scene} status={live.status} error={live.error} report={ecology.report}
+      {sheet && <Suspense fallback={<p className="stage-message">正在读取研究工作区</p>}><ResearchCenter key={scene} mode={scene} status={live.status} error={live.error} report={ecology.report} map={data?.map}
         onNavigate={changeScene} onRefresh={refreshLive} onCorrection={()=>{setAgentTool('correction');setAgentOpen(true)}}/></Suspense>}
       {scene==='data' && archive && <Suspense fallback={<p className="stage-message">正在加载档案</p>}><ArchivePane key={archive.id} dataset={archive} onClose={()=>setArchive(null)}/></Suspense>}
       {!data && <div className="stage-message data-connection-message" role={response?.error?'alert':'status'}><b>{response?.error ? '未能读取研究资料' : '正在加载流域档案'}</b>{response?.error && <><p>{response.detail}</p><button type="button" onClick={()=>{setDataRetry(value=>value+1);live.refresh()}}>重新连接</button></>}</div>}

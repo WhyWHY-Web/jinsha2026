@@ -29,8 +29,9 @@ export function createRemoteSensingService(root:string,runtime:string,legacyRunt
   const python=process.env.JINSHA_GEO_PYTHON || 'python'
   const script=join(root,'tools','process_sentinel.py')
   const workerEnv={...process.env,PYTHONIOENCODING:'utf-8'}
+  const workerArgs=['-X','utf8','-u',script]
   const processor=new Promise<RemoteStatus['processor']>(resolve=>{
-    execFile(python,['-u',script,'--check'],{cwd:root,env:workerEnv,windowsHide:true,timeout:15_000},(error,stdout,stderr)=>{
+    execFile(python,[...workerArgs,'--check'],{cwd:root,env:workerEnv,windowsHide:true,timeout:30_000},(error,stdout,stderr)=>{
       const available=!error && stdout.trim()==='sentinel-ready'
       resolve({available,detail:available?'Python 遥感处理环境可用':`请安装带 pip 的 Python 3，运行 python -m pip install -r "${join(root,'tools','requirements-sentinel.txt')}"。也可用 JINSHA_GEO_PYTHON 指定已配置的解释器。配置后重启工作台。检测信息为 ${(stderr.trim().split(/\r?\n/).at(-1) || error?.message || '处理器响应无效').slice(0,400)}`})
     })
@@ -80,13 +81,19 @@ export function createRemoteSensingService(root:string,runtime:string,legacyRunt
     }
   }
   async function execute(job:RemoteJob,area:RemoteArea) {
-    job.status='running';job.stage='启动真实遥感处理';job.updatedAt=new Date().toISOString()
+    const stage=(label:string)=>{
+      const at=new Date().toISOString()
+      if(job.stage!==label)job.events=[...(job.events ?? []),{at,stage:label}].slice(-32)
+      job.stage=label
+      job.updatedAt=at
+    }
+    job.status='running';stage('启动真实遥感处理')
     try {
       await persist()
       const cached=state.jobs.findLast(item=>item.areaId===area.id && item.result)?.result ?? area.result
       const previous=cached && await artifactReady(cached)?cached:undefined
       const completion=await new Promise<{result:NonNullable<RemoteJob['result']>;unchanged:boolean}>((resolve,reject)=>{
-        child=spawn(python,['-u',script],{
+        child=spawn(python,workerArgs,{
           cwd:root,windowsHide:true,env:workerEnv,stdio:['pipe','pipe','pipe'],
         })
         let buffer='',errors='',result:{result:NonNullable<RemoteJob['result']>;unchanged:boolean}|undefined,workerError=''
@@ -101,7 +108,7 @@ export function createRemoteSensingService(root:string,runtime:string,legacyRunt
             const line=buffer.slice(0,end);buffer=buffer.slice(end+1)
             try {
               const update=JSON.parse(line)
-              if(typeof update.stage==='string'){job.stage=update.stage;job.updatedAt=new Date().toISOString();void persist().catch(console.error)}
+              if(typeof update.stage==='string'){stage(update.stage);void persist().catch(console.error)}
               if(typeof update.error==='string')workerError=update.error
               if(update.complete)result=update.complete
             }catch{/* GDAL diagnostics are not progress events. */}
@@ -121,13 +128,13 @@ export function createRemoteSensingService(root:string,runtime:string,legacyRunt
         area.result=candidate
       }
       job.result=completion.result;job.unchanged=completion.unchanged;job.status='succeeded'
-      job.stage=!usable(candidate)?'有效覆盖低于 5% 发布阈值':completion.unchanged?'源端没有更新影像，保留原观测时间':'真实影像处理完成，成果已发布'
+      stage(!usable(candidate)?'有效覆盖低于 5% 发布阈值':completion.unchanged?'源端没有更新影像，保留原观测时间':'真实影像处理完成，成果已发布')
       area.nextCheckAt=new Date(Date.now()+6*3_600_000).toISOString()
     } catch(error) {
       if(closed){
-        job.status='queued';job.stage='服务重启后恢复任务'
+        job.status='queued';stage('服务重启后恢复任务')
       }else{
-        job.status='failed';job.error=String((error as Error).message).slice(0,2000);job.stage='任务失败'
+        job.status='failed';job.error=String((error as Error).message).slice(0,2000);stage('任务失败')
         area.nextCheckAt=new Date(Date.now()+3_600_000).toISOString()
       }
     } finally {
@@ -155,7 +162,8 @@ export function createRemoteSensingService(root:string,runtime:string,legacyRunt
     const pending=state.jobs.find(job=>job.areaId===area.id && ['queued','running'].includes(job.status))
     if(pending)return pending
     const at=new Date().toISOString()
-    const job:RemoteJob={id:randomUUID(),areaId:area.id,name:area.name,bbox:area.bbox,status:'queued',stage:'等待区域处理',createdAt:at,updatedAt:at}
+    const job:RemoteJob={id:randomUUID(),areaId:area.id,name:area.name,bbox:area.bbox,status:'queued',stage:'等待区域处理',createdAt:at,updatedAt:at,
+      events:[{at,stage:'等待区域处理'}]}
     state.jobs=state.jobs.filter(job=>['queued','running'].includes(job.status)).concat(state.jobs.filter(job=>!['queued','running'].includes(job.status)).slice(-49),job)
     await persist();void drain().catch(console.error);return job
   }

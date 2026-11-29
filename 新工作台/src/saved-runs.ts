@@ -1,4 +1,4 @@
-import type { AssessmentReport } from './ecology-types'
+import type { AssessmentReport, RseiPair } from './ecology-types'
 import type { ForecastSnapshot } from '../server/live-types'
 import type { ForecastAnalysis } from '../server/forecast-model'
 import { assessmentDigest } from '../server/assessment-integrity.ts'
@@ -8,14 +8,19 @@ export { verifySaved } from '../server/evidence.ts'
 type SavedBase={schema:'jinsha-evidence-v1';id:string;title:string;savedAt:string;viewUrl:string}
 type ForecastSelection={scope:string;bbox:string;day:string;scopeName?:string;stationIds?:string;region?:string}
 type SavedForecast=SavedBase & {kind:'forecast';snapshot:ForecastSnapshot;selection:ForecastSelection;analysis?:ForecastAnalysis}
+type SavedRsei=SavedBase & {kind:'rsei';pair:RseiPair;areaId:string;sensors:{start:string;end:string}}
 export type SavedRun=(SavedBase & {kind:'assessment';report:AssessmentReport}) |
-  SavedForecast
+  SavedForecast | SavedRsei
 const key='jinsha-evidence-v1'
 export function assessmentEvidenceUrl(report:AssessmentReport,viewUrl:string) {
   const url=new URL(viewUrl),p=report.run.parameters
   for(const [key,value] of Object.entries({scene:'ecology',scope:p.scope,year:p.year===null?'baseline':String(p.year),
     scenario:p.scenario,run:report.run.sha256}))url.searchParams.set(key,value)
-  if(p.scope.startsWith('station:'))url.searchParams.set('station',p.scope.slice(8));else url.searchParams.delete('station')
+  const focus=url.searchParams.get('station')
+  url.searchParams.delete('inspect')
+  if(p.scope.startsWith('station:'))url.searchParams.set('station',p.scope.slice(8))
+  else if(focus && report.stations.some(station=>station.id===focus))url.searchParams.set('inspect','1')
+  else url.searchParams.delete('station')
   if(p.bbox)url.searchParams.set('bbox',p.bbox.join(','));else url.searchParams.delete('bbox')
   if(p.stationIds?.length)url.searchParams.set('stationIds',p.stationIds.join(','));else url.searchParams.delete('stationIds')
   if(p.region)url.searchParams.set('region',p.region);else url.searchParams.delete('region')
@@ -35,6 +40,13 @@ export async function forecastEvidence(snapshot:ForecastSnapshot,selection:Forec
   }
   return {schema:'jinsha-evidence-v1',kind:'forecast',id:await assessmentDigest({snapshot,selection,analysis}),title:(selection.scopeName ?? selection.scope)+' · 七天气象驱动'+(selection.day?' · '+selection.day:''),
     savedAt:new Date().toISOString(),viewUrl:url.href,snapshot,selection,analysis}
+}
+export async function rseiEvidence(pair:RseiPair,areaId:string,sensors:SavedRsei['sensors'],viewUrl:string):Promise<SavedRsei> {
+  const url=new URL(viewUrl)
+  const scope=areaId==='basin'?'全流域':'子流域 '+areaId.replace('subbasin:','')
+  const snapshot={pair,areaId,sensors}
+  return {schema:'jinsha-evidence-v1',kind:'rsei',id:await assessmentDigest(snapshot),title:scope+' · RSEI '+pair.startYear+'–'+pair.endYear,
+    savedAt:new Date().toISOString(),viewUrl:url.href,...snapshot}
 }
 function browserRuns():SavedRun[] {
   const text=localStorage.getItem(key)

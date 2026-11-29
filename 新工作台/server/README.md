@@ -34,6 +34,7 @@
 | /api/ecology/assess | 按区域评估，并可指定年份、对照年份和情景 |
 | /api/ecology/rsei | 遥感档案、共同覆盖统计与可复核参数 |
 | /api/layers/rsei?year=2025&mask=common | 子流域绘图值和覆盖率；common 八期共同覆盖，annual 当期覆盖 |
+| /api/layers/rsei-pair?startYear=2020&endYear=2025&mask=pair | 同尺度双图的全流域、子流域统计。pair 使用两期共同有效像元，annual 列出各期有效覆盖 |
 | /api/scientific | 按全流域或子流域查询土壤剖面统计 |
 | POST /api/ecology/agent | 自然语言查询、定位、评估和修正草稿 |
 | GET 或 POST /api/ecology/amendments | 查看历史或提交通过预览的修正 |

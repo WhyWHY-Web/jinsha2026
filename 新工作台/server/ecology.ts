@@ -97,6 +97,13 @@ const within = (value:number, lower:number, upper:number) => Math.max(lower,Math
 const grade = (value:number):Grade => value >= 75 ? 'A' : value >= 65 ? 'B' : value >= 55 ? 'C' : 'D'
 const riskLevel = (value:number):RiskLevel => value >= 58 ? '高' : value >= 45 ? '中' : '低'
 
+function eeiContributions({habitat,biodiversity,water,soil,climate,resilience,esv,disturbance}:Omit<Metrics,'eei'>) {
+  return {
+    habitat:18*habitat,biodiversity:15*biodiversity,water:14*(water/1000),soil:12*(soil/40),
+    climate:12*climate,resilience:11*resilience,esv:10*(esv/4),disturbance:8*(1-disturbance)
+  }
+}
+
 export function stationEcology({temp,precip,slope,relief,cover}:AssessmentInput): Metrics {
   const [f,g,c,b,ba,w,we] = coverFields.map(key=>cover[key])
   const fvc = Math.min(1, .92*f + .62*g + .55*c + .75*we + .05*ba + .08*b)
@@ -119,9 +126,9 @@ export function stationEcology({temp,precip,slope,relief,cover}:AssessmentInput)
   const resilience = within(.30+.55*f+.20*g-.15*b,.08,1)
   const esv = within(1+3*f+1.3*g+.9*we+.5*w-.3*ba,0,4)
   const disturbance = Math.min(1,2.8*b+.45*c+.5*ba)
-  const eei = 18*habitat+15*biodiversity+14*(water/1000)+12*(soil/40)
-    +12*climate+11*resilience+10*(esv/4)+8*(1-disturbance)
-  return {eei,ei,risk,slide,deg,lsi,carbon,fvc,abi,wri,habitat,biodiversity,water,soil,climate,resilience,esv,disturbance}
+  const metrics = {ei,risk,slide,deg,lsi,carbon,fvc,abi,wri,habitat,biodiversity,water,soil,climate,resilience,esv,disturbance}
+  const eei = Object.values(eeiContributions(metrics)).reduce((sum,value)=>sum+value,0)
+  return {eei,...metrics}
 }
 
 function scenarioInputs(input:AssessmentInput,scenario:Scenario):AssessmentInput {
@@ -370,7 +377,8 @@ export async function evaluateEcology(
     return entry ? [entry] : []
   })
   const ids = new Set(selected.map(station=>station.id))
-  const rows = allInputs.filter(row=>ids.has(row.station.id)).map(({station,input,climateSource,amendedFields,climate})=>{
+  const supported = allInputs.filter(row=>ids.has(row.station.id))
+  const rows = supported.map(({station,input,climateSource,amendedFields,climate})=>{
     const modeled = scenarioInputs(input,selectedScenario.id)
     const base = stationEcology(input)
     const metrics = stationEcology(modeled)
@@ -380,7 +388,7 @@ export async function evaluateEcology(
       elev:station.elev,grade:grade(metrics.eei),riskLevel:riskLevel(metrics.risk),ndvi,
       inputs:{...modeled,year,climateSource,coverSource:station.lcSrc ?? '站点土地覆盖档案',amendedFields,
         climate:{temp:{...climate.temp,modeled:modeled.temp},precip:{...climate.precip,modeled:modeled.precip}}},
-      baselineInputs:input,
+      baselineInputs:input,eeiContributions:eeiContributions(metrics),
       metrics:roundMetrics(metrics),baselineMetrics:roundMetrics(base),delta:roundMetrics(metricDifferences(metrics,base))
     }
   })
@@ -408,11 +416,19 @@ export async function evaluateEcology(
   }
   const sampledBasinIds = basins.filter(basin=>rows.some(row=>covers(basin.geometry,[row.lon,row.lat])))
     .map(basin=>String(basin.properties?.HYBAS_ID ?? ''))
+  const scenarioMatrix = scenarios.map(scenario=>{
+    const outcomes = supported.map(({input})=>{
+      const base = stationEcology(input)
+      const result = stationEcology(scenarioInputs(input,scenario.id))
+      return {result,delta:metricDifferences(result,base)}
+    })
+    return {...scenario,means:metricMeans(outcomes.map(row=>row.result)),delta:metricMeans(outcomes.map(row=>row.delta))}
+  })
   const report = {
     ok:true,method:formulaVersion,modelCard:ecologyModelCard,scope,year,scenario:selectedScenario,
     metricDefinitions:metricDefinitions.map(item=>({...item,inputRole:['eei','ei','risk','slide','deg','carbon','wri','water'].includes(item.id) ? '年度气候 + 固定背景' : '固定背景'})),stations:rows,
-    summary:{count:rows.length,eligible:selected.length,means:aggregates,grades,riskLevels,
-      spatialSupport:'有效站点等权均值',totalBasins:basins.length,sampledBasins:sampledBasinIds.length,sampledBasinIds},comparison,
+    summary:{count:rows.length,eligible:selected.length,eligibleStationIds:selected.map(station=>station.id),means:aggregates,grades,riskLevels,
+      spatialSupport:'有效站点等权均值',totalBasins:basins.length,sampledBasins:sampledBasinIds.length,sampledBasinIds},comparison,scenarioMatrix,
     quality:{
       missingStations,anomalies:qualityScreen(allInputs,ids),
       notes:[
@@ -449,6 +465,25 @@ type RseiSupport = {
 }
 
 const loadRseiSupport = (newDataDir:string) => readJson<RseiSupport>(join(newDataDir,'ecology','rsei-support.json'))
+
+export async function ecologyRseiPair(newDataDir:string,startYear:number,endYear:number,mask='pair') {
+  const support = await loadRseiSupport(newDataDir)
+  if(startYear>=endYear || ![startYear,endYear].every(year=>support.rasterSources.some(row=>row.year===year)))
+    throw new EcologyInputError('请选择两个有效的 RSEI 档案年份')
+  if(mask!=='pair' && mask!=='annual')throw new EcologyInputError('双图掩膜须为 pair 或 annual')
+  const areas = Object.fromEntries(Object.values(support.regions).map(region=>{
+    const pair=region.pairs.find(row=>row.startYear===startYear && row.endYear===endYear)
+    const paired=(value:number|null|undefined)=>({value:value ?? null,coverageKm2:pair?.coverageKm2 ?? 0,validPixels:pair?.validPixels ?? 0})
+    const annual=(year:number)=>{
+      const row=region.records.find(item=>item.year===year)
+      return {value:row?.value ?? null,coverageKm2:row?.coverageKm2 ?? 0,validPixels:row?.validPixels ?? 0}
+    }
+    return [region.id,{areaKm2:region.areaKm2,start:mask==='pair'?paired(pair?.startValue):annual(startYear),
+      end:mask==='pair'?paired(pair?.endValue):annual(endYear),pairedDelta:pair?.delta ?? null}]
+  }))
+  return {startYear,endYear,mask,method:support.version,source:support.source,boundarySha256:support.boundarySha256,
+    rasterSources:support.rasterSources.filter(row=>row.year===startYear || row.year===endYear),areas}
+}
 
 export async function ecologyRseiLayer(newDataDir:string,year:number,mask='common') {
   if(!['common','annual'].includes(mask))throw new EcologyInputError('RSEI 掩膜须为 common 或 annual')

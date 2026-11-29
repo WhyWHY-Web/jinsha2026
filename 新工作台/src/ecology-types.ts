@@ -13,6 +13,7 @@ export interface AmendmentEntry extends AmendmentDraft {
   id: number
   createdAt: string
   reverted: boolean
+  revertedAt?:string|null
 }
 
 export interface AmendmentHistory {
@@ -22,7 +23,7 @@ export interface AmendmentHistory {
 
 export interface AmendmentPreview {
   revision: number
-  previous: { stationId: string; name: string; value: number | null }[]
+  previous: { stationId: string; name: string; value: number | null; original?:number|null }[]
   count: number
 }
 
@@ -113,6 +114,8 @@ export interface EcologyStation {
     climate?:Record<'temp' | 'precip', ClimateInputTrace>
   }
   baselineMetrics: MetricValues
+  eeiContributions?: Record<string,number>
+  baselineInputs?: Pick<EcologyStation['inputs'],'temp'|'precip'|'cover'>
   delta: MetricValues
   ndvi: number | null
 }
@@ -130,6 +133,7 @@ export interface AssessmentReport {
     sampledBasinIds?:string[]
     count: number
     eligible: number
+    eligibleStationIds?:string[]
     means: MetricValues | null
     grades: Record<string,number>
     riskLevels: Record<string,number>
@@ -165,6 +169,7 @@ export interface AssessmentReport {
     failureReason?:string|null
     stations?:{id:string;current:MetricValues;earlier:MetricValues;delta?:MetricValues;inputs?:Pick<EcologyStation['inputs'],'temp'|'precip'|'climate'>}[]
   } | null
+  scenarioMatrix?: (AssessmentScenario & {means:MetricValues|null;delta:MetricValues|null})[]
   run:{
     id:string;sha256:string;generatedAt:string
     parameters:{scope:string;bbox:number[]|null;year:number|null;compareYear:number|null;scenario:string;stationIds?:string[];region?:string|null}
@@ -218,6 +223,13 @@ export interface RseiArchive {
     }
   } | null
   notes: string[]
+}
+
+type RseiPeriod={value:number|null;coverageKm2:number;validPixels:number}
+export type RseiPair={
+  startYear:number;endYear:number;mask:'pair'|'annual';method:string;source:string;boundarySha256:string
+  rasterSources:NonNullable<RseiArchive['research']>['rasterSources']
+  areas:Record<string,{areaKm2:number;start:RseiPeriod;end:RseiPeriod;pairedDelta:number|null}>
 }
 
 export interface SoilArchive {

@@ -77,7 +77,19 @@ export function ForecastPane({side,ecology,stations,reply,error,day,scoped,analy
         <p className="metric-reading-note"><b>怎样用于生态核查？</b>P−ET₀ 越负，表示本时段模型降水相对参考蒸散越少，可优先核查土壤水分与植被状态。它没有包含径流、土壤储水和灌溉，不能单独判定干旱或生态损害。</p>
       </>}
     </div></section>}
-    {side==='results' && usable && <section className="hud research-card"><PanelHeader title="范围内格点对比 · 水分线索" tag={day || '全部剩余有效时段'}/><div className="research-content"><p>按共同时间窗内的 P−ET₀ 从低到高排列，缺测置后。点击格点名称查看逐日明细。</p><div className="research-table forecast-comparison"><table><thead><tr><th>研究格点</th><th>共同累计小时</th><th>降水 mm</th><th>ET₀ mm</th><th>P−ET₀ mm</th><th>最高温 °C</th><th>气温采样</th></tr></thead><tbody>{comparison.map(row=><tr key={row.id}><td><button type="button" aria-pressed={row.id===station?.id} onClick={()=>onStation(row.id)}>{row.name}</button></td><td>{row.hours}</td><td>{fmt(row.precipitation)}</td><td>{fmt(row.et0)}</td><td>{fmt(row.balance)}</td><td>{fmt(row.maxTemperature)}</td><td>{row.temperatureCount}/{row.instantCount}</td></tr>)}</tbody></table></div>{scoped.length<2 && <p>切换顶部分析范围为“全流域站点”或一个区域，可比较多个格点。</p>}</div></section>}
+    {side==='results' && usable && <section className="hud research-card"><PanelHeader title="范围内格点对比 · 水分线索" tag={day || '全部剩余有效时段'}/><div className="research-content"><p>按共同时间窗内的 P−ET₀ 从低到高排列，缺测置后。点击格点名称查看逐日明细。</p><div className="research-table forecast-comparison"><table><thead><tr><th>研究格点</th><th>共同累计小时</th><th>降水 mm</th><th>ET₀ mm</th><th>P−ET₀ mm</th><th>最高温 °C</th><th>气温采样</th></tr></thead><tbody>{comparison.map(row=><tr key={row.id}><td><button type="button" aria-pressed={row.id===station?.id} onClick={()=>onStation(row.id)}>{row.name}</button></td><td>{row.hours}</td><td>{fmt(row.precipitation)}</td><td>{fmt(row.et0)}</td><td>{fmt(row.balance)}</td><td>{fmt(row.maxTemperature)}</td><td>{row.temperatureCount}/{row.instantCount}</td></tr>)}</tbody></table></div>{scoped.length<2 && <p>切换顶部分析范围为“全流域站点”或一个区域，可比较多个格点。</p>}
+      {analysis && days.length>0 && <details className="forecast-raw-days"><summary>地点 × 日期 · 共同有效小时</summary>
+        <p>{chart==='balance'?'P−ET₀ 气象差值':'降水'} mm。每格同时显示变量有效小时及窗口小时。</p>
+        <div className="research-table forecast-comparison"><table aria-label="格点逐日气象矩阵"><thead>
+          <tr><th>研究格点</th>{days.map(row=><th key={row.date}><button type="button" aria-pressed={row.date===day} onClick={()=>onDay(row.date)}>{row.date.slice(5)}</button></th>)}</tr>
+        </thead><tbody>{analysis.dailyComparison.map(row=><tr key={row.id}><th scope="row">{row.name}</th>{row.days.map(item=>{
+          const value=chart==='balance'?item.balance:item.precipitation
+          const hours=chart==='balance'?item.precipitationCount+' / '+item.et0Count:item.precipitationCount
+          return <td key={item.date}><button type="button" aria-pressed={row.id===station?.id && day===item.date} onClick={()=>{onStation(row.id);onDay(item.date)}}>
+            {fmt(value)}<small>{hours} / {item.hours} h</small></button></td>
+        })}</tr>)}</tbody></table></div>
+      </details>}
+    </div></section>}
     {side==='results' && !usable && <div className="research-notice" role="status">暂无有效预测资料。请先检查左侧预报有效期和资料状态；数据与方法提供采集记录与重试入口。</div>}
   </>
   return <>

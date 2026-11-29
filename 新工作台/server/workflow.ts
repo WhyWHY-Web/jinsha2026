@@ -12,10 +12,10 @@ type Amendment = {
   source: string;
   reason: string;
 };
-type JournalEntry = Amendment & { id: number; createdAt: string; reverted: boolean };
+type JournalEntry = Amendment & { id: number; createdAt: string; reverted: boolean; revertedAt:string|null };
 type JournalRow = {
   id: number; target_ids: string; field: Field; year: number; value: number;
-  source: string; reason: string; created_at: string; reverted: number;
+  source: string; reason: string; created_at: string; reverted: number; reverted_at:string|null;
 };
 type ClimateRow = { station: string; year: number; temp_c: number | null; precip_mm: number | null };
 type Station = { id: string; name: string; en?: string; lon: number; lat: number; zone?: string };
@@ -104,7 +104,7 @@ function revisionFrom(input: Record<string, unknown>): number {
 function fromRow(row: JournalRow): JournalEntry {
   return {
     id: row.id, stationIds: JSON.parse(row.target_ids), field: row.field, year: row.year, value: row.value,
-    source: row.source, reason: row.reason, createdAt: row.created_at, reverted: Boolean(row.reverted),
+    source: row.source, reason: row.reason, createdAt: row.created_at, reverted: Boolean(row.reverted), revertedAt:row.reverted_at,
   };
 }
 
@@ -195,7 +195,7 @@ export function createWorkflow(root: string, databasePath: string) {
     const previous = change.stationIds.map(id => {
       const name = stations.find(station => station.id === id)!.name;
       const original = climate.find(row => row.station === name && row.year === change.year)?.[meta.climate] ?? null;
-      return { stationId: id, name, value: applied[id]?.[meta.key] ?? original };
+      return { stationId: id, name, original, value: applied[id]?.[meta.key] ?? original };
     });
     return { revision: revision(), previous, count: previous.length };
   }

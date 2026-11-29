@@ -7,6 +7,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -48,12 +49,9 @@ internal static class WindowsLauncher
                     using (var service = StartService(package, state, log))
                     {
                         string address = Address(service.Port);
+                        VerifyWorkbench(address);
                         if (selfTest)
                         {
-                            Verify(address, "/", "<!doctype html>");
-                            Verify(address, "/api/dashboard", "\"stations\"");
-                            Verify(address, "/api/ecology/options", "\"metricDefinitions\"");
-                            Verify(address, "/api/ecology/amendments", "\"revision\"");
                             string evidence = Environment.GetEnvironmentVariable("JINSHA_LAUNCHER_TEST_EVIDENCE");
                             if (!String.IsNullOrEmpty(evidence))
                             {
@@ -64,7 +62,7 @@ internal static class WindowsLauncher
                             return 0;
                         }
 
-                        File.WriteAllText(marker, service.Port.ToString(CultureInfo.InvariantCulture), Encoding.ASCII);
+                        File.WriteAllText(marker, service.Port.ToString(CultureInfo.InvariantCulture) + " " + service.Instance, Encoding.ASCII);
                         Application.EnableVisualStyles();
                         using (var tray = new WorkbenchTray(service, address))
                         {
@@ -114,11 +112,49 @@ internal static class WindowsLauncher
 
     private static void Verify(string address, string route, string expected)
     {
-        if (Get(address + route, 10000).IndexOf(expected, StringComparison.OrdinalIgnoreCase) < 0)
-            throw new InvalidOperationException("应用自检失败 " + route);
+        try
+        {
+            if (Get(address + route, 10000).IndexOf(expected, StringComparison.OrdinalIgnoreCase) >= 0) return;
+        }
+        catch (WebException error) { throw new InvalidOperationException("数据接口未就绪 " + route + "。请查看启动日志。", error); }
+        throw new InvalidOperationException("数据接口返回了不匹配的内容 " + route + "。请核对包内版本。");
     }
 
-    private static string Get(string url, int timeout)
+    private static void VerifyWorkbench(string address)
+    {
+        string html;
+        try { html = Get(address + "/", 5000); }
+        catch (WebException error) { throw new InvalidOperationException("首页读取失败。请重新解压完整便携包。", error); }
+        if (html.IndexOf("<!doctype html>", StringComparison.OrdinalIgnoreCase) < 0)
+            throw new InvalidOperationException("首页文件无效。请重新解压完整便携包。");
+        var script = Regex.Match(html, "<script[^>]+src=\"([^\"]+\\.js)\"", RegexOptions.IgnoreCase);
+        var style = Regex.Match(html, "<link[^>]+rel=\"stylesheet\"[^>]+href=\"([^\"]+\\.css)\"", RegexOptions.IgnoreCase);
+        CheckAsset(address, script, "javascript", "脚本");
+        CheckAsset(address, style, "text/css", "样式");
+        foreach (Match preload in Regex.Matches(html, "<link[^>]+rel=\"modulepreload\"[^>]+href=\"([^\"]+\\.m?js)\"", RegexOptions.IgnoreCase))
+            CheckAsset(address, preload, "javascript", "预载脚本");
+        Verify(address, "/api/dashboard", "\"ndviHistory\"");
+        Verify(address, "/api/ecology/options", "\"metricDefinitions\"");
+        Verify(address, "/api/evidence", "[");
+    }
+
+    private static void CheckAsset(string address, Match asset, string mediaType, string name)
+    {
+        if (!asset.Success || !asset.Groups[1].Value.TrimStart('.', '/').StartsWith("assets/"))
+            throw new InvalidOperationException("首页缺少" + name + "入口。请重新解压完整便携包。");
+        string route = "/" + asset.Groups[1].Value.TrimStart('.', '/');
+        try
+        {
+            if (Get(address + route, 5000, mediaType).Length < 20)
+                throw new InvalidOperationException(name + "文件为空。");
+        }
+        catch (Exception error)
+        {
+            throw new InvalidOperationException("首页" + name + "读取失败 " + route + "。请重新解压完整便携包。", error);
+        }
+    }
+
+    private static string Get(string url, int timeout, string mediaType = null)
     {
         var request = (HttpWebRequest)WebRequest.Create(url);
         request.Proxy = null;
@@ -126,24 +162,29 @@ internal static class WindowsLauncher
         request.Timeout = timeout;
         request.ReadWriteTimeout = timeout;
         using (var response = (HttpWebResponse)request.GetResponse())
-        using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
-            return reader.ReadToEnd();
+        {
+            if (mediaType != null && response.ContentType.IndexOf(mediaType,StringComparison.OrdinalIgnoreCase) < 0)
+                throw new InvalidOperationException("静态文件类型不匹配。");
+            using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
+                return reader.ReadToEnd();
+        }
     }
 
-    private static bool IsReady(int port)
+    private static bool IsReady(int port, string instance)
     {
         try
         {
             string response = Get(Address(port) + "/api/health", 1300);
-            return response.Contains("\"ok\":true") && response.Contains("\"service\":\"jinsha-workbench\"");
+            return response.Contains("\"ok\":true") && response.Contains("\"service\":\"jinsha-workbench\"")
+                && response.Contains("\"launcherInstance\":\"" + instance + "\"");
         }
         catch (WebException) { return false; }
         catch (IOException) { return false; }
     }
 
-    private static void OpenBrowser(int port)
+    private static void OpenBrowser(int port, string path = "/")
     {
-        string address = Address(port) + "/";
+        string address = Address(port) + path;
         try { Process.Start(new ProcessStartInfo(address) { UseShellExecute = true }); }
         catch (System.ComponentModel.Win32Exception)
         {
@@ -160,8 +201,9 @@ internal static class WindowsLauncher
             int port;
             try
             {
-                if (File.Exists(marker) && Int32.TryParse(File.ReadAllText(marker), out port)
-                    && port >= DefaultPort && port < DefaultPort + 30 && IsReady(port))
+                var parts = File.Exists(marker) ? File.ReadAllText(marker).Split(' ') : new string[0];
+                if (parts.Length == 2 && Int32.TryParse(parts[0], out port)
+                    && port >= DefaultPort && port < DefaultPort + 30 && IsReady(port, parts[1]))
                     return port;
             }
             catch (IOException) { }
@@ -188,10 +230,9 @@ internal static class WindowsLauncher
         string application = Path.Combine(package, "app");
         string runtime = Path.Combine(package, "runtime", "node.exe");
         string source = Path.Combine(package, "sources");
-        if (!File.Exists(runtime) || !File.Exists(Path.Combine(application, "server", "index.ts"))
-            || !File.Exists(Path.Combine(application, "dist", "index.html"))
-            || !File.Exists(Path.Combine(source, "data", "stations.json")))
-            throw new InvalidOperationException("请完整解压便携包，再打开与 app、runtime 和 sources 同级的启动程序。");
+        foreach (string relative in new [] { "runtime/node.exe", "app/server/index.ts", "app/dist/index.html", "sources/data/stations.json" })
+            if (!File.Exists(Path.Combine(package, relative)))
+                throw new InvalidOperationException("缺少 " + relative + "。请完整解压 ZIP，再运行启动程序。");
 
         for (int port = DefaultPort; port < DefaultPort + 30; port++)
         {
@@ -211,12 +252,17 @@ internal static class WindowsLauncher
             setup.EnvironmentVariables["JINSHA_WORKBENCH_PORT"] = port.ToString(CultureInfo.InvariantCulture);
             setup.EnvironmentVariables["JINSHA_WORKBENCH_STATE"] = Path.Combine(state, "ecology-workflow.sqlite");
             setup.EnvironmentVariables["JINSHA_WORKBENCH_RUNTIME"] = Path.Combine(state, "live-data");
+            string processor = Path.Combine(package, "runtime", "python", "python.exe");
+            if (File.Exists(processor) && String.IsNullOrWhiteSpace(setup.EnvironmentVariables["JINSHA_GEO_PYTHON"]))
+                setup.EnvironmentVariables["JINSHA_GEO_PYTHON"] = processor;
 
-            var service = new LocalService(setup, port, log);
+            string instance = Guid.NewGuid().ToString("N");
+            setup.EnvironmentVariables["JINSHA_LAUNCHER_INSTANCE"] = instance;
+            var service = new LocalService(setup, port, instance, log);
             var timer = Stopwatch.StartNew();
             while (!service.Exited && timer.Elapsed.TotalSeconds < 16)
             {
-                if (IsReady(port) && !service.Exited) return service;
+                if (IsReady(port, instance) && !service.Exited) return service;
                 Thread.Sleep(130);
             }
             bool conflict = service.PortConflict;
@@ -233,12 +279,14 @@ internal static class WindowsLauncher
         private readonly string log;
         private readonly StringBuilder output = new StringBuilder();
         internal int Port { get; private set; }
+        internal string Instance { get; private set; }
         internal bool Exited { get { return process.HasExited; } }
         internal bool PortConflict { get { lock (output) return output.ToString().Contains("EADDRINUSE"); } }
 
-        internal LocalService(ProcessStartInfo setup, int port, string logPath)
+        internal LocalService(ProcessStartInfo setup, int port, string instance, string logPath)
         {
             Port = port;
+            Instance = instance;
             log = logPath;
             process = new Process { StartInfo = setup };
             process.OutputDataReceived += Save;
@@ -291,6 +339,7 @@ internal static class WindowsLauncher
         {
             var menu = new ContextMenu(new[]{
                 new MenuItem("在浏览器打开", delegate { OpenBrowser(service.Port); }),
+                new MenuItem("查看已存成果", delegate { OpenBrowser(service.Port, "/?scene=results"); }),
                 new MenuItem("退出工作台", delegate { ExitThread(); })
             });
             icon = new NotifyIcon { Icon = SystemIcons.Application, Text = Title, Visible = true, ContextMenu = menu };

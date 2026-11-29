@@ -1,0 +1,11 @@
+.rsei-pair { margin:10px 0; display:grid; gap:7px; }
+.rsei-pair-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+.rsei-pair-grid figure { margin:0; min-width:0; background:#153643; border:1px solid #456573; border-radius:5px; }
+.rsei-pair-grid figcaption { text-align:center; padding:5px 3px; color:#d5e8ee; font-size:11px; }
+.rsei-pair-grid canvas { display:block; width:100%; height:clamp(82px,15vw,190px); cursor:crosshair; }
+.rsei-pair-legend { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:10px; color:#c7dce3; }
+.rsei-pair-legend span { display:flex; gap:3px; align-items:center; }
+.rsei-pair-legend i { width:9px; height:9px; border-radius:2px; }
+.rsei-pair select { max-width:100%; }
+.rsei-pair meter { width:100%; height:8px; }
+.rsei-pair .eco-metrics { margin:0; }

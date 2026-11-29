@@ -82,6 +82,10 @@ export function analyzeForecast(stations:ForecastStation[],stationId:string | nu
     days:detail.days,period,
     intervalEnds:chosenDays.flatMap(row=>row.intervalEnds),sampleTimes:chosenDays.flatMap(row=>row.sampleTimes),
     comparison:compareDays(rows,day).map(({station,days:_,...values})=>({id:station.id,name:station.name,...values})),
+    dailyComparison:rows.map(({station,days})=>({id:station.id,name:station.name,days:days.map(row=>({
+      date:row.date,hours:row.hours,precipitation:row.precipitation,balance:row.balance,
+      precipitationCount:row.precipitationCount,et0Count:row.et0Count
+    }))})),
   }
 }
 

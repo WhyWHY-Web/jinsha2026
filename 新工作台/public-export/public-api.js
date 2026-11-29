@@ -1,4 +1,4 @@
-import { ecologyOptions, ecologyRsei, ecologyRseiLayer, evaluateEcology } from './ecology.js'
+import { ecologyOptions, ecologyRsei, ecologyRseiLayer, ecologyRseiPair, evaluateEcology } from './ecology.js'
 import { runEcologyAgent } from './agent.js'
 import { readFile } from './snapshot-io.js'
 import { forecastUsable } from './forecast-model.js'
@@ -155,6 +155,7 @@ async function route(url, method, body, signal) {
   if (key==='ecology/assess') return json(await evaluateEcology(sourceData,params))
   if (key==='ecology/rsei') return json(await ecologyRsei(sourceData,newData,params.get('scope') ?? 'basin'))
   if (key==='layers/rsei') return json(await ecologyRseiLayer(newData,Number(params.get('year')),params.get('mask') ?? 'common'))
+  if (key==='layers/rsei-pair') return json(await ecologyRseiPair(newData,Number(params.get('startYear')),Number(params.get('endYear')),params.get('mask') ?? 'pair'))
   if (key==='ecology/amendments') return json({revision:0,entries:[],amendments:[],readOnly:true})
   if (key==='scientific') return readScience(params.get('basin'))
   if (key==='flood/series') {

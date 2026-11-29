@@ -1,7 +1,7 @@
 import type { Metric, Scene } from './data'
 
 export type CameraView = { lon:number; lat:number; zoom:number }
-export type DashboardView = { view:'charts'|'map'; metric:'risk'|'ndvi'; level:string }
+export type DashboardView = { view:'charts'|'map'; metric:'risk'|'ndvi'; level:string; ndvi?:'station'|'history'|'annual' }
 export const dashboardLevels = ['全部','高','中','低','无法评估']
 export type ViewQuery = {
   scene:Scene; station:string | null; year:number | null; metric:Metric;
@@ -26,16 +26,20 @@ export function readViewQuery(search = window.location.search, onlineDefault = t
   const q = new URLSearchParams(search)
   const lon = validNumber(q.get('lon'),-180,180), lat = validNumber(q.get('lat'),-85,85), zoom = validNumber(q.get('zoom'),0,24)
   const year = validNumber(q.get('year'),1900,2100)
+  const scene=scenes.find(value=>value===q.get('scene')) ?? 'dashboard'
+  const station=q.get('station') || null
+  const scope=q.get('scope') || 'basin'
+  const legacyStationScope=(scene==='ecology' || scene==='forecast') && station && scope!=='stations'
+    && !scope.startsWith('station:') && q.get('inspect')!=='1'
   return {
-    scene:scenes.find(value=>value===q.get('scene')) ?? 'dashboard',
-    station:q.get('station') || null, year:year !== null && Number.isInteger(year) ? year : null,
+    scene,station,year:year !== null && Number.isInteger(year) ? year : null,
     metric:metrics.find(value=>value===q.get('metric')) ?? 'ndvi',
     relief:q.get('relief') !== '0', rivers:q.get('rivers') !== '0', border:q.get('border') === '1',
     expanded:q.get('expanded') === '1', entire:q.get('entire') === '1',
     mapIndicator:indicators.find(value=>value===q.get('indicator')) ?? 'precipitation',
     rsei:q.get('rsei') === '1', rseiYear:q.get('rseiYear') ?? '',
     camera:lon !== null && lat !== null && zoom !== null ? {lon,lat,zoom} : null,
-    scope:q.get('scope') || 'basin', bbox:q.get('bbox') || '',
+    scope:legacyStationScope?'station:'+station:scope, bbox:q.get('bbox') || '',
     scenario:['baseline','restoration','degradation','drought','wet','warming'].find(value=>value===q.get('scenario')) ?? 'baseline',
     compareYear:/^\d{4}$/.test(q.get('compareYear') ?? '') ? q.get('compareYear')! : '',
     analysis:q.get('analysis') === 'change' ? 'change' : q.get('analysis') === 'sensitivity' ? 'sensitivity' : 'current',
@@ -49,7 +53,8 @@ export function readViewQuery(search = window.location.search, onlineDefault = t
     rseiCompareYear:/^\d{4}$/.test(q.get('rseiCompareYear') ?? '') ? q.get('rseiCompareYear')! : '',
     stationIds:q.get('stationIds') ?? '', region:q.get('region') ?? '',
     dashboard:{view:q.get('board')==='map'?'map':'charts',metric:q.get('boardMetric')==='ndvi'?'ndvi':'risk',
-      level:dashboardLevels.find(level=>level===q.get('boardLevel')) ?? '全部'},
+      level:dashboardLevels.find(level=>level===q.get('boardLevel')) ?? '全部',
+      ...(q.get('boardNdvi')==='history'?{ndvi:'history'}:q.get('boardNdvi')==='annual'?{ndvi:'annual'}:{})},
     stationEvidence:q.get('evidence')==='1',
     workspaceView:q.get('view')==='map'?'map':q.get('view')==='tools'?'tools':'results',
   }
@@ -68,10 +73,14 @@ export function writeViewQuery(view:ViewQuery, url = new URL(window.location.hre
     q.set('lon',view.camera.lon.toFixed(5));q.set('lat',view.camera.lat.toFixed(5));q.set('zoom',view.camera.zoom.toFixed(2))
   } else {q.delete('lon');q.delete('lat');q.delete('zoom')}
   q.set('scope',view.scope);q.set('scenario',view.scenario);q.set('analysis',view.analysis)
+  if((view.scene==='ecology' || view.scene==='forecast') && view.station && !view.scope.startsWith('station:') && view.scope!=='stations')q.set('inspect','1')
+  else q.delete('inspect')
   q.set('mask',view.rseiMask)
   q.set('view',view.workspaceView)
   if (view.dashboard) {
     q.set('board',view.dashboard.view);q.set('boardMetric',view.dashboard.metric);q.set('boardLevel',view.dashboard.level)
+    if(view.dashboard.ndvi && view.dashboard.ndvi!=='station')q.set('boardNdvi',view.dashboard.ndvi)
+    else q.delete('boardNdvi')
   }
   if (view.stationEvidence) q.set('evidence','1');else q.delete('evidence')
   for (const [key,value] of [['stationIds',view.scope==='stations'?view.stationIds:''],['region',view.scope==='stations'?view.region:''],['rseiCompareYear',view.rseiCompareYear]] as const) {

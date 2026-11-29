@@ -4,6 +4,7 @@ import type { Dashboard, Point, Series, Station, StationMark } from './data'
 import type { LiveStatus, ObservationSnapshot } from '../server/live-types'
 import { dateTime, freshnessNames, type useLiveStatus } from './live-state'
 import { TrendChart } from './TrendChart'
+import { NdviHistory } from './NdviHistory'
 import { csvField, downloadText } from './assessment-export'
 import type { CameraView } from './view-query'
 import { monitoringQualityNames, observationRow, projectRow, projectMetrics, readMonitoringQuery, writeMonitoringQuery, type AnnualLayer, type ProjectMetric, type MonitoringQuality } from './monitoring-data'
@@ -123,7 +124,13 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,online
   const selectedPoints:Point[]=network==='project' && hasSeries && selected && series?.id===selected.id && series.metric===projectMetric ? series.data.points ?? series.data.data ?? series.data.values ?? []
     :network==='project' && projectMetric==='ndvi' && !selected && rows.length===currentData.stations.length?currentData.ndvi:[]
   const recent=noaaSelected?.recent.filter(record=>record.element===element).sort((a,b)=>a.date.localeCompare(b.date)) ?? []
-  const dates=[...new Set(observations?.stations.flatMap(station=>station.recent.filter(row=>row.element===element).map(row=>row.date)) ?? [])].sort().reverse()
+  const comparedIds=new Set(rows.map(row=>row.id))
+  const observationsOnDate=new Map<string,number>()
+  observations?.stations.filter(station=>comparedIds.has('noaa:'+station.id)).forEach(station=>{
+    new Set(station.recent.filter(row=>row.element===element && Number.isFinite(row.value)).map(row=>row.date))
+      .forEach(date=>observationsOnDate.set(date,(observationsOnDate.get(date) ?? 0)+1))
+  })
+  const dates=[...observationsOnDate.entries()].filter(([,count])=>count>=Math.min(2,rows.length)).map(([date])=>date).sort().reverse()
   const compareAt=dates.includes(comparisonDate)?comparisonDate:dates[0] ?? ''
   const compareRows=network==='project'?rows:rows.map(row=>{
     const station=observations!.stations.find(station=>'noaa:'+station.id===row.id)!
@@ -132,6 +139,17 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,online
   })
   const metric=network==='project'?meta.name:element==='PRCP'?'日降水量':'日均气温'
   const unit=network==='project'?meta.unit:element==='PRCP'?'mm':'°C'
+  const rankedComparison=compareRows.slice().sort((a,b)=>a.value==null?b.value==null?0:1:b.value==null?-1:b.value-a.value)
+  const comparisonValues=rankedComparison.flatMap(row=>row.value==null?[]:[row.value])
+  const comparisonMin=Math.min(0,...comparisonValues),comparisonMax=Math.max(0,...comparisonValues)
+  const comparisonSpan=comparisonMax-comparisonMin || 1
+  const latestDate=noaaSelected?.latest[element]?.date
+  const calendar=latestDate?Array.from({length:35},(_,index)=>{
+    const date=new Date(Date.parse(latestDate)-(34-index)*86_400_000).toISOString().slice(0,10)
+    return {date,value:recent.find(row=>row.date===date)?.value ?? (date===latestDate?noaaSelected?.latest[element]?.value ?? null:null)}
+  }):[]
+  const dayValues=calendar.flatMap(row=>row.value==null?[]:[row.value])
+  const dayMin=Math.min(...dayValues),daySpan=Math.max(...dayValues)-dayMin || 1
   const marks=useMemo<Record<string,StationMark>>(()=>{
     const values=validRows.map(row=>row.value!)
     const min=Math.min(...values),max=Math.max(...values)
@@ -159,14 +177,20 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,online
     {locked && <div className="monitor-banner" role="status"><LockKeyhole size={16}/><span>{newVersion?'有新资料版本。当前仍显示锁定的浏览器快照。':'当前数据已冻结于本浏览器，刷新页面后需重新锁定。'} 锁定于 {dateTime(locked.at)}</span><button type="button" onClick={()=>setLocked(null)}><UnlockKeyhole size={15}/>跟随最新</button></div>}
     {(error || live.error) && <div className="monitor-banner monitor-error" role="alert">{error || live.error}<button type="button" onClick={()=>{setRetry(value=>value+1);live.refresh()}} disabled={Boolean(locked)}>重试读取</button></div>}
     <div className="monitor-filters">
-      <label>站网<select value={network} onChange={event=>changeNetwork(event.target.value as 'project'|'noaa')}><option value="project">项目研究站 · {currentData.stations.length}</option><option value="noaa">NOAA 气象站 · {observations?.stations.length ?? '读取中'}</option></select></label>
+      <label>站网<select aria-label="站网" value={network} onChange={event=>changeNetwork(event.target.value as 'project'|'noaa')}><option value="project">项目研究站 · {currentData.stations.length}</option><option value="noaa">NOAA 气象站 · {observations?.stations.length ?? '读取中'}</option></select></label>
       <label>研究范围<select value={zone} disabled={network==='noaa'} onChange={event=>{setZone(event.target.value);setSelectedId(null)}}><option value="all">全流域</option>{zones.map(value=><option key={value}>{value}</option>)}</select></label>
       <label>指标<select disabled={Boolean(locked)} value={network==='project'?projectMetric:element} onChange={event=>{if(network==='project')setProjectMetric(event.target.value as ProjectMetric);else setElement(event.target.value);setQuality('all')}}>{network==='project'?Object.entries(projectMetrics).map(([id,item])=><option key={id} value={id}>{item.name}</option>):<><option value="TAVG">日均气温</option><option value="PRCP">日降水量</option></>}</select></label>
       {network==='project'?<label>档案年份<select value={year} disabled={Boolean(locked)} onChange={event=>setYear(Number(event.target.value))}>{years.map(value=><option key={value} value={value}>{value} 年</option>)}</select></label>:<span className="monitor-time-note">各站各变量最新有效观测</span>}
       <label>质量状态<select value={quality} onChange={event=>setQuality(event.target.value)}><option value="all">全部状态</option>{Object.entries(monitoringQualityNames).filter(([key])=>network==='project'?['archive','missing'].includes(key):key!=='archive').map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></label>
       <span className="monitor-mode-note"><Database size={15}/>{status?.mode==='snapshot'?'静态发布快照':busy?'正在读取资料':'现有源 · 每 30 秒核对版本'}</span>
     </div>
-    <p className="monitor-metric-note">{network==='project'?<><b>{meta.kind}</b> {meta.note} 地图按当前筛选的数值着色，颜色仅表示高低；缺测为灰色。</>:'NOAA 为独立站网；同期比较按所选同一日期，最新值不混成同期排名。'}</p>
+    <div className="monitor-filter-tags" aria-label="已启用的筛选">
+      {search && <button type="button" onClick={()=>setSearch('')}>站名 {search} <X size={12}/></button>}
+      {zone!=='all' && <button type="button" onClick={()=>setZone('all')}>{zone} <X size={12}/></button>}
+      {quality!=='all' && <button type="button" onClick={()=>setQuality('all')}>{monitoringQualityNames[quality as MonitoringQuality]} <X size={12}/></button>}
+      {bbox && <button type="button" onClick={()=>setBbox('')}>地图框选 <X size={12}/></button>}
+    </div>
+    <p className="monitor-metric-note">{network==='project'?<><b>{meta.kind}</b> {meta.note} 地图按当前筛选的数值着色，颜色仅表示高低；缺测为灰色。</>:'NOAA 为独立站网；同期比较使用各站同日有效记录。'}</p>
     <div className="monitor-stats">
       <article><span>项目研究点</span><strong>{currentData.stations.length}<small>处</small></strong><p>研究台账与年度遥感档案</p></article>
       <article><span>独立气象站</span><strong>{observations?.stations.length ?? '—'}<small>站</small></strong><p>NOAA 公开地面日观测</p></article>
@@ -199,11 +223,34 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,online
       </aside>
     </div>
     <section className="monitor-evidence monitor-card" aria-label="监测证据">
-      <div className="monitor-evidence-heading"><div role="tablist" aria-label="监测证据视图">{([['trend','指标时序'],['comparison','同期站点对比'],['table','数据明细']] as const).map(([id,title])=><button key={id} type="button" role="tab" aria-selected={tab===id} aria-controls={'monitor-'+id} id={'monitor-tab-'+id} onClick={()=>setTab(id)}>{title}</button>)}</div><span>{metric} · {unit} · {rows.length} 个对象</span></div>
+      <div className="monitor-evidence-heading"><div role="tablist" aria-label="监测证据视图">{([['trend','指标时序'],['comparison','同期站点对比'],['coverage','覆盖'],['table','数据明细']] as const).map(([id,title])=><button key={id} type="button" role="tab" aria-selected={tab===id} aria-controls={'monitor-'+id} id={'monitor-tab-'+id} onClick={()=>setTab(id)}>{title}</button>)}</div><span>{metric} · {unit} · {rows.length} 个对象</span></div>
       <div className="monitor-evidence-body" role="tabpanel" id={'monitor-'+tab} aria-labelledby={'monitor-tab-'+tab}>
         {tab==='comparison' && network==='noaa' && <p className="monitor-comparison-caption">下方对比与导出使用所选同一日期；地图、站点列表和右侧详情仍显示各站最新有效值。</p>}
         {tab==='trend' && <>{network==='project'?<div className="monitor-trend"><div><b>{selected?.station.name ?? '全流域项目站均值'} · {metric}</b><span>{selected?series?.id===selected.id && series.metric===projectMetric?series.data.source:'':projectMetric==='ndvi' && rows.length===currentData.stations.length?'MODIS 年度档案 · 站点等权':'请选择一个站点，查看其独立年度证据'}</span></div>{selectedPoints.length?<TrendChart points={selectedPoints} year={year} color="#79dbbb" onSelect={value=>{if(!locked)setYear(value)}} label={metric} unit={unit}/>:<p className="monitor-empty">{!hasSeries?meta.note+' 本指标显示所选年份或固定背景，点击「同期站点对比」查看站间差异。':locked?'当前锁定快照未包含该站趋势；解锁后可读取。':selected?'正在读取本站年度证据，或该站暂无序列。':'请选择一个站点查看对应年度曲线，不以全流域曲线替代筛选范围。'}</p>}</div>:<div className="monitor-daily"><b>{selected?.station.name ?? '选择一个 NOAA 站点查看日观测'} · {metric}</b>{recent.length?<><div className="monitor-daily-values">{recent.slice(-12).map(record=><div key={record.date}><span>{record.date.slice(5)}</span><b>{fmt(record.value,1)}</b></div>)}</div><p>NOAA 原生日观测 · {unit} · 缺测日期不补零；完整记录可在数据管理核对。</p></>:<p className="monitor-empty">{selected?'所选变量暂无近期有效记录。':'地图、站点列表和明细表共享当前筛选。'}</p>}</div>}</>}
-        {tab==='comparison' && <><div className="monitor-comparison-caption"><b>{network==='project'?(meta.kind==='固定背景'?'固定背景':year+' 年')+' · '+metric:'NOAA 同日观测'}</b>{network==='noaa' && <label>对比日期<select value={compareAt} onChange={event=>setComparisonDate(event.target.value)}>{dates.map(date=><option key={date}>{date}</option>)}{!dates.length && <option value="">暂无有效日期</option>}</select></label>}<span>同指标、同单位、同一时段；缺测保留。</span></div><div className="monitor-comparison-grid">{compareRows.map(row=><button type="button" key={row.id} onClick={()=>choose(row.station)} aria-pressed={selected?.id===row.id}><span>{row.station.name}</span><b>{fmt(row.value,digits)}</b><small>{row.value===null?'缺测':unit}</small></button>)}</div></>}
+        {tab==='comparison' && <><div className="monitor-comparison-caption"><b>{network==='project'?(meta.kind==='固定背景'?'固定背景':year+' 年')+' · '+metric:'NOAA 同日观测'}</b>
+          {network==='noaa' && <label>对比日期<select aria-label="NOAA 对比日期" value={compareAt} onChange={event=>setComparisonDate(event.target.value)}>
+            {dates.map(date=><option key={date} value={date}>{date} · {observationsOnDate.get(date)}/{rows.length} 站</option>)}{!dates.length && <option value="">暂无共同日期</option>}
+          </select></label>}<span>{comparisonValues.length}/{rows.length} 站有效 · {unit}</span></div>
+          {network==='noaa' && !compareAt?<p className="monitor-empty">当前范围没有符合条件的同日记录。可查看单站观测，或调整站点筛选。</p>:
+            <div className="monitor-comparison-grid">{rankedComparison.map(row=><button type="button" key={row.id} onClick={()=>choose(row.station)} aria-pressed={selected?.id===row.id}>
+              <span>{row.station.name}</span><b>{fmt(row.value,digits)}</b><small>{row.value===null?'缺测':unit}</small>
+              {row.value!==null && <i className="monitor-value-bar" aria-hidden="true"><em style={{left:(Math.min(0,row.value)-comparisonMin)/comparisonSpan*100+'%',width:Math.abs(row.value)/comparisonSpan*100+'%'}}/></i>}
+            </button>)}</div>}
+        </>}
+        {tab==='coverage' && (network==='project'?<>
+          <p className="monitor-comparison-caption">年度 NDVI 档案 · {rows.length} 个筛选站点{locked?' · 快照年份已锁定':''}</p>
+          {currentData.ndviHistory?<NdviHistory stations={rows.map(row=>row.station)} years={currentData.ndvi.map(row=>row.year)} history={currentData.ndviHistory}
+            stationId={selected?.id} year={year} onPick={(station,value)=>{choose(station);if(!locked)setYear(value)}}/>:<p>当前服务版本缺少站点年度档案。</p>}
+        </>:<>
+          <p className="monitor-comparison-caption">{selected?.station.name ?? '请先选择一个 NOAA 站点'} · {metric} · 原生日期 {latestDate ?? '暂无'}</p>
+          {calendar.length>0 && <><div className="monitor-calendar" aria-label="NOAA 观测日历">
+            {calendar.map(row=><button type="button" key={row.date} title={row.date+' '+(row.value==null?'缺测':fmt(row.value,1)+' '+unit)}
+              aria-label={row.date+' '+(row.value==null?'缺测':fmt(row.value,1)+' '+unit)} disabled={row.value==null || !dates.includes(row.date)}
+              data-missing={row.value==null} style={{background:row.value==null?undefined:'hsl(172 50% '+(23+Math.max(0,(row.value-dayMin)/daySpan)*27)+'%)'}}
+              onClick={()=>{setComparisonDate(row.date);setTab('comparison')}}>{row.date.slice(5)}<b>{fmt(row.value,1)}</b></button>)}
+          </div><p className="monitor-comparison-caption">最近有效日起回看 35 天。带共同有效记录的日期可进入同日对比。</p></>}
+          {selected && !calendar.length && <p>所选变量缺少有效日观测。</p>}
+        </>)}
         {tab==='table' && <div className="monitor-table-scroll"><table><caption>{network==='project'?(meta.kind==='固定背景'?'固定背景':year+' 年')+' · '+metric:'各站最新有效值，观测日期可能不同'} · CSV 包含当前全部筛选对象</caption><thead><tr><th>站名 / 站号</th><th>{metric}</th><th>单位</th><th>原生时间</th><th>来源</th><th>质量</th></tr></thead><tbody>{rows.map(row=><tr key={row.id}><td><button type="button" onClick={()=>choose(row.station)}>{row.station.name}</button><small>{row.id}</small></td><td>{fmt(row.value,digits)}</td><td>{row.unit}</td><td>{row.time}</td><td>{row.source}</td><td>{monitoringQualityNames[row.quality]}</td></tr>)}</tbody></table>{!rows.length && <p className="monitor-empty">当前筛选没有记录。</p>}</div>}
       </div>
     </section>

@@ -44,7 +44,7 @@ export function useEcology(active: boolean, selectedStationId?: string | null, i
   const [rseiMask,setRseiMask]=useState(initial?.rseiMask ?? 'common')
   const [revision,setRevision] = useState(0)
   const options = useEcologyRequest<EcologyOptions>(active ? '/api/ecology/options' : null, revision)
-  const activeScope = selectedStationId && scope!=='stations' ? 'station:'+selectedStationId : scope
+  const activeScope = scope
   const query = new URLSearchParams({ scope:activeScope, scenario })
   if (year) query.set('year',year)
   if (compareYear) query.set('compareYear',compareYear)

@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { Bot, Check, Download, LocateFixed, RotateCcw, Send } from 'lucide-react'
 import type { Station, StationMark } from './data'
 import { PanelHeader } from './PanelHeader'
@@ -7,6 +7,7 @@ import { assessmentComparisonCsv,assessmentComparisonNote,assessmentCsv,assessme
 import { ClimateInputEvidence } from './ClimateInputEvidence'
 import { assessmentEvidence } from './saved-runs'
 import { DataTable } from './DataTable'
+import { dateTime } from './live-state'
 import type {
   AgentAction, AgentReply, AmendmentDraft, AmendmentField, AmendmentHistory, AmendmentPreview,
   AssessmentReport, EcologyOptions, EcologyStation, MetricValues, RseiArchive, SoilArchive,
@@ -18,6 +19,7 @@ const fieldUnits: Record<AmendmentField, string> = { temperature:'°C', precipit
 const noStations: Station[] = []
 const promptSuggestions = ['评估当前区域生态状况', '定位石鼓站', '查看可用数据']
 const usualMetrics = ['eei', 'risk', 'carbon', 'fvc']
+const RseiPairMaps=lazy(()=>import('./RseiPairMaps').then(module=>({default:module.RseiPairMaps})))
 
 function valueText(value: unknown, digits = 1) {
   return typeof value === 'number' && Number.isFinite(value)
@@ -87,8 +89,8 @@ function AssessmentFilters({ ecology, stations, onSelectStation,taskControls }: 
   const [boundaryInput,setBoundaryInput] = useState(ecology.bbox)
   useEffect(()=>setBoundaryInput(ecology.bbox),[ecology.bbox])
   function chooseScope(value: string) {
-    if (value.startsWith('station:')) { ecology.setScope('basin');onSelectStation(value.slice(8)) }
-    else { ecology.setScope(value); onSelectStation(null) }
+    ecology.setScope(value)
+    onSelectStation(value.startsWith('station:')?value.slice(8):null)
   }
   return <EcologyCard title="本次分析条件" tag="历史研究资料">
     {taskControls}
@@ -383,7 +385,7 @@ function RegionAmendment({ stations, ecology, preset, afterWrite }: {
     {preview && <div className="eco-preview">
       <b>{preview.state.count} 个站点 · {preview.draft.year} 年 {fieldNames[preview.draft.field]}</b>
       <ul className="eco-evidence">{preview.state.previous.map(item=><li key={item.stationId}>
-        {item.name} · {valueText(item.value,2)} → {valueText(preview.draft.value,2)} {fieldUnits[preview.draft.field]}
+        {item.name} · 档案 {valueText(item.original,2)} · 当前 {valueText(item.value,2)} → 采用 {valueText(preview.draft.value,2)} {fieldUnits[preview.draft.field]}
       </li>)}</ul>
       <button className="eco-primary" type="button" disabled={busy} onClick={confirm}><Check size={14}/> 确认写入</button>
     </div>}
@@ -395,7 +397,7 @@ function RegionAmendment({ stations, ecology, preset, afterWrite }: {
         <b>{entry.year} 年 · {fieldNames[entry.field]} · {valueText(entry.value,2)} {fieldUnits[entry.field]}</b>
         <span>{entry.stationIds.map(id=>stations.find(station=>station.id===id)?.name ?? id).join('、')}</span>
         <span>{entry.source} · {entry.reason}</span>
-        {entry.reverted ? <small>已撤销</small> : <button type="button" className="eco-text-button" disabled={busy}
+        {entry.reverted ? <small>已撤销{entry.revertedAt?' · '+dateTime(entry.revertedAt):''}</small> : <button type="button" className="eco-text-button" disabled={busy}
           onClick={()=>revert(entry.id)}><RotateCcw size={12}/> 撤销此记录</button>}
       </li>)}</ul>
     </details> : null}
@@ -481,6 +483,10 @@ function RseiEvidence({ ecology, basin }: { ecology:EcologyState; basin:string |
         <div><dt>差值</dt><dd>{valueText(comparison.delta,3)}</dd></div>
       </dl>}
       {comparison && <p className="eco-note">两期对照使用共同有效像元。指数沿用各期独立拟合的第一主成分载荷，跨传感器和载荷差异均可能影响对照。</p>}
+      {comparisonRecord && comparison && <Suspense fallback={<p role="status">正在准备 RSEI 双图…</p>}>
+        <RseiPairMaps key={basin ?? 'basin'} startYear={comparisonRecord.year} endYear={record.year} mask={common?'pair':'annual'}
+          basin={basin} startSensor={comparisonRecord.sensor} endSensor={record.sensor}/>
+      </Suspense>}
       {comparisonRecord && comparison && <details className="eco-details"><summary>对照两期第一主成分载荷</summary>
         <DataTable name="两期 RSEI 第一主成分载荷" rows={Object.entries(record.loadings).map(([key,current])=>({key,current,previous:comparisonRecord.loadings[key]}))} columns={[
           {key:'key',label:'分量',value:row=>row.key.toUpperCase()},
@@ -521,6 +527,14 @@ function SoilEvidence({ basin }: { basin: string | null }) {
           <dd>{valueText(profile.properties[field]?.mean,2)} <small>{unit}</small></dd></div>)}
       </dl>
       <p className="eco-note">格网模型估算，用于研究参考。</p>
+      <details className="eco-details"><summary>土层空间分位 · P10 / 中位数 / P90</summary>
+        <div className="research-table"><table aria-label="土壤三层空间分位"><thead><tr><th>指标</th>{data.profiles.map(row=><th key={row.depth}>{row.depth}<small>{row.samples} 个有效样本</small></th>)}</tr></thead>
+          <tbody>{data.archive.fields.map(({field,label,unit})=><tr key={field}><th scope="row">{label} ({unit})</th>{data.profiles.map(row=>{
+            const stats=row.properties[field]
+            return <td key={row.depth}>{valueText(stats?.p10,2)} / {valueText(stats?.median,2)} / {valueText(stats?.p90,2)}</td>
+          })}</tr>)}</tbody>
+        </table></div><p className="eco-note">统计反映各土层格网值的空间分布。土层位置与样本覆盖见表头。</p>
+      </details>
     </> : <p className="eco-note">该范围暂无可用剖面。</p>)}
   </div>
 }
@@ -543,7 +557,10 @@ export function EcologyPane({ side, ecology, stations = noStations, onSelectStat
   const [editVersion,setEditVersion] = useState(0)
   function applyAction(action: AgentAction) {
     if (action.type === 'showData') { onOpenData?.(); return }
-    if (action.stationId && stations.some(station=>station.id===action.stationId)) onSelectStation(action.stationId)
+    if (action.stationId && stations.some(station=>station.id===action.stationId)) {
+      if(action.type==='showAssessment')ecology.setScope('station:'+action.stationId)
+      onSelectStation(action.stationId)
+    }
     else if (action.type === 'showAssessment' && action.scope &&
       (action.scope==='basin' || ecology.options?.regions.some(region=>region.id===action.scope))) {
       ecology.setScope(action.scope)

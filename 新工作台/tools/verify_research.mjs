@@ -3,9 +3,9 @@ import { createHash } from 'node:crypto'
 import { mkdtemp,mkdir,writeFile,rm } from 'node:fs/promises'
 import { dirname,join,resolve } from 'node:path'
 import { tmpdir } from 'node:os'
-import { ecologyOptions,evaluateEcology,ecologyRseiLayer,stationEcology } from '../server/ecology.ts'
+import { ecologyOptions,evaluateEcology,ecologyRseiLayer,ecologyRseiPair,stationEcology } from '../server/ecology.ts'
 import { assessmentComparisonCsv,assessmentMeans,assessmentCsv,assessmentRows,verifyAssessment } from '../src/assessment-export.ts'
-import { assessmentEvidence,verifySaved } from '../src/saved-runs.ts'
+import { assessmentEvidence,rseiEvidence,verifySaved } from '../src/saved-runs.ts'
 
 const scratch=await mkdtemp(join(tmpdir(),'jinsha-research-test-'))
 const cover={林地:.6,草地灌丛:.2,农田:.1,建成区:0,裸地:.1,水体:0,湿地:0}
@@ -25,6 +25,13 @@ try {
   assert.equal(report.summary.count,2);assert.equal(report.comparison.count,1)
   assert.equal(report.comparison.currentMeans.eei,report.stations[0].metrics.eei)
   assert.equal(report.comparison.delta.eei,0)
+  assert.deepEqual(report.summary.eligibleStationIds,['a','b'])
+  for (const station of report.stations) {
+    const total=Object.values(station.eeiContributions).reduce((sum,value)=>sum+value,0)
+    assert.equal(Number(total.toFixed(4)),station.metrics.eei)
+  }
+  assert.equal(report.scenarioMatrix.length,6)
+  assert.equal(report.scenarioMatrix.find(row=>row.id==='baseline').delta.eei,0)
   assert.equal(report.summary.sampledBasins,2)
   assert.equal(report.stations[0].inputs.climate.temp.raw,12)
   assert.equal(report.stations[0].inputs.climate.temp.processed,15)
@@ -98,11 +105,20 @@ try {
   await assert.rejects(()=>evaluateEcology(scratch,new URLSearchParams({scope:'bbox',bbox:'103,30,99,20'})),/无效/)
   await assert.rejects(()=>evaluateEcology(scratch,new URLSearchParams({year:'2026'})),/档案/)
   const annualRecord={year:2025,value:.5,coverageKm2:50,allYearsCommon:{value:.4,coverageKm2:20,validPixels:20}}
-  await save('ecology/rsei-support.json',{source:'fixture',version:'test',rasterSources:[{year:2025}],regions:{'subbasin:1':{id:'subbasin:1',areaKm2:100,records:[annualRecord]}}})
+  await save('ecology/rsei-support.json',{source:'fixture',version:'test',rasterSources:[{year:2020},{year:2025}],regions:{
+    'subbasin:1':{id:'subbasin:1',areaKm2:100,records:[{...annualRecord,year:2020},annualRecord],
+      pairs:[{startYear:2020,endYear:2025,coverageKm2:30,validPixels:40,startValue:0,endValue:.1,delta:.1}]}}})
   assert.equal((await ecologyRseiLayer(scratch,2025)).values['1'],.4)
   assert.equal((await ecologyRseiLayer(scratch,2025,'annual')).values['1'],.5)
   assert.equal((await ecologyRseiLayer(scratch,2025)).coverage['1'],.2)
   await assert.rejects(()=>ecologyRseiLayer(scratch,2025,'invalid'),/掩膜/)
+  const pair=await ecologyRseiPair(scratch,2020,2025)
+  assert.equal(pair.areas['subbasin:1'].start.value,0)
+  assert.equal(pair.areas['subbasin:1'].end.coverageKm2,30)
+  assert.equal((await ecologyRseiPair(scratch,2020,2025,'annual')).areas['subbasin:1'].end.coverageKm2,50)
+  const rsei=await rseiEvidence(pair,'subbasin:1',{start:'A',end:'B'},'http://localhost:8732/?scene=ecology')
+  assert.equal(await verifySaved(rsei),true)
+  assert.equal(await verifySaved({...rsei,pair:{...pair,mask:'annual'}}),false)
   console.log('Verified empirical-score limits, six sensitivity cases, empty scope, paired comparisons, run integrity, exports and RSEI mask consistency.')
 } finally {
   assert.equal(dirname(resolve(scratch)),resolve(tmpdir()))

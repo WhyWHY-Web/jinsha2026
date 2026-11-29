@@ -10,7 +10,7 @@ import { archiveCatalog, readArchive } from "./archives.ts";
 import { readFloodReplay, readFloodSeries } from "./flood.ts";
 import { getEngineeringCatalog } from "./operations.ts";
 import { sections as waterSections, snapshots as waterSnapshots } from "../data/water-quality/reports.ts";
-import { EcologyInputError, ecologyOptions, ecologyRsei, ecologyRseiLayer, evaluateEcology } from "./ecology.ts";
+import { EcologyInputError, ecologyOptions, ecologyRsei, ecologyRseiLayer, ecologyRseiPair, evaluateEcology } from "./ecology.ts";
 import { createWorkflow, readJsonBody, WorkflowError } from "./workflow.ts";
 import { runEcologyAgent } from "./agent.ts";
 import { readScientificSummary } from "./scientific.ts";
@@ -41,7 +41,6 @@ const regionalBounds = [88,20,112,39];
 
 async function productStatus() {
   const [status,remote]=await Promise.all([live.status(),remoteSensing.status()])
-  if(!remote.areas.length)return status
   const results=remote.areas.flatMap(area=>area.result?[area.result]:[])
   const checked=remote.areas.flatMap(area=>area.lastCheck?[area.lastCheck]:[]).sort((a,b)=>a.at.localeCompare(b.at)).at(-1)
   const latest=remote.jobs.at(-1),pending=remote.processor.available && remote.jobs.some(job=>job.status==='queued' || job.status==='running')
@@ -52,7 +51,9 @@ async function productStatus() {
     lastSuccessAt:results.map(result=>result.processedAt).sort().at(-1) ?? null,lastAttemptAt:latest?.createdAt ?? null,
     nextCheckAt:remote.automaticUpdates && remote.processor.available?remote.areas.filter(area=>area.automatic).map(area=>area.nextCheckAt).sort()[0] ?? null:null,
     staleAfterHours:12,validFrom:null,validTo:null,state:!remote.processor.available || checked?.status==='failed'?'failed':checked?.status==='insufficient_coverage'?'invalid':!valid?'missing':checked && Date.now()-Date.parse(checked.at)<12*3_600_000?'fresh':'delayed',
-    detail:`${valid}/${remote.areas.length} 个已配置 AOI 有有效成果。最近目录检查 ${checked?.at ?? '未完成'}。${remote.processor.available?(checked?.detail ?? ''):remote.processor.detail}`,
+    detail:remote.processor.available
+      ? remote.areas.length?`${valid}/${remote.areas.length} 个已配置 AOI 有有效成果。${checked?.detail ?? '等待首次检查。'}`:'遥感处理环境已就绪。登记 AOI 后开始检索和处理。'
+      : remote.processor.detail,
     coverage:{valid,total:remote.areas.length,unit:'已配置 AOI'},contentHash:createHash('sha256').update(JSON.stringify(results)).digest('hex')})
   return status
 }
@@ -465,6 +466,11 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     reply(request, response, 200, await ecologyRsei(sourceData,newData,url.searchParams.get("scope") ?? "basin"));
     return;
   }
+  if (path === "/api/layers/rsei-pair") {
+    reply(request,response,200,await ecologyRseiPair(newData,Number(url.searchParams.get("startYear")),
+      Number(url.searchParams.get("endYear")),url.searchParams.get("mask") ?? "pair"));
+    return;
+  }
   if (path === "/api/layers/rsei") {
     const year = url.searchParams.get("year") || "";
     if (!/^\d{4}$/.test(year)) throw new WorkflowError("请选择 RSEI 档案年份");
@@ -587,7 +593,8 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
   }
   if (path === "/api/health") {
     const available = Boolean(await stat(join(sourceData, "stations.json")).catch(() => null));
-    reply(request, response, available ? 200 : 503, { ok: available, service: "jinsha-workbench", engine: "Node.js", mode: "local" });
+    reply(request, response, available ? 200 : 503, { ok: available, service: "jinsha-workbench", engine: "Node.js", mode: "local",
+      launcherInstance: process.env.JINSHA_LAUNCHER_INSTANCE || undefined });
     return;
   }
   if (await layers(request, response, url)) return;
@@ -687,6 +694,7 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
   } : baseView;
   reply(request, response, 200, {
     stations: mapStations(data), climate: basinClimate(data.climate), ndvi, catalog,
+    ndviHistory: Object.fromEntries(data.registry.stations.map(station => [station.id, seriesFor(data, "ndvi", station)])),
     runoffStations: data.registry.stations.filter(station => data.discharge.some(row => row.station === station.name)).map(station => station.id),
     map: archive ? {
       ...mapView,

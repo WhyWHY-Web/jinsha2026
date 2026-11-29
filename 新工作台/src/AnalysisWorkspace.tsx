@@ -3,11 +3,12 @@ import { Database,Download,Save,Settings2,X } from 'lucide-react'
 import { useDialogFocus } from './dialog-focus'
 
 export type AnalysisView='results'|'map'|'tools'
-export function AnalysisWorkspace({tasks,context,summary,stations,trend,setup,results,tools,map,mapControls,view,onView,onSave,onExport,onMethods,pending,compact,stationEvidence,primaryResults}: {
+export function AnalysisWorkspace({tasks,context,summary,stations,trend,setup,results,tools,map,mapControls,view,onView,onSave,onExport,onMethods,pending,canSave,compact,stationEvidence,primaryResults,assessmentVisual}: {
   tasks:ReactNode;context:ReactNode;summary:ReactNode;stations:ReactNode;trend:ReactNode;setup:ReactNode;results:ReactNode;tools:ReactNode;map:ReactNode;mapControls:ReactNode;
-  view:AnalysisView;onView:(view:AnalysisView)=>void;onSave:()=>void;onExport:(kind:'png'|'pdf')=>void;onMethods:()=>void;pending:boolean;compact:boolean
+  view:AnalysisView;onView:(view:AnalysisView)=>void;onSave:()=>void;onExport:(kind:'png'|'pdf')=>void;onMethods:()=>void;pending:boolean;canSave:boolean;compact:boolean
   stationEvidence?: { selection:string; content:ReactNode; initialOpen?:boolean }
   primaryResults?:ReactNode
+  assessmentVisual?:ReactNode
 }) {
   const conditions=useRef<HTMLDialogElement>(null)
   const [inspectorOpen,setInspectorOpen]=useState(view!=='map')
@@ -47,8 +48,8 @@ export function AnalysisWorkspace({tasks,context,summary,stations,trend,setup,re
       <div className="analysis-conditions">{context}</div>
       <div className="analysis-deliver">
         <button type="button" onClick={()=>conditions.current?.showModal()}><Settings2 size={15}/>高级条件</button>
-        <button type="button" className="primary-action" onClick={onSave}><Save size={15}/>保存成果</button>
-        <button type="button" disabled={pending} onClick={()=>onExport('pdf')}><Download size={15}/>PDF 简报</button>
+        <button type="button" className="primary-action" disabled={!canSave} onClick={onSave}><Save size={15}/>保存成果</button>
+        <button type="button" disabled={pending || !canSave} onClick={()=>onExport('pdf')}><Download size={15}/>PDF 简报</button>
       </div>
     </div>
     <div className={'analysis-body'+(view==='results'?' detail-open':'')+(inspectorOpen?'':' inspector-collapsed')}>
@@ -65,6 +66,7 @@ export function AnalysisWorkspace({tasks,context,summary,stations,trend,setup,re
           {trend && <button className="trend-toggle" type="button" aria-expanded={trendOpen} aria-controls="analysis-trend" onClick={()=>setTrendOpen(!trendOpen)}>{trendOpen?'收起趋势图':'展开趋势图'}</button>}
         </nav>
         {primaryResults && <div className="forecast-analysis-view">{primaryResults}</div>}
+        {assessmentVisual}
         {primaryResults?<details className="forecast-map-details"><summary>查看研究格点地图与框选范围</summary><div className="analysis-map-view"><div className="analysis-map-toolbar">{mapControls}</div><div className="analysis-map-canvas">{map}</div></div></details>:<div className="analysis-map-view">
           <div className="analysis-map-toolbar">{mapControls}<button type="button" disabled={pending} onClick={()=>onExport('png')}>PNG</button></div>
           <div className="analysis-map-canvas">{map}</div>

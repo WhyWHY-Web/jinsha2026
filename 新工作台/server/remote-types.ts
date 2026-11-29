@@ -7,7 +7,8 @@ export type RemoteResult = {
 }
 export type RemoteJob = {
   id:string;areaId:string;name:string;bbox:number[];status:'queued'|'running'|'succeeded'|'failed';
-  stage:string;createdAt:string;updatedAt:string;error?:string;unchanged?:boolean;result?:RemoteResult
+  stage:string;createdAt:string;updatedAt:string;error?:string;unchanged?:boolean;result?:RemoteResult;
+  events?:{at:string;stage:string}[]
 }
 export type RemoteCheck = {at:string;status:'published'|'unchanged'|'insufficient_coverage'|'failed';detail:string;coverage?:number;observedAt?:string}
 export type RemoteArea = {id:string;name:string;bbox:number[];automatic:boolean;nextCheckAt:string;lastCheckedAt?:string;lastCheck?:RemoteCheck;result?:RemoteResult}

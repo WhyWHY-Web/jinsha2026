@@ -9,9 +9,10 @@ from pathlib import Path
 import shutil
 import socket
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import time
-from urllib.request import ProxyHandler, Request, build_opener
+from urllib.request import ProxyHandler, Request, build_opener, urlopen
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
@@ -43,6 +44,8 @@ WORKBENCH_DATA = {
 ARCHIVE_DIRS = ("ghcn", "precipitation", "landcover", "scientific")
 RIVER_FILES = ("river-mainstem.geojson", "rivers-major.geojson", "rivers.geojson", "rivers.source.json", "河网来源.md")
 PROCESSOR_FILES = ("process_sentinel.py", "requirements-sentinel.txt")
+PYTHON_EMBED = "https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip"
+PYTHON_EMBED_SHA256 = "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38"
 asset_hashes = {}
 
 
@@ -80,16 +83,16 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
-def validated_asset(path, base):
+def validated_asset(path, base, *, allow_empty=False):
     resolved = path.resolve(strict=True)
     resolved.relative_to(base.resolve(strict=True))
-    if not resolved.is_file() or not resolved.stat().st_size:
+    if not resolved.is_file() or (not allow_empty and not resolved.stat().st_size):
         raise ValueError(f"Missing or empty portable asset: {path}")
     return resolved
 
 
-def add(archive, path, destination, base):
-    selected = validated_asset(path, base)
+def add(archive, path, destination, base, *, allow_empty=False):
+    selected = validated_asset(path, base, allow_empty=allow_empty)
     archive.write(selected, f"{PACKAGE}/{destination}")
     asset_hashes[destination] = {"bytes": selected.stat().st_size, "sha256": file_hash(selected)}
 
@@ -192,12 +195,35 @@ def add_licenses(archive, node):
             add(archive, path, f"{destination}/{path.name}", directory)
 
 
-def write_package(zip_path, launcher, node, source):
+def prepare_geo_runtime(scratch):
+    runtime = scratch / "python"
+    archive_path = scratch / "python-embed.zip"
+    with urlopen(PYTHON_EMBED, timeout=45) as response, archive_path.open("wb") as output:
+        shutil.copyfileobj(response, output)
+    if file_hash(archive_path) != PYTHON_EMBED_SHA256:
+        raise ValueError("Embedded Python download checksum mismatch")
+    with ZipFile(archive_path) as archive:
+        archive.extractall(runtime)
+    (runtime / "python313._pth").write_text("python313.zip\n.\nsite-packages\n", encoding="ascii")
+    execute([
+        sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--only-binary=:all:",
+        "--platform", "win_amd64", "--python-version", "3.13", "--implementation", "cp", "--abi", "cp313",
+        "--no-compile", "--target", runtime / "site-packages", "-r", WORKBENCH / "tools/requirements-sentinel.txt",
+    ])
+    execute([runtime / "python.exe", WORKBENCH / "tools/process_sentinel.py", "--check"], capture=True, timeout=30)
+    return runtime
+
+
+def write_package(zip_path, launcher, node, source, geo):
     asset_hashes.clear()
     with ZipFile(zip_path, "w", compression=ZIP_DEFLATED, compresslevel=3) as archive:
         add(archive, launcher, PACKAGE + ".exe", launcher.parent)
         add(archive, WORKBENCH / "tools/portable-readme.txt", "使用说明.txt", WORKBENCH)
         add(archive, node, "runtime/node.exe", node.parent)
+        for path in sorted(geo.rglob("*")):
+            relative = path.relative_to(geo)
+            if path.is_file() and "__pycache__" not in relative.parts:
+                add(archive, path, "runtime/python/" + relative.as_posix(), geo, allow_empty=True)
         add_build(archive)
         add_data(archive)
         add_sources(archive, source)
@@ -208,7 +234,7 @@ def write_package(zip_path, launcher, node, source):
             if path.is_file():
                 add(archive, path, "app/data/live-seed/" + name, WORKBENCH / "data/live-data")
         revision = execute(["git", "rev-parse", "HEAD"], cwd=REPOSITORY, capture=True).stdout.decode().strip()
-        dirty = bool(execute(["git", "status", "--porcelain", "--", "新工作台"], cwd=REPOSITORY, capture=True).stdout.strip())
+        dirty = bool(execute(["git", "status", "--porcelain", "--untracked-files=no", "--", "新工作台"], cwd=REPOSITORY, capture=True).stdout.strip())
         manifest = {"product": PACKAGE, "version": read_json(WORKBENCH / "package.json")["version"],
                     "gitCommit": revision, "uncommittedChanges": dirty, "builtAt": datetime.now(timezone.utc).isoformat(),
                     "forecast": "Open-Meteo meteorological drivers; ecology stress model uncalibrated",
@@ -216,12 +242,12 @@ def write_package(zip_path, launcher, node, source):
         archive.writestr(f"{PACKAGE}/BUILD.json", json.dumps(manifest, ensure_ascii=False, indent=2))
 
 
-def local_url(base, route, body=None):
+def local_url(base, route, body=None, *, timeout=5):
     request = build_opener(ProxyHandler({}))
     target = base + route
     if body is not None:
         target = Request(target, json.dumps(body).encode("utf-8"), {"Content-Type": "application/json"})
-    with request.open(target, timeout=5) as response:
+    with request.open(target, timeout=timeout) as response:
         return response.read()
 
 
@@ -242,7 +268,8 @@ def exercise_portable_data(root, state, launcher_port):
         JINSHA_WORKBENCH_SOURCE=str(root / "sources"), JINSHA_WORKBENCH_PORT=str(port),
         JINSHA_WORKBENCH_STATE=str(state / "ecology-workflow.sqlite"), JINSHA_AGENT_MODEL="off", JINSHA_LIVE_UPDATES="off",
         JINSHA_WORKBENCH_RUNTIME=str(state / "live-data"),
-        JINSHA_GEO_PYTHON=str(state / "missing-python.exe"),
+        JINSHA_GEO_PYTHON=str(root / "runtime/python/python.exe"),
+        PATH=str(Path(os.environ["SystemRoot"]) / "System32"),
     )
     with subprocess.Popen(
         [str(root / "runtime/node.exe"), "--disable-warning=ExperimentalWarning", "server/index.ts"],
@@ -275,14 +302,19 @@ def exercise_portable_data(root, state, launcher_port):
                         raise RuntimeError(f"Empty packaged response: {route}")
                 elif len(result.get(key, [])) < minimum:
                     raise RuntimeError(f"Incomplete packaged data at {route}")
-            processor = json.loads(local_url(base, "/api/remote-sensing"))["processor"]
-            if processor["available"] or "requirements-sentinel.txt" not in processor["detail"]:
-                raise RuntimeError("The packaged service did not explain the missing Python capability")
+            processor = json.loads(local_url(base, "/api/remote-sensing", timeout=35))["processor"]
+            if not processor["available"]:
+                raise RuntimeError("The packaged geography runtime did not start: " + processor["detail"])
             for filename in PROCESSOR_FILES:
                 validated_asset(root / "app/tools" / filename, root / "app/tools")
             if not (state / "live-data/remote-sensing").is_dir():
                 raise RuntimeError("The packaged service did not use the per-user remote runtime")
-            report = json.loads(local_url(base, "/api/ecology/assess?year=2025"))
+            report = json.loads(local_url(base, "/api/ecology/assess?year=2025&compareYear=2020"))
+            if report["comparison"]["count"] != 20:
+                raise RuntimeError("The portable two-period assessment has incomplete samples")
+            rsei = json.loads(local_url(base, "/api/layers/rsei-pair?startYear=2020&endYear=2025"))
+            if len(rsei["areas"]) != 28 or rsei["areas"]["basin"]["start"]["validPixels"] < 1:
+                raise RuntimeError("The portable RSEI comparison is incomplete")
             evidence = {
                 "schema": "jinsha-evidence-v1", "kind": "assessment", "id": report["run"]["sha256"],
                 "title": "Portable evidence check", "savedAt": datetime.now(timezone.utc).isoformat(),
@@ -297,7 +329,6 @@ def exercise_portable_data(root, state, launcher_port):
             local_url(base, "/api/field-data/imports", {
                 "csv": field_csv, "reason": "Portable persistence check", "previewHash": preview["previewHash"],
             })
-            return evidence["id"]
             catalog = json.loads(local_url(base, "/api/catalog"))["datasets"]
             queryable = [item["id"] for item in catalog if item.get("queryable")]
             if len(queryable) < 4:
@@ -312,6 +343,10 @@ def exercise_portable_data(root, state, launcher_port):
                 raise RuntimeError("Missing offline terrain response")
             if not local_url(base, "/assets/source/blue-marble.webp").startswith(b"RIFF"):
                 raise RuntimeError("Missing offline satellite response")
+            history = json.loads(local_url(base, "/api/dashboard"))["ndviHistory"]
+            if len(history) != 20 or any(not points for points in history.values()):
+                raise RuntimeError("Incomplete packaged NDVI history")
+            return evidence["id"]
         finally:
             if service.poll() is None:
                 service.terminate()
@@ -325,7 +360,9 @@ def smoke(zip_path, scratch):
         archive.extractall(extract)
     root = extract / PACKAGE
     state.mkdir(parents=True)
-    env = dict(os.environ, JINSHA_LAUNCHER_TEST_STATE=str(state), JINSHA_LIVE_UPDATES="off")
+    env = dict(os.environ, JINSHA_LAUNCHER_TEST_STATE=str(state), JINSHA_LIVE_UPDATES="off",
+               PATH=str(Path(os.environ["SystemRoot"]) / "System32"))
+    env.pop("JINSHA_GEO_PYTHON", None)
     with socket.socket() as busy:
         try:
             busy.bind(("127.0.0.1", 8732))
@@ -397,7 +434,8 @@ def main():
         launcher = scratch / (PACKAGE + ".exe")
         archive = scratch / "portable.zip"
         compile_launcher(launcher)
-        write_package(archive, launcher, node, args.source.resolve())
+        geo = prepare_geo_runtime(scratch)
+        write_package(archive, launcher, node, args.source.resolve(), geo)
         smoke(archive, scratch)
         archive.replace(output)
     checksum = file_hash(output)
