@@ -4,7 +4,10 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
+import shutil
 import sys
+import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
@@ -23,6 +26,29 @@ METHOD = "sentinel2-c1-ndvi-scl-v1"
 STAC = "https://earth-search.aws.element84.com/v1"
 HOST = "e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com"
 NODATA = -9999.0
+
+def configure_tls_bundle():
+    try:
+        import certifi
+        source = Path(certifi.where())
+        candidates = [
+            Path(os.environ.get("SystemRoot", r"C:Windows")) / "Temp" / "jinsha-workbench-ca.pem",
+            Path(tempfile.gettempdir()) / "jinsha-workbench-ca.pem",
+        ]
+        for target in candidates:
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if not target.is_file() or target.stat().st_size != source.stat().st_size:
+                    shutil.copyfile(source, target)
+                os.environ["GDAL_CURL_CA_BUNDLE"] = str(target)
+                os.environ["CURL_CA_BUNDLE"] = str(target)
+                return
+            except OSError:
+                continue
+    except Exception:
+        return
+
+configure_tls_bundle()
 
 
 def progress(stage):
