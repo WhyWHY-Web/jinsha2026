@@ -162,6 +162,7 @@ export default function App() {
   const [selectedId,setSelectedId] = useState<string | null>(initialQuery.station ?? (initialQuery.scope.startsWith('station:')?initialQuery.scope.slice(8):null))
   const selected = data?.stations.find(station=>station.id===selectedId) ?? null
   const setSelected = (station:Station | null) => setSelectedId(station?.id ?? null)
+  const dashboardStationInitialized=useRef(false)
   const [archive,setArchive] = useState<Dataset | null>(null)
   const [search,setSearch] = useState('')
   const [yearOverride,setYear] = useState<number | null>(initialQuery.year)
@@ -184,6 +185,15 @@ export default function App() {
   const [compact,setCompact] = useState(() => window.innerWidth < 1100)
   const [mapIndicator,setMapIndicator] = useState<WarningIndicator>(initialQuery.mapIndicator)
   const [focusTick,setFocusTick] = useState(0)
+  useEffect(()=>{
+    if(!dashboard){dashboardStationInitialized.current=false;return}
+    if(dashboardStationInitialized.current || !data?.stations.length)return
+    dashboardStationInitialized.current=true
+    if(selectedId){setFocusTick(value=>value+1);return}
+    const station=data.stations.find(row=>row.id==='shigu') ?? data.stations[0]
+    setSelectedId(station.id)
+    setFocusTick(value=>value+1)
+  },[dashboard,data,selectedId])
   const [exporting,setExporting] = useState(false)
   const [exportMessage,setExportMessage] = useState('')
   useEffect(()=>{

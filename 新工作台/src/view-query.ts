@@ -52,7 +52,7 @@ export function readViewQuery(search = window.location.search, onlineDefault = t
     rseiMask:q.get('mask')==='annual'?'annual':'common',
     rseiCompareYear:/^\d{4}$/.test(q.get('rseiCompareYear') ?? '') ? q.get('rseiCompareYear')! : '',
     stationIds:q.get('stationIds') ?? '', region:q.get('region') ?? '',
-    dashboard:{view:q.get('board')==='map'?'map':'charts',metric:q.get('boardMetric')==='ndvi'?'ndvi':'risk',
+    dashboard:{view:q.get('board')==='charts'?'charts':'map',metric:q.get('boardMetric')==='ndvi'?'ndvi':'risk',
       level:dashboardLevels.find(level=>level===q.get('boardLevel')) ?? '全部',
       ...(q.get('boardNdvi')==='history'?{ndvi:'history'}:q.get('boardNdvi')==='annual'?{ndvi:'annual'}:{})},
     stationEvidence:q.get('evidence')==='1',
