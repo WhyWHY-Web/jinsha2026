@@ -478,8 +478,10 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
     return ()=>{if(map.current===instance && readyMap.current===instance){if(instance.getLayer('remote-result'))instance.removeLayer('remote-result');if(instance.getSource('remote-result'))instance.removeSource('remote-result')}}
   },[status,raster?.url,raster?.bounds[0],raster?.bounds[1],raster?.bounds[2],raster?.bounds[3]])
 
+  const dashboardModel = scene === 'dashboard' && model
+  const waitingForStationModel = dashboardModel && !modelReady
   useEffect(() => {
-    if (status !== 'ready') return
+    if (status !== 'ready' || waitingForStationModel) return
     for (const pin of pins.current) {
       const active = selected?.id === pin.id
       pin.element.classList.toggle('pin-active', active)
@@ -492,11 +494,18 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
         pulseTimer.current = window.setTimeout(()=>pin.element.classList.remove('pin-pulse'),1400)
       }
     }
-    if (selected && (focusTick ?? 0) > 0 && !location && map.current) {
-      map.current.flyTo({ center:[selected.lon,selected.lat], zoom:8.1, pitch:flat?0:55, padding:{top:0,bottom:10,left:0,right:0}, duration:1050 })
+    if (selected && !location && map.current && (scene === 'dashboard' || focusTick)) {
+      const stationCamera = {
+        center: [selected.lon, selected.lat] as [number, number],
+        zoom: scene === 'dashboard' ? 10.5 : 8.1,
+        pitch: flat ? 0 : 55,
+        padding: {top:0, bottom:10, left:0, right:0}
+      }
+      if (focusTick) map.current.flyTo({...stationCamera, duration:1050})
+      else map.current.jumpTo(stationCamera)
     }
     labelUpdate.current()
-  },[selected,status,location,flat,focusTick,stations])
+  },[selected,status,location,flat,focusTick,stations,scene,dashboardModel,waitingForStationModel])
 
   useEffect(() => {
     if (status !== 'ready') return

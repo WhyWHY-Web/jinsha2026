@@ -185,15 +185,19 @@ export default function App() {
   const [compact,setCompact] = useState(() => window.innerWidth < 1100)
   const [mapIndicator,setMapIndicator] = useState<WarningIndicator>(initialQuery.mapIndicator)
   const [focusTick,setFocusTick] = useState(0)
+  const dashboardMapOpen = dashboard && boardView.view === 'map'
   useEffect(()=>{
-    if(!dashboard){dashboardStationInitialized.current=false;return}
-    if(dashboardStationInitialized.current || !data?.stations.length)return
-    dashboardStationInitialized.current=true
-    if(selectedId){setFocusTick(value=>value+1);return}
-    const station=data.stations.find(row=>row.id==='shigu') ?? data.stations[0]
-    setSelectedId(station.id)
-    setFocusTick(value=>value+1)
-  },[dashboard,data,selectedId])
+    if (!dashboardMapOpen) {
+      dashboardStationInitialized.current = false
+      return
+    }
+    if (dashboardStationInitialized.current || !data?.stations.length) return
+    dashboardStationInitialized.current = true
+    if (!selected) {
+      const station = data.stations.find(row => row.id === 'shigu') ?? data.stations[0]
+      setSelectedId(station.id)
+    }
+  },[dashboardMapOpen,data,selected])
   const [exporting,setExporting] = useState(false)
   const [exportMessage,setExportMessage] = useState('')
   useEffect(()=>{
