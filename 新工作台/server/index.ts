@@ -64,7 +64,8 @@ type SourceStation = {
   coordSrc: string; elevSrc: string; climSrc: string; lcSrc: string;
 };
 type AnnualClimate = { station: string; year: number; temp_c: number; precip_mm: number; et_mm: number; source: string };
-type AnnualRunoff = { station: string; year: number; discharge_mean: number; source: string };
+type AnnualRunoff = { station: string; year: number; discharge_mean: number; discharge_min: number; discharge_max: number; source: string };
+type MonthlyRunoff = { station: string; year: number; month: number; discharge_m3s: number; discharge_max: number; n_days: number; source: string };
 type AnnualRow = { year: number; value: number };
 type ClimateRow = { year: number; temp: number; precip: number; et: number; samples: number | null; scope: string };
 type AnnualNDVI = Record<string, [string, number | null][]>;
@@ -98,15 +99,16 @@ async function getJson<T>(path: string): Promise<T> {
 }
 
 async function loadResearchData() {
-  const [registry, climate, ndvi, assessment, discharge, rsei] = await Promise.all([
+  const [registry, climate, ndvi, assessment, discharge, monthlyDischarge, rsei] = await Promise.all([
     getJson<{ stations: SourceStation[] }>(join(sourceData, "stations.json")),
     getJson<AnnualClimate[]>(join(sourceData, "climate_annual.json")),
     getJson<{ ndvi: AnnualNDVI }>(join(sourceData, "gee", "annual.json")),
     getJson<ArchiveScore[]>(join(sourceData, "eco_services.json")),
     getJson<AnnualRunoff[]>(join(sourceData, "hydro_annual.json")),
+    getJson<MonthlyRunoff[]>(join(sourceData, "hydro_monthly.json")),
     getJson<RseiRow[]>(join(sourceData, "rsei", "rsei_all.json")),
   ]);
-  return { registry, climate, ndvi: ndvi.ndvi, assessment, discharge, rsei };
+  return { registry, climate, ndvi: ndvi.ndvi, assessment, discharge, monthlyDischarge, rsei };
 }
 
 type ResearchData = Awaited<ReturnType<typeof loadResearchData>>;
@@ -167,6 +169,7 @@ function dataCatalog(
 ): DatasetInfo[] {
   const climateYears = data.climate.map(row => row.year);
   const hydroYears = data.discharge.map(row => row.year);
+  const hydroMonthlyYears = data.monthlyDischarge.map(row => row.year);
   const rseiYears = data.rsei.map(row => row.year);
   return [
     { id: "stations", label: "站点台账", rows: data.registry.stations.length, source: "原始水文站及梯级电站台账", kind: "台账", unit: "站" },
@@ -176,6 +179,8 @@ function dataCatalog(
       startYear: ndvi[0]?.year, endYear: ndvi.at(-1)?.year, source: "MODIS MOD13Q1 · 站点缓冲区", kind: "遥感反演", unit: "条" },
     { id: "hydrology", label: "径流年值", rows: data.discharge.length,
       startYear: Math.min(...hydroYears), endYear: Math.max(...hydroYears), source: "GloFAS v4", kind: "模型模拟", unit: "条" },
+    { id: "hydrology-monthly", label: "径流月值", rows: data.monthlyDischarge.length,
+      startYear: Math.min(...hydroMonthlyYears), endYear: Math.max(...hydroMonthlyYears), source: data.monthlyDischarge[0]?.source ?? "GloFAS v4", kind: "模型模拟", unit: "条" },
     { id: "rsei", label: "遥感生态指数", rows: data.rsei.length,
       startYear: Math.min(...rseiYears), endYear: Math.max(...rseiYears), source: "Landsat RSEI 归档", kind: "遥感反演", unit: "期" },
     ...(archive ? [{ id: archive.id, label: archive.title, rows: archive.features, source: archive.attribution,
@@ -696,6 +701,8 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     stations: mapStations(data), climate: basinClimate(data.climate), ndvi, catalog,
     ndviHistory: Object.fromEntries(data.registry.stations.map(station => [station.id, seriesFor(data, "ndvi", station)])),
     runoffStations: data.registry.stations.filter(station => data.discharge.some(row => row.station === station.name)).map(station => station.id),
+    runoff: data.discharge.map(row => ({ station: row.station, year: row.year, mean: row.discharge_mean, min: row.discharge_min, max: row.discharge_max })),
+    runoffMonthly: data.monthlyDischarge.map(row => ({ station: row.station, year: row.year, month: row.month, mean: row.discharge_m3s, max: row.discharge_max, days: row.n_days })),
     map: archive ? {
       ...mapView,
       expandedRiverUrl: "/api/layers/expanded-rivers?detail=major",

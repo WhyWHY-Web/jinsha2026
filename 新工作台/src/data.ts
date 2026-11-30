@@ -41,6 +41,21 @@ export interface Point {
   value: number | null
   samples?: number
 }
+export interface RunoffPoint {
+  station: string
+  year: number
+  mean: number | null
+  min: number | null
+  max: number | null
+}
+export interface MonthlyRunoffPoint {
+  station: string
+  year: number
+  month: number
+  mean: number | null
+  max: number | null
+  days?: number | null
+}
 export interface Dataset {
   id?: string
   name?: string
@@ -92,6 +107,8 @@ export interface Dashboard {
   ndviHistory?: Record<string, Point[]>
   catalog: Dataset[]
   runoffStations?: string[]
+  runoff?: RunoffPoint[]
+  runoffMonthly?: MonthlyRunoffPoint[]
   map: MapConfig
 }
 export interface Series {

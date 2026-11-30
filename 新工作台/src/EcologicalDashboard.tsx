@@ -1,5 +1,5 @@
 import { lazy,Suspense,useEffect,useMemo,useRef,useState,type ComponentProps,type ReactNode } from 'react'
-import { ArrowRight,ChartNoAxesCombined,Database,Expand,FileCheck2,Leaf,MapPin,RefreshCw,ShieldAlert,X } from 'lucide-react'
+import { ArrowRight,ChartNoAxesCombined,Database,Expand,FileCheck2,Leaf,MapPin,RefreshCw,ShieldAlert,Waves,X } from 'lucide-react'
 import type { Dashboard,Station,StationMark } from './data'
 import type { AssessmentReport } from './ecology-types'
 import type { useLiveStatus } from './live-state'
@@ -61,7 +61,7 @@ export function EcologicalDashboard({data,live,year,onYear,selected,onSelect,onA
   const ndviMode=board.ndvi ?? 'station'
   const setNdviMode=(ndvi:NonNullable<DashboardView['ndvi']>)=>onBoard({...board,ndvi})
   const [review,setReview]=useState(false)
-  const [profile,setProfile]=useState<'radar'|'cover'|'drivers'>('radar'),[distribution,setDistribution]=useState<'risk'|'eei'>('risk'),[rankMode,setRankMode]=useState<'table'|'chart'>('table')
+  const [profile,setProfile]=useState<'radar'|'cover'|'drivers'>('radar'),[distribution,setDistribution]=useState<'risk'|'eei'>('risk'),[rankMode,setRankMode]=useState<'table'|'chart'>('table'),[flowMode,setFlowMode]=useState<'compare'|'trend'|'monthly'>('compare')
   const root=useRef<HTMLElement>(null)
   useEffect(()=>{const changed=()=>setFull(Boolean(document.fullscreenElement));document.addEventListener('fullscreenchange',changed);return ()=>document.removeEventListener('fullscreenchange',changed)},[])
   useEffect(()=>{
@@ -122,6 +122,17 @@ export function EcologicalDashboard({data,live,year,onYear,selected,onSelect,onA
           <section className="board-panel board-profile"><header><h3><FileCheck2 size={15}/>{selected?.name ?? '站点均值'} · 生态画像</h3></header><div className="board-profile-tabs" role="group" aria-label="生态画像图表"><button type="button" aria-pressed={profile==='radar'} onClick={()=>setProfile('radar')}>功能雷达</button><button type="button" aria-pressed={profile==='cover'} onClick={()=>setProfile('cover')}>覆盖组成</button><button type="button" aria-pressed={profile==='drivers'} onClick={()=>setProfile('drivers')}>风险分量</button></div><ChartData ready={chartsReady} chart={{option:profile==='radar'?charts.radar:profile==='cover'?charts.land:charts.drivers,label:(selected?.name ?? '站点均值')+' 生态画像'}}
             columns={profile==='radar'?['维度',...(charts.radarSeries.length?charts.radarSeries.map(series=>series.name):['指数（0–1）'])]:['指标',profile==='cover'?'占比（%）':'经验分']}
             rows={profile==='radar'?radarDimensions.map((item,index)=>[item.name,...(charts.radarSeries.length?charts.radarSeries.map(series=>fmt(series.value[index],3)):['—'])]):profile==='cover'?charts.cover.map(row=>[row.name,fmt(row.value*100)]):charts.driverValues.map(row=>[row.name,fmt(row.value)])}/><p>{selected && profile!=='cover' && selectedRisk?.score==null?'本站在该年度暂无有效评估资料。 ':''}{profile==='radar'?'六维原始指数 0–1；低干扰 = 1−干扰。代理值不是实测生态功能。':profile==='cover'?'固定背景 · 土地覆盖站点均值或选中站点组成，非流域面积占比':'同年基准的经验敏感性分量；高值用于安排复核，非事件概率'}</p></section>
+          <section className="board-panel board-flow">
+            <header><h3><Waves size={15}/>模型径流对比</h3><div>
+              <button type="button" aria-pressed={flowMode==='compare'} onClick={()=>setFlowMode('compare')}>年度对比</button>
+              <button type="button" aria-pressed={flowMode==='trend'} onClick={()=>setFlowMode('trend')}>历史趋势</button>
+              <button type="button" aria-pressed={flowMode==='monthly'} onClick={()=>setFlowMode('monthly')}>月内季节</button>
+            </div></header>
+            <ChartData ready={chartsReady} chart={{option:flowMode==='compare'?charts.runoffCompare:flowMode==='trend'?charts.runoffTrend:charts.runoffMonthly,label:flowMode==='compare'?activeYear+' 年站点年均流量对比':flowMode==='trend'?'站点年均流量历史趋势':activeYear+' 年月均流量季节曲线',onPick:name=>{if(flowMode==='compare')chooseName(name);else if(flowMode==='trend' && charts.runoffYears.includes(Number(name)))onYear(Number(name));else if(flowMode==='monthly' && charts.runoffStations.includes(name))chooseName(name)}}}
+              columns={flowMode==='compare'?['站点','年均流量（m³/s）','年最低','年最高']:flowMode==='trend'?['年份',...charts.runoffStations.map(station=>station+'年均')]:['月份',...charts.runoffStations.map(station=>station+'月均')]}
+              rows={flowMode==='compare'?charts.runoffCompareRows.map(row=>[<button type="button" onClick={()=>chooseName(row.station)}>{row.station}</button>,fmt(row.mean),fmt(row.min),fmt(row.max)]):flowMode==='trend'?charts.runoffTrendRows.map(row=>[<button type="button" onClick={()=>onYear(row.year)}>{row.year}</button>,...row.values.map(value=>fmt(value))]):charts.runoffMonthlyCompareRows.map(row=>[row.month+' 月',...row.values.map(value=>fmt(value))])}/>
+            <p>{charts.runoffYears.length?`GloFAS v4 模型模拟 · ${charts.runoffStations.length} 个有档案站点 · ${charts.runoffYears[0]}–${charts.runoffYears.at(-1)} 年 · m³/s · 月内季节视图随 ${activeYear} 年切换 · 不是水文站实测`:'当前服务版本没有可用径流档案。'}</p>
+          </section>
         </>:<section className="board-panel dashboard-map"><header><h3><MapPin size={15}/>流域三维模型与研究站点</h3><div role="group" aria-label="大屏地图指标"><button type="button" aria-pressed={mapMetric==='risk'} onClick={()=>setMapMetric('risk')}>风险分级</button><button type="button" aria-pressed={mapMetric==='ndvi'} onClick={()=>setMapMetric('ndvi')}>植被 NDVI</button></div><label className="board-map-online"><input type="checkbox" checked={online} onChange={event=>onOnline(event.target.checked)}/>在线增强</label></header><div className="dashboard-map-surface"><Suspense fallback={<p role="status">正在准备流域三维模型…</p>}><TerrainMap config={data.map} stations={data.stations} selected={selected} scene="dashboard" relief rivers border expanded entire={false} onSelect={choose} marks={marks} sampledBasinIds={report?.summary.sampledBasinIds} stationIds={level==='全部'?undefined:visible.map(row=>row.station.id)} focusTick={focusTick} online={online} flat={flat} onFlatChange={setFlat} initialModel={model} onModelChange={setModel} drawing={false} onBounds={()=>{}}/></Suspense>{selected && <div className="dashboard-map-selection"><b>{selected.name}</b><span>{selectedRisk?.level ?? '无法评估'} · {fmt(selectedRisk?.score)} 分</span><button type="button" onClick={()=>onAssess(selected.id,activeYear)}>查看评估依据</button></div>}</div><footer className="dashboard-map-legend">{mapMetric==='risk'?Object.entries(riskPalette).map(([name,color])=><span key={name}><i style={{background:color}}/>{name}</span>):<span>NDVI 为年度遥感证据，点选查看数值</span>}{report && <><span><i className="basin-sampled-key"/>有有效研究站的边界</span><span><i className="basin-unsampled-key"/>无有效研究站的边界</span></>}</footer></section>}
       </div>
       <aside className="board-side">
