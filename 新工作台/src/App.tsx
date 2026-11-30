@@ -131,7 +131,11 @@ export default function App() {
   const live=useLiveStatus()
   const sheet=scene==='methods' || scene==='results'
   const [analysis,setAnalysis]=useState(initialQuery.analysis)
-  const [workspaceView,setWorkspaceView]=useState(new URLSearchParams(window.location.search).has('view')?initialQuery.workspaceView:'map')
+  const [workspaceView,setWorkspaceView]=useState(()=>{
+    const hasView=new URLSearchParams(window.location.search).has('view')
+    if (hasView) return initialQuery.workspaceView
+    return initialQuery.scene==='ecology'?'results':'map'
+  })
   const [forecastBatch,setForecastBatch]=useState(initialQuery.forecastBatch)
   const [forecastDay,setForecastDay]=useState(initialQuery.forecastDay)
   const [forecastStation,setForecastStation]=useState(initialQuery.forecastStation)
@@ -642,7 +646,7 @@ export default function App() {
           <button type="button" onClick={()=>{setEntire(!entire);if(!entire){setExpanded(true);setBorder(true)}}}>{entire?'研究窗口':'查看全流域'}</button>
           <details className="workspace-layers"><summary>图层</summary><div>{([['地形影像',relief,setRelief],['河网',rivers,setRivers],['子流域边界',border,setBorder],['扩展河网',expanded,setExpanded]] as const).map(([label,checked,control])=><label key={label}><input type="checkbox" checked={checked} onChange={event=>control(event.target.checked)}/>{label}</label>)}</div></details>
           {drawing && <span>在地图按住并拖动，或在分析条件中输入范围坐标</span>}</>}/></Suspense>}
-      {sheet && <Suspense fallback={<p className="stage-message">正在读取研究工作区</p>}><ResearchCenter key={scene} mode={scene} status={live.status} error={live.error} report={ecology.report} map={data?.map}
+      {sheet && <Suspense fallback={<p className="stage-message">正在读取研究工作区</p>}><ResearchCenter key={scene} mode={scene} status={live.status} error={live.error} report={ecology.report} map={data?.map} mapView={mapCanvas}
         onNavigate={changeScene} onRefresh={refreshLive} onCorrection={()=>{setAgentTool('correction');setAgentOpen(true)}}/></Suspense>}
       {scene==='data' && archive && <Suspense fallback={<p className="stage-message">正在加载档案</p>}><ArchivePane key={archive.id} dataset={archive} onClose={()=>setArchive(null)}/></Suspense>}
       {!data && <div className="stage-message data-connection-message" role={response?.error?'alert':'status'}><b>{response?.error ? '未能读取研究资料' : '正在加载流域档案'}</b>{response?.error && <><p>{response.detail}</p><button type="button" onClick={()=>{setDataRetry(value=>value+1);live.refresh()}}>重新连接</button></>}</div>}

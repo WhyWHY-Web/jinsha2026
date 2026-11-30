@@ -1,4 +1,4 @@
-import { lazy,Suspense,useEffect,useRef,useState } from 'react'
+import { lazy,Suspense,useEffect,useRef,useState,type ReactNode } from 'react'
 import { Database,Download,FileCheck2,FolderOpen,History,Layers3,RefreshCw,Satellite,SlidersHorizontal,Upload } from 'lucide-react'
 import type { AssessmentReport } from './ecology-types'
 import type { MapConfig, Scene } from './data'
@@ -21,9 +21,9 @@ const observationFreshness=(date:string|undefined)=>{
   const age=Date.now()-Date.parse(date)
   return !Number.isFinite(age) || age< -86_400_000?'时间待核查':age<72*3_600_000?'近三日有资料':'源端延迟'
 }
-export function ResearchCenter({mode,status,error,report,map,onNavigate,onRefresh,onCorrection}: {
+export function ResearchCenter({mode,status,error,report,map,mapView,onNavigate,onRefresh,onCorrection}: {
   mode:'methods'|'results';status:LiveStatus|null;error:string;report:AssessmentReport|null;
-  map?:MapConfig;
+  map?:MapConfig;mapView?:ReactNode;
   onNavigate:(scene:Scene)=>void;onRefresh:()=>Promise<void>;onCorrection?:()=>void
 }) {
   const [managementTab,setManagementTab]=useState<(typeof managementTabs)[number]['id']>('sources')
@@ -107,7 +107,13 @@ export function ResearchCenter({mode,status,error,report,map,onNavigate,onRefres
       setMessage('原始成果 PDF 已导出')
     }catch(error){setMessage(String((error as Error).message))}finally{setBusy(false)}
   }
-  return <section className={'workspace-sheet'+(mode==='methods'?' data-management':'')} aria-label={mode==='methods'?'数据管理':'成果中心'}>
+  return <section className="research-workspace-shell" aria-label={mode==='methods'?'数据管理':'成果中心'}>
+    {mapView && <aside className="research-model-context" aria-label="当前三维模型上下文">
+      <header><div><span className="eyebrow">SPATIAL CONTEXT</span><h2>当前三维模型</h2></div><span>{mode==='methods'?'资料与图层':'成果与证据'}</span></header>
+      <div className="research-model-canvas">{mapView}</div>
+      <p>当前选区、研究站点和图层与其他工作区同步。点选模型中的站点后，可返回态势、监测或生态评估继续分析。</p>
+    </aside>}
+    <section className={'workspace-sheet'+(mode==='methods'?' data-management':'')}>
     <header className="sheet-heading"><div><span className="eyebrow">JINSHA · RESEARCH WORKSPACE</span><h2>{mode==='methods'?'数据管理':'成果中心'}</h2>
       <p>{mode==='methods'?'核对来源与时间，处理质量问题，让每次评估都有依据。':'保存完整输入与结果；历史快照保留原数值，重新计算会生成独立运行。'}</p></div>
       {mode==='methods'?<div className="management-actions"><button type="button" onClick={()=>onCorrection?onCorrection():onNavigate('ecology')}><SlidersHorizontal size={16}/>区域修正与复核</button><button type="button" onClick={()=>void refresh()} disabled={busy || status?.collecting || status?.mode==='snapshot'}><RefreshCw size={16}/>{status?.collecting?'后台采集中…':'检查资料更新'}</button></div>:
@@ -231,6 +237,7 @@ export function ResearchCenter({mode,status,error,report,map,onNavigate,onRefres
         <button type="button" onClick={()=>void deleteRun(selected.id)}>移除本地副本</button></div>
       <p className="research-notice">{document.documentElement.dataset.jinshaMode==='public'?'成果保存在本浏览器。':'成果保存在本机用户状态库，切换启动端口后仍可读取。'}下载完整证据 JSON 可跨设备复核；重开原条件时会核对运行哈希。</p>
     </div>}</div>}
+    </section>
   </section>
 }
 
