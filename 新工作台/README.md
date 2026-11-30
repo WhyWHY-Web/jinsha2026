@@ -1,4 +1,4 @@
-# 金沙江生态研究工作台 0.3.3
+# 金沙江生态研究工作台 0.3.4
 
 同一套产品支持网页使用和 Windows 便携软件启动。工作台围绕“选范围 → 核对资料 → 读取结果 → 保存证据”组织，不需要先理解大量专题图标。
 
@@ -42,7 +42,7 @@ PNG、PDF、保存及复制完成提示在 5 秒后自动收起，也可点击�
 
 页面叠加真实 NDVI 栅格并显示观测时间、有效面积、覆盖、掩膜、处理方法和源影像记录。可下载 GeoTIFF、完整依据 JSON 及 STAC 元数据；本地输出有 SHA-256，源端整文件校验和仅作为来源声明保存，本次窗口读取没有冒称整文件校验。相同影像与资产版本不重复重算，观测日期不因检查而改变。最近检查独立记录覆盖不足、失败或无更新的情况。有效覆盖达到 5% 且成果文件齐备后才更新图层，低覆盖或失败时继续显示最后可用影像。新数据保存到用户运行目录的 `remote-sensing/`。已有本机归档首次启动时自动复制。尚未完成全流域分片及七天连续运行验收。
 
-Windows 便携包自带 Python、rasterio、numpy、requests 和 Pillow。Sentinel-2 新影像检索和计算需要联网。直接运行源码时可用 `JINSHA_GEO_PYTHON` 指定安装了 `tools/requirements-sentinel.txt` 所列依赖的解释器。配置后重启工作台。
+Windows 便携包自带 Python、rasterio、numpy、requests 和 Pillow。Sentinel-2 新影像检索和计算需要联网。直接运行源码时可用 `JINSHA_GEO_PYTHON` 指定安装了 `tools/requirements-sentinel.txt` 所列依赖的解释器。配置后重启工作台。预报源端延迟时，仍在有效期内的批次会以只读图表展示，更新后才可保存正式证据。
 
 现场 / 无人机 CSV 可下载空白模板，先逐行核查再确认导入。`sensor` 记录必须有点坐标；`uav` 记录必须有区域 bbox；时间必须携带时区，单位和数值范围需匹配变量。零值有效，缺测留空；同源同记录不同值进入错误行，不静默覆盖。预览绑定内容与修订号，导入说明及原值保存在用户运行目录的 `field-data/`，已有本机归档首次启动时自动复制。这些记录标注“人工导入，待核查”，单独列于现场资料；GeoTIFF 无人机像元处理和设备协议直连尚未实现。
 
@@ -137,7 +137,7 @@ EOX 在线影像适用于本项目非商业研究，署名和 [CC BY-NC-SA 4.0 �
 导出前先启动最新后端，输出目录必须为空：
 
 ```powershell
-npm.cmd run export:web -- --output ../dist/Jinsha-Workbench-Web-0.3.2 --origin http://127.0.0.1:8732
+npm.cmd run export:web -- --output ../dist/Jinsha-Workbench-Web-0.3.4 --origin http://127.0.0.1:8732
 ```
 
 不传 `--output` 时在 `releases/` 创建带时间戳的独立目录。静态目录应放到 HTTP(S) 服务器，不能直接双击 `index.html` 代替服务。此命令只导出同一产品，不另建展示网站或自动改变既有线上发布。
@@ -146,7 +146,7 @@ Windows 打包使用本机 Python、pip 和 Windows .NET Framework 编译器。�
 
 ```powershell
 python tools/package_windows.py --preflight
-python tools/package_windows.py --output ../dist/Jinsha-Workbench-Windows-x64-0.3.3.zip
+python tools/package_windows.py --output ../dist/Jinsha-Workbench-Windows-x64-0.3.4.zip
 ```
 
 ZIP 内 `BUILD.json` 记录版本、Git 提交、未提交修改标记、构建时间及文件 SHA-256。ZIP 同级生成校验文件。原数据根保持原位；不提交运行 SQLite、采集快照、二进制资料或切片。

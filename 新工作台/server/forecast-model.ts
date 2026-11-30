@@ -4,10 +4,14 @@ const hourMs=3_600_000
 const beijingDate=(time:number)=>new Date(time+8*hourMs).toISOString().slice(0,10)
 export const forecastWindowNote='北京时间。降水、ET₀ 按前一小时区间起点归日，纳入正在进行的整段小时，结束即移出。气温、VPD 使用尚未经过的采样时刻。'
 
+export function forecastViewable(snapshot:ForecastSnapshot, now=Date.now()) {
+  return Date.parse(snapshot.validTo)>now
+    && snapshot.stations.some(station=>Date.parse(station.hours.at(-1)?.time ?? '')>now)
+}
+
 export function forecastUsable(snapshot:ForecastSnapshot, now=Date.now()) {
   return Number.isFinite(Date.parse(snapshot.retrievedAt)) && Date.parse(snapshot.retrievedAt)<=now+300_000
-    && now-Date.parse(snapshot.retrievedAt)<=12*3_600_000 && Date.parse(snapshot.validTo)>now
-    && snapshot.stations.some(station=>Date.parse(station.hours.at(-1)?.time ?? '')>now)
+    && now-Date.parse(snapshot.retrievedAt)<=12*3_600_000 && forecastViewable(snapshot,now)
 }
 
 export function forecastDays(station:ForecastStation, now=Date.now()) {

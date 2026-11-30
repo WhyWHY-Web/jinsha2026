@@ -3,7 +3,7 @@ import { mkdtemp,mkdir,writeFile,rm,readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname,join,resolve } from 'node:path'
 import { createLiveService,parseForecast,parseGhcn } from '../server/live.ts'
-import { analyzeForecast,forecastDays,forecastUsable } from '../server/forecast-model.ts'
+import { analyzeForecast,forecastDays,forecastUsable,forecastViewable } from '../server/forecast-model.ts'
 import { forecastEvidence,verifySaved } from '../src/saved-runs.ts'
 import { assessmentDigest } from '../server/assessment-integrity.ts'
 import { readViewQuery } from '../src/view-query.ts'
@@ -19,7 +19,9 @@ assert.equal(snapshot.issuedAt,null)
 assert.equal(snapshot.stations[0].hours.length,168)
 assert.equal(snapshot.stations[0].hours[0].precipitation,0)
 assert.equal(forecastUsable(snapshot,now),true)
+assert.equal(forecastViewable(snapshot,now),true)
 assert.equal(forecastUsable(snapshot,now+13*3600000),false)
+assert.equal(forecastViewable(snapshot,now+13*3600000),true)
 const second={...station,id:'second',name:'Second grid'},third={...station,id:'third',name:'Third grid'}
 const regionalSnapshot=parseForecast([grid,grid,grid],[station,second,third],new Date(now).toISOString())
 const regional=analyzeForecast(regionalSnapshot.stations,second.id,'',now)

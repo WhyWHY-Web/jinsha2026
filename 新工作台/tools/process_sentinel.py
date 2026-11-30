@@ -26,7 +26,7 @@ NODATA = -9999.0
 
 
 def progress(stage):
-    print(json.dumps({"stage": stage}, ensure_ascii=False), flush=True)
+    print(json.dumps({"stage": stage}, ensure_ascii=True), flush=True)
 
 
 def validate_bbox(bbox):
@@ -170,7 +170,7 @@ if __name__ == "__main__":
         sys.exit(0)
     try:
         result = process(json.load(sys.stdin))
-        print(json.dumps({"complete":result},ensure_ascii=False,allow_nan=False),flush=True)
+        print(json.dumps({"complete":result},ensure_ascii=True,allow_nan=False),flush=True)
     except Exception as error:
-        print(json.dumps({"error":str(error)},ensure_ascii=False),flush=True)
+        print(json.dumps({"error":str(error)},ensure_ascii=True),flush=True)
         sys.exit(1)

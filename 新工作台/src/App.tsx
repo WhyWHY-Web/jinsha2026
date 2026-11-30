@@ -10,7 +10,7 @@ import type { Dashboard, Dataset, MapLocation, Metric, Point, RseiLayer, Scene, 
 import { readViewQuery, writeViewQuery, type CameraView, type ViewQuery } from './view-query'
 import type { MonitoringScope } from './MonitoringOverview'
 import { useLiveStatus,dateTime,type ForecastReply } from './live-state'
-import { analyzeForecast,forecastUsable } from '../server/forecast-model'
+import { analyzeForecast,forecastUsable,forecastViewable } from '../server/forecast-model'
 import { useDialogFocus } from './dialog-focus'
 import { readMonitoringQuery,writeMonitoringQuery } from './monitoring-data'
 import './styles.css'
@@ -213,12 +213,13 @@ export default function App() {
   const forecastSnapshot=forecast?.data?.snapshot
   const forecastNow=useMemo(()=>Date.now(),[future,live.checkedAt,forecastSnapshot])
   const forecastValid=Boolean(forecastSnapshot && forecastUsable(forecastSnapshot,forecastNow))
+  const forecastView=Boolean(forecastSnapshot && forecastViewable(forecastSnapshot,forecastNow))
   const forecastScoped=useMemo(()=>{
     const ids=new Set(ecology.report?.summary.eligibleStationIds ?? ecology.report?.stations.map(row=>row.id))
     return forecastSnapshot?.stations.filter(row=>ids.has(row.id)) ?? []
   },[forecastSnapshot,ecology.report])
-  const forecastAnalysis=useMemo(()=>forecastValid?analyzeForecast(forecastScoped,forecastStation,forecastDay,forecastNow):null,
-    [forecastValid,forecastScoped,forecastStation,forecastDay,forecastNow])
+  const forecastAnalysis=useMemo(()=>forecastView?analyzeForecast(forecastScoped,forecastStation,forecastDay,forecastNow):null,
+    [forecastView,forecastScoped,forecastStation,forecastDay,forecastNow])
   const forecastDetail=data?.stations.find(row=>row.id===forecastAnalysis?.stationId) ?? null
   const forecastScopeName=ecology.report?.scope.name ?? '当前范围'
   useEffect(() => {
@@ -419,6 +420,7 @@ export default function App() {
     live.refresh()
   }
   async function currentForecastEvidence() {
+    if(!forecastValid) throw new Error('当前批次超过 12 小时未更新，只能只读查看。请先读取最新批次后保存证据。')
     if(!forecastSnapshot || !forecastAnalysis || !forecastAnalysis.days.some(row=>!forecastDay || row.date===forecastDay)) {
       throw new Error('请选择本批次内有覆盖的研究格点和有效日期')
     }
@@ -487,6 +489,7 @@ export default function App() {
     let element = document.querySelector<HTMLElement>('.workbench')
     if (!element || !data || exporting) return
     if(eco && !ecology.report){setExportMessage('请等待本次评估完成后导出');return}
+    if(future && !forecastValid){setExportMessage('当前预报批次只能只读查看。请先读取最新批次后导出正式简报');return}
     if(future && !forecastAnalysis?.days.some(row=>!forecastDay || row.date===forecastDay)){setExportMessage('请选择有预报覆盖的范围和有效日期');return}
     const mapSurface=element.querySelector('.map-surface')
     const mapUnavailable=Boolean(mapSurface && mapSurface.getAttribute('data-map-status') !== 'ready')
@@ -539,7 +542,7 @@ export default function App() {
     onSelectStation={id=>{id?focusById(id):setSelected(null)}} onOpenData={()=>{setAgentOpen(false);changeScene('methods')}}
     onShowAssessment={side==='assistant'?()=>{setAgentOpen(false);changeScene('ecology');setWorkspaceView('map')}:undefined}/>
   const forecastPane=(side:'setup'|'results'|'right'|'summary')=><ForecastPane side={side} ecology={ecology} stations={data?.stations ?? []} reply={forecast?.data?{...forecast.data,sourceStatus:forecastSource ?? forecast.data.sourceStatus}:null} error={forecast?.error ?? false}
-    day={forecastDay} onDay={setForecastDay} scoped={forecastScoped} analysis={forecastAnalysis} usable={forecastValid} onStation={setForecastStation}
+    day={forecastDay} onDay={setForecastDay} scoped={forecastScoped} analysis={forecastAnalysis} usable={forecastView} fresh={forecastValid} onStation={setForecastStation}
     onScope={scope=>{ecology.setScope(scope);setSelectedId(scope.startsWith('station:')?scope.slice(8):null)}} onSave={()=>void saveCurrent()} onEvidence={()=>void downloadForecastEvidence()}
     locked={Boolean(forecastBatch)} onLock={()=>{if(forecastSnapshot)setForecastBatch(forecastSnapshot.id)}} onLatest={()=>{setForecastBatch('');setForecastDay('');setForecastVersion(v=>v+1);live.refresh()}}/>
   const ecologicalTasks=<div className="ecology-tasks">
@@ -617,7 +620,7 @@ export default function App() {
 
         setup={future?forecastPane('setup'):ecologyPane('setup')} results={future?forecastPane('right'):ecologyPane('results')} primaryResults={future?forecastPane('results'):undefined}
         tools={ecologyPane('right')} map={mapCanvas} view={workspaceView} onView={setWorkspaceView} onSave={()=>void saveCurrent()} onExport={kind=>void runExport(kind)} pending={exporting}
-        canSave={future?Boolean(forecastAnalysis?.days.some(row=>!forecastDay || row.date===forecastDay)):Boolean(ecology.report)}
+        canSave={future?forecastValid && Boolean(forecastAnalysis?.days.some(row=>!forecastDay || row.date===forecastDay)):Boolean(ecology.report)}
         onMethods={()=>changeScene('methods')} mapControls={<><button type="button" aria-pressed={drawing} onClick={()=>setDrawing(!drawing)}>{drawing?'取消框选':'地图框选'}</button>
           {eco && <button type="button" aria-pressed={ecology.rseiLayer} onClick={()=>{if(!ecology.rseiYear)ecology.setRseiYear('2025');ecology.setRseiLayer(!ecology.rseiLayer)}}>RSEI · {ecology.rseiMask==='common'?'八期共同覆盖':'当期覆盖'}</button>}
           {eco && ecology.rseiLayer && <span role="status">{ecology.rseiYear} 年 · {ecologicalLayer?.data ? '全流域有效面积 '+format(ecologicalLayer.data.coverageKm2)+' km²' : ecologicalLayer?.error ? '图层读取失败' : '读取图层中'}</span>}

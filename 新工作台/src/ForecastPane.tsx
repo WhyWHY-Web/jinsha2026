@@ -11,11 +11,11 @@ import { downloadForecastCsv } from './forecast-export'
 import { PanelHeader } from './PanelHeader'
 
 type Props={side:'left'|'right'|'setup'|'results'|'summary';ecology:ReturnType<typeof useEcology>;stations:Station[];reply:ForecastReply|null;error:boolean;day:string;locked:boolean;onLock:()=>void;
-  scoped:ForecastStation[];analysis:ForecastAnalysis|null;usable:boolean;
+  scoped:ForecastStation[];analysis:ForecastAnalysis|null;usable:boolean;fresh:boolean;
   onDay:(day:string)=>void;onStation:(id:string)=>void;onScope:(scope:string)=>void;onLatest:()=>void;onSave:()=>void;onEvidence:()=>void;taskControls?:ReactNode}
 const fmt=(value:number|null|undefined)=>value==null?'—':value.toLocaleString('zh-CN',{maximumFractionDigits:2})
 
-export function ForecastPane({side,ecology,stations,reply,error,day,scoped,analysis,usable,onDay,onStation,onScope,onLatest,onSave,onEvidence,taskControls,locked,onLock}:Props) {
+export function ForecastPane({side,ecology,stations,reply,error,day,scoped,analysis,usable,fresh,onDay,onStation,onScope,onLatest,onSave,onEvidence,taskControls,locked,onLock}:Props) {
   const snapshot=reply?.snapshot
   const station=scoped.find(row=>row.id===analysis?.stationId)
   const days=analysis?.days ?? []
@@ -32,9 +32,10 @@ export function ForecastPane({side,ecology,stations,reply,error,day,scoped,analy
   if(side==='summary')return <div className="workspace-summary forecast-summary">
     <b>{scopeName} · 未来气象驱动 · {scoped.length} 个研究格点</b>
     {error && <p role="alert">预报读取失败，请重新读取批次，或在数据管理检查采集状态。</p>}
-    {!usable ? <p role="status">暂无有效预报。批次过期或资料未就绪时停止计算。<button type="button" onClick={onLatest}>读取最新批次</button></p>:<>
+    {!usable ? <p role="status">暂无有效预报。批次已过期或资料未就绪，停止计算。<button type="button" onClick={onLatest}>读取最新批次</button></p>:<>
+      {!fresh && <p className="research-notice" role="status">当前批次仍在预报有效期内，但抓取时间超过 12 小时。以下内容只读展示，更新批次后才能保存或导出正式证据。</p>}
       {period && <div className="workspace-metrics forecast-period-kpis"><div><span>{day || '全部剩余时段'} · 降水</span><strong>{fmt(period.precipitation)}</strong><small>mm · 有效 {period.precipitationCount}/{period.hours}h</small></div><div><span>参考蒸散 ET₀</span><strong>{fmt(period.et0)}</strong><small>mm · 有效 {period.et0Count}/{period.hours}h</small></div><div><span>累计 P−ET₀</span><strong>{fmt(period.balance)}</strong><small>mm · 气象供需差值</small></div><div><span>最高气温</span><strong>{fmt(period.maxTemperature)}</strong><small>°C · 有效 {period.temperatureCount}/{period.instantCount} 个采样</small></div></div>}
-      <div className="forecast-period-controls"><label>查看格点<select disabled={!station} value={station?.id ?? ''} onChange={event=>onStation(event.target.value)}>{!station && <option value="">无覆盖</option>}{scoped.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label><button type="button" onClick={onLatest}>{locked?'解除锁定，跟随最新':'读取最新批次'}</button>{!locked && <button type="button" onClick={onLock}>锁定本批次</button>}</div>
+      <div className="forecast-period-controls"><label>查看格点<select disabled={!station} value={station?.id ?? ''} onChange={event=>onStation(event.target.value)}>{!station && <option value="">无覆盖</option>}{scoped.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label><button type="button" onClick={onLatest}>{locked?'解除锁定，跟随最新':'读取最新批次'}</button>{!locked && <button type="button" disabled={!fresh} onClick={onLock}>锁定本批次</button>}</div>
       {!station && <p>该范围没有研究格点，不能外推预报。</p>}
       {day && !chosen && <p role="alert">所选日期不在本批次剩余有效时段内，请重新选择。</p>}
       <p>{locked?'已锁定批次':'跟随最新发布批次'} · 计算 {dateTime(analysis?.asOf)} · 有效至 {dateTime(snapshot?.validTo)}。</p>
@@ -57,7 +58,7 @@ export function ForecastPane({side,ecology,stations,reply,error,day,scoped,analy
       {snapshot && !usable && <p className="research-error" role="alert">该批次已过期，停止展示未来压力。仍可导出原始快照作复核，请获取新的有效批次。</p>}
       {snapshot && <dl><div><dt>抓取时间</dt><dd>{dateTime(snapshot.retrievedAt)}</dd></div>
         <div><dt>源起报时间</dt><dd>源接口未提供</dd></div><div><dt>有效期</dt><dd>{dateTime(snapshot.validFrom)} 至 {dateTime(snapshot.validTo)}</dd></div>
-        <div><dt>当前来源 / 本批次</dt><dd>{reply.sourceStatus ? freshnessNames[reply.sourceStatus.state] : '离线快照'} · 本批次{usable?'有效':'已失效'}</dd></div></dl>}
+        <div><dt>当前来源 / 本批次</dt><dd>{reply.sourceStatus ? freshnessNames[reply.sourceStatus.state] : '离线快照'} · {fresh?'可保存':'只读回看'}</dd></div></dl>}
     </div></section>}
     {side!=='setup' && usable && <section className="hud research-card"><PanelHeader title="逐日驱动证据" tag={scoped.length+' 个研究格点'}/><div className="research-content">
       {!station ? <p>该范围没有研究格点，不能外推预报。请改选有资料的站点或区域。</p> : <>
@@ -103,8 +104,8 @@ export function ForecastPane({side,ecology,stations,reply,error,day,scoped,analy
       <p>核查对象：{station?.name ?? ecology.report?.scope.name ?? '当前范围'}。有效日期：{chosen?.date ?? (usable && station?'全部剩余有效时段':'尚无有效时段')}。</p>
       <ul><li>对照实测雨量、温湿度与站点海拔，检查格点偏差。</li><li>采集土壤含水量、林冠状态及照片，核对水分线索。</li><li>有明显降水时，叠加坡地背景并核对现场；不据此判定滑坡。</li></ul>
       {station && <p>实际模型格点：{station.grid.lon.toFixed(3)}°E，{station.grid.lat.toFixed(3)}°N；高程 {fmt(station.grid.elevation)} m。研究站海拔 {fmt(station.elevation)} m。</p>}
-      <div className="research-actions"><button disabled={!hasSelection} type="button" onClick={onSave}>保存预报证据</button>
-        <button disabled={!hasSelection} type="button" onClick={onEvidence}><Download size={14}/>完整证据 JSON</button>
+      <div className="research-actions"><button disabled={!hasSelection || !fresh} type="button" onClick={onSave}>保存预报证据</button>
+        <button disabled={!hasSelection || !fresh} type="button" onClick={onEvidence}><Download size={14}/>完整证据 JSON</button>
         {snapshot && !usable && <button type="button" onClick={()=>downloadText('金沙江-气象原始批次-'+snapshot.id+'.json',JSON.stringify(snapshot,null,2))}><Download size={14}/>原始批次 JSON</button>}</div>
     </div></section>
   </>
