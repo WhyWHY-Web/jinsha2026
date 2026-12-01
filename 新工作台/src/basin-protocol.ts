@@ -1,7 +1,7 @@
 import { addProtocol, removeProtocol } from 'maplibre-gl'
 import type { FeatureCollection, LineString, MultiLineString, MultiPolygon, Polygon } from 'geojson'
 import type { MapConfig } from './data'
-import { mercator, modelBoundary } from './basin-model'
+import { mercator, modelBoundary, modelFitPoints } from './basin-model'
 import { createTileCache } from './basin-tile-cache'
 import { basinTileRenderer } from './basin-tile-client'
 
@@ -12,10 +12,12 @@ export async function basinProtocol(config:MapConfig,signal:AbortSignal) {
   const [response,riverResponse]=await Promise.all([fetch(config.basinUrl,{signal}),fetch(config.riverUrl,{signal})])
   if(!response.ok)throw new Error('真实流域边界未能读取')
   if(!riverResponse.ok)throw new Error('真实河网未能读取')
-  const [collection,riverCollection]=await Promise.all([
-    response.json() as Promise<FeatureCollection<Polygon|MultiPolygon>>,
-    riverResponse.json() as Promise<FeatureCollection<LineString|MultiLineString>>
-  ])
+  const [boundaryText,riverText]=await Promise.all([response.text(),riverResponse.text()])
+  const collection=JSON.parse(boundaryText) as FeatureCollection<Polygon|MultiPolygon>
+  const riverCollection=JSON.parse(riverText) as FeatureCollection<LineString|MultiLineString>
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(boundaryText+'\n'+riverText))
+  signal.throwIfAborted()
+  const geometryKey=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('')
   const {polygons,bounds}=modelBoundary(collection)
   const lines=riverCollection.features.flatMap(feature=>(feature.geometry.type==='LineString'?[feature.geometry.coordinates]:feature.geometry.coordinates).map(line=>{
     const points=line.map(([lon,lat])=>mercator(lon,lat)),extent=[Infinity,Infinity,-Infinity,-Infinity]
@@ -26,8 +28,6 @@ export async function basinProtocol(config:MapConfig,signal:AbortSignal) {
   const url=(kind:string)=>`${scheme}://${kind}/{z}/{x}/{y}`
   const renderer=basinTileRenderer(polygons,lines)
   const lifetime=new AbortController()
-  const revision=(response:Response)=>response.headers.get('etag') ?? response.headers.get('last-modified') ?? scheme
-  const geometryKey=JSON.stringify([config.basinUrl,revision(response),config.riverUrl,revision(riverResponse)])
   addProtocol(scheme,async (request,controller)=>{
     const requestSignal=AbortSignal.any([controller.signal,lifetime.signal])
     const match=/^\w[\w-]*:\/\/(dem|local|imagery|rivers)\/(\d+)\/(\d+)\/(\d+)$/.exec(request.url)
@@ -40,5 +40,5 @@ export async function basinProtocol(config:MapConfig,signal:AbortSignal) {
     requestSignal.throwIfAborted()
     return {data}
   })
-  return {url,bounds,collection,dispose:()=>{lifetime.abort();removeProtocol(scheme);renderer.dispose()}}
+  return {url,bounds,fitPoints:modelFitPoints(polygons),dispose:()=>{lifetime.abort();removeProtocol(scheme);renderer.dispose()}}
 }

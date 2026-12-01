@@ -2,6 +2,7 @@ import type { FeatureCollection, MultiPolygon, Polygon, Position } from 'geojson
 
 export type ModelPolygon = { rings: [number, number][][]; bounds: number[] }
 export const MODEL_FLOOR = -2000
+export const MODEL_DETAIL_ZOOM = 8
 
 export function mercator(lon:number, lat:number):[number,number] {
   return [(lon+180)/360, (1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2]
@@ -34,6 +35,22 @@ export function modelBoundary(collection:FeatureCollection<Polygon|MultiPolygon>
 export function tilePolygons(polygons:ModelPolygon[],z:number,x:number,y:number) {
   const scale=2**z
   return polygons.filter(({bounds:b})=>b[0]<=(x+1)/scale && b[2]>=x/scale && b[1]<=(y+1)/scale && b[3]>=y/scale)
+}
+
+// Camera fitting needs only the outer convex hull; clipping keeps every original vertex.
+export function modelFitPoints(polygons:ModelPolygon[]) {
+  const points=polygons.flatMap(polygon=>polygon.rings[0]).sort((a,b)=>a[0]-b[0] || a[1]-b[1])
+  const cross=(a:number[],b:number[],c:number[])=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+  const half=(ordered:typeof points)=>{
+    const hull:typeof points=[]
+    for(const point of ordered) {
+      while(hull.length>1 && cross(hull[hull.length-2],hull[hull.length-1],point)<=0)hull.pop()
+      hull.push(point)
+    }
+    return hull.slice(0,-1)
+  }
+  return [...half(points),...half(points.slice().reverse())].map(([x,y])=>
+    [x*360-180,Math.atan(Math.sinh(Math.PI*(1-2*y)))*180/Math.PI] as [number,number])
 }
 
 // Keep every in-basin Terrarium sample intact; the flat display floor is outside the basin only.

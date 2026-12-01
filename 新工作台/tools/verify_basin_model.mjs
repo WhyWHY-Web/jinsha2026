@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { cutElevation,mercator,modelBoundary,MODEL_FLOOR,tilePolygons } from '../src/basin-model.ts'
+import { cutElevation,mercator,modelBoundary,modelFitPoints,MODEL_DETAIL_ZOOM,MODEL_FLOOR,tilePolygons } from '../src/basin-model.ts'
 import { modelTile } from '../server/model-terrain.ts'
 import { readViewQuery,writeViewQuery } from '../src/view-query.ts'
 import { createTileCache } from '../src/basin-tile-cache.ts'
@@ -10,6 +10,14 @@ const ring=[[97,26],[100,26],[100,30],[97,30],[97,26]],hole=[[98,27],[99,27],[99
 const shape=modelBoundary({type:'FeatureCollection',features:[{type:'Feature',properties:{},geometry:{type:'MultiPolygon',coordinates:[[ring,hole]]}}]})
 assert.deepEqual(shape.bounds,[97,26,100,30])
 assert.equal(shape.polygons[0].rings.length,2,'保留原始边界孔洞')
+assert.equal(MODEL_DETAIL_ZOOM,8,'全流域视角不请求在线细节')
+const denseShape=modelBoundary({type:'FeatureCollection',features:[{type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[[
+  ...Array.from({length:1000},(_,i)=>[97+3*i/1000,26]),[100,26],[100,30],[97,30],[97,26]
+]]}}]})
+const fit=modelFitPoints(denseShape.polygons)
+assert.equal(fit.length,4,'相机只投影凸包，密集边界不逐点重复投影')
+assert.ok(fit.every(([lon,lat])=>[97,100].includes(lon) && Math.min(Math.abs(lat-26),Math.abs(lat-30))<1e-10))
+assert.equal(denseShape.polygons[0].rings[0].length,1004,'相机优化不简化实际裁剪边界')
 const [x,y]=mercator(98,27).map(value=>Math.floor(value*128))
 assert.equal(tilePolygons(shape.polygons,7,x,y).length,1)
 assert.equal(tilePolygons(shape.polygons,7,0,0).length,0)

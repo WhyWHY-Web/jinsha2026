@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Compass, LocateFixed, Maximize, Minus, Plus } from 'lucide-react'
 import { Map as MapLibreMap, Marker, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource, type StyleSpecification, type PaddingOptions } from 'maplibre-gl'
 import type { FeatureCollection, Point as GeoPoint } from 'geojson'
@@ -8,6 +8,7 @@ import type { MapConfig, MapLocation, RseiLayer, Scene, Station, StationMark } f
 import { compactLabel } from './map-labels'
 import type { CameraView } from './view-query'
 import { basinProtocol } from './basin-protocol'
+import { MODEL_DETAIL_ZOOM } from './basin-model'
 import './basin-model.css'
 
 setWorkerUrl(terrainWorker)
@@ -36,13 +37,10 @@ function fitBasinModel(instance:MapLibreMap, boundary:Awaited<ReturnType<typeof 
   // Recheck the actual silhouette after recentering because perspective changes its screen extent.
   for(let pass=0;pass<3;pass++) {
     const extent=[Infinity,Infinity,-Infinity,-Infinity]
-    for(const feature of boundary.collection.features) {
-      const polygons=feature.geometry.type==='Polygon'?[feature.geometry.coordinates]:feature.geometry.coordinates
-      for(const polygon of polygons)for(const [lon,lat] of polygon[0]) {
-        const point=instance.project([lon,lat])
-        extent[0]=Math.min(extent[0],point.x);extent[1]=Math.min(extent[1],point.y)
-        extent[2]=Math.max(extent[2],point.x);extent[3]=Math.max(extent[3],point.y)
-      }
+    for(const [lon,lat] of boundary.fitPoints) {
+      const point=instance.project([lon,lat])
+      extent[0]=Math.min(extent[0],point.x);extent[1]=Math.min(extent[1],point.y)
+      extent[2]=Math.max(extent[2],point.x);extent[3]=Math.max(extent[3],point.y)
     }
     const scale=Math.min(canvas.clientWidth*.90/(extent[2]-extent[0]),canvas.clientHeight*.80/(extent[3]-extent[1]))
     const zoom=Math.min(12,instance.getZoom()+Math.log2(Math.max(.1,scale)))
@@ -52,7 +50,7 @@ function fitBasinModel(instance:MapLibreMap, boundary:Awaited<ReturnType<typeof 
   instance.setMinZoom(instance.getZoom())
 }
 
-export function TerrainMap({ config, stations, selected, scene, relief, rivers, border, expanded, onSelect, vegetation, entire, marks, metricMarks, stationIds, location,
+export function TerrainMap({ config:mapConfig, stations, selected, scene, relief, rivers, border, expanded, onSelect, vegetation, entire, marks, metricMarks, stationIds, location,
   basinId, onBasin, rsei, sampledBasinIds, focusTick, compare, initialView, onViewChange,
   online,flat,onFlatChange,drawing,bbox,onBounds,raster,initialModel=true,onModelChange }: {
   config: MapConfig, stations: Station[], selected: Station | null, scene: Scene, relief: boolean,
@@ -65,6 +63,8 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
   raster?:{url:string;bounds:number[]}
   initialModel?:boolean;onModelChange?:(value:boolean)=>void
 }) {
+  const configKey=JSON.stringify(mapConfig)
+  const config=useMemo(()=>mapConfig,[configKey])
   const ref = useRef<HTMLDivElement>(null)
   const map = useRef<MapLibreMap | null>(null)
   const readyMap = useRef<MapLibreMap | null>(null)
@@ -99,9 +99,11 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
   const [modelReady,setModelReady]=useState(false)
   const [modelError,setModelError]=useState('')
   const [modelDemFailed,setModelDemFailed]=useState(false)
+  const [modelDemReady,setModelDemReady]=useState(false)
   const [modelImageFailed,setModelImageFailed]=useState(false)
-  const modelElevationSource=online && config.modelTerrain && !modelDemFailed?'model-dem':config.regionalTerrain?'model-local':null
-  const modelImagery=Boolean(online && relief && config.onlineImagery && !modelImageFailed)
+  const modelDetail=online && zoomLevel>=MODEL_DETAIL_ZOOM
+  const modelElevationSource=modelDetail && modelDemReady && config.modelTerrain && !modelDemFailed?'model-dem':config.regionalTerrain?'model-local':null
+  const modelImagery=Boolean(modelDetail && relief && config.onlineImagery && !modelImageFailed)
   const mapImagery=Boolean(online && relief && config.onlineImagery && !onlineFailed && zoomLevel>=7)
   const [exaggeration,setExaggeration]=useState(1)
   const [modelTopDown,setModelTopDown]=useState(false)
@@ -113,7 +115,7 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
 
   useEffect(() => {
     if (!ref.current) return
-    setStatus('loading');setOnlineFailed(false);setLayerError('');setModelReady(false);setModelDemFailed(false);setModelImageFailed(false)
+    setStatus('loading');setOnlineFailed(false);setLayerError('');setModelReady(false);setModelDemFailed(false);setModelDemReady(false);setModelImageFailed(false)
     const [west,south,east,north] = config.bounds
     const contextImage = config.context && {
       type:'image' as const, url:config.context.url,
@@ -183,14 +185,17 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
     }
     map.current = instance
     readyMap.current = null
+    instance.on('sourcedata',event=>{
+      if(event.sourceId==='model-dem' && event.coord && event.isSourceLoaded)setModelDemReady(true)
+    })
     instance.on('error',event=>{
       const sourceId=(event as typeof event & {sourceId?:string}).sourceId
       const message=String(event.error?.message ?? '')
       if(sourceId?.startsWith('model-')) {
-        if(sourceId==='model-dem' || sourceId==='model-shade')setModelDemFailed(true)
+        if(sourceId==='model-dem'){setModelDemFailed(true);setModelDemReady(false)}
         if(sourceId==='model-imagery')setModelImageFailed(true)
         setModelError(sourceId==='model-imagery'?'在线影像暂不可用，已恢复内置高程晕渲。':
-          sourceId==='model-dem' || sourceId==='model-shade'?'在线高程暂不可用，已改用内置高程。':'部分内置模型资料未能读取。')
+          sourceId==='model-dem'?'在线高程暂不可用，继续使用内置高程。':'部分内置模型资料未能读取。')
         return
       }
       if(sourceId==='detail-imagery' || message.includes('tiles.maps.eox.at')) {
@@ -318,17 +323,16 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
       modelData.current=result
       if(config.modelTerrain) {
         instance.addSource('model-dem',{type:'raster-dem',tiles:[result.url('dem')],tileSize:256,minzoom:5,maxzoom:config.modelTerrain.maxZoom,encoding:'terrarium',bounds:result.bounds})
-        instance.addSource('model-shade',{type:'raster-dem',tiles:[result.url('dem')],tileSize:256,minzoom:5,maxzoom:config.modelTerrain.maxZoom,encoding:'terrarium',bounds:result.bounds})
       }
       if(config.regionalTerrain)instance.addSource('model-local',{type:'raster-dem',tiles:[result.url('local')],tileSize:256,minzoom:5,maxzoom:7,encoding:'terrarium',bounds:result.bounds})
       instance.addSource('model-rivers',{type:'raster',tiles:[result.url('rivers')],tileSize:256,minzoom:5,maxzoom:13,bounds:result.bounds})
       instance.addLayer({id:'model-rivers',type:'raster',source:'model-rivers',layout:{visibility:'none'},paint:{'raster-fade-duration':0}})
       const shade={'hillshade-exaggeration':.42,'hillshade-shadow-color':'#172821','hillshade-highlight-color':'#e5dfc3','hillshade-illumination-direction':315}
-      if(config.modelTerrain)instance.addLayer({id:'model-hillshade',type:'hillshade',source:'model-shade',layout:{visibility:'none'},paint:shade},'basin-tint')
+      if(config.modelTerrain)instance.addLayer({id:'model-hillshade',type:'hillshade',source:'model-dem',minzoom:MODEL_DETAIL_ZOOM,layout:{visibility:'none'},paint:shade},'basin-tint')
       if(config.regionalTerrain)instance.addLayer({id:'model-local-shade',type:'hillshade',source:'model-local',layout:{visibility:'none'},paint:shade},'basin-tint')
       if(config.onlineImagery) {
         instance.addSource('model-imagery',{type:'raster',tiles:[result.url('imagery')],tileSize:256,minzoom:5,maxzoom:config.onlineImagery.maxZoom,bounds:result.bounds})
-        instance.addLayer({id:'model-imagery',type:'raster',source:'model-imagery',layout:{visibility:'none'},paint:{'raster-fade-duration':120}},'basin-tint')
+        instance.addLayer({id:'model-imagery',type:'raster',source:'model-imagery',minzoom:MODEL_DETAIL_ZOOM,layout:{visibility:'none'},paint:{'raster-fade-duration':120}},'basin-tint')
       }
       setModelReady(true)
     }).catch(error=>{if(!controller.signal.aborted)setModelError(error instanceof Error?error.message:'流域模型加载失败')})
@@ -397,7 +401,7 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
     instance.setPaintProperty('relief','hillshade-exaggeration',relief ? .1 : .35)
     if(instance.getLayer('detail-imagery'))instance.setLayoutProperty('detail-imagery','visibility',!model && relief && online && !onlineFailed?'visible':'none')
     if(instance.getLayer('model-imagery'))instance.setLayoutProperty('model-imagery','visibility',model && modelReady && modelImagery?'visible':'none')
-    if(instance.getLayer('model-hillshade'))instance.setLayoutProperty('model-hillshade','visibility',model && modelReady && modelElevationSource==='model-dem'?'visible':'none')
+    if(instance.getLayer('model-hillshade'))instance.setLayoutProperty('model-hillshade','visibility',model && modelReady && modelDetail && !modelDemFailed?'visible':'none')
     if(instance.getLayer('model-local-shade'))instance.setLayoutProperty('model-local-shade','visibility',model && modelReady && modelElevationSource==='model-local'?'visible':'none')
     if(instance.getLayer('model-rivers')) {
       instance.setLayoutProperty('model-rivers','visibility',model && modelReady && rivers?'visible':'none')
@@ -420,7 +424,7 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
     instance.setPaintProperty('river-core','line-color',['case',['==',['get','role'],'main'],core,'#4aa9cc'])
     instance.setPaintProperty('river-glow','line-color',glow)
     instance.setPaintProperty('river-flow','line-color',core)
-  },[status, scene, relief, rivers, border, expanded, config.expandedRiverUrl,online,onlineFailed,model,modelReady,modelImagery,modelElevationSource])
+  },[status, scene, relief, rivers, border, expanded, config.expandedRiverUrl,online,onlineFailed,model,modelReady,modelImagery,modelElevationSource,modelDetail,modelDemFailed])
 
   useEffect(()=>{
     const instance=map.current
@@ -617,7 +621,7 @@ export function TerrainMap({ config, stations, selected, scene, relief, rivers, 
       {mapHint && <small role="status" className="map-control-hint">{mapHint}</small>}
     </div>
     {model ? <details className="map-source-note basin-model-source" open={modelError?true:undefined}><summary><b>{modelImagery?'真实 DEM · EOX 2024 合成影像':modelElevationSource==='model-dem'?'在线高程 · DEM 晕渲':'内置高程 · DEM 晕渲'} · 垂直 {exaggeration}×</b><span>数据与精度</span></summary><div>
-      <span>{modelElevationSource==='model-dem'?'在线高程瓦片最高 14 级。':'内置区域高程瓦片最高 7 级，可查看流域整体起伏。'}底座为展示切面。</span>
+      <span>{modelElevationSource==='model-dem'?'在线高程瓦片最高 14 级。':'先用内置区域高程显示完整流域，放大后按需加载在线细节；离线保持本地地形。'}底座为展示切面。</span>
       <a href="https://www.mapzen.com/rights/" target="_blank" rel="noreferrer">高程资料 · Mapzen Terrarium / SRTM 等</a>
       {modelImagery && <a href="https://cloudless.eox.at/documentation/license" target="_blank" rel="noreferrer">EOxCloudless by EOX · Contains modified Copernicus Sentinel data 2024 · CC BY-NC-SA 4.0</a>}
       {modelReady && modelError && (online || !modelDemFailed && !modelImageFailed) && <span role="status">{modelError}<button type="button" onClick={()=>setRetry(v=>v+1)}>重试模型</button></span>}
