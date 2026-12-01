@@ -72,10 +72,16 @@ def framework_csc():
 
 
 def compile_launcher(path):
+    framework = framework_csc().parent
     execute([
         framework_csc(), "/nologo", "/target:winexe", "/platform:x64", "/optimize+",
         "/codepage:65001", "/reference:System.Windows.Forms.dll", "/reference:System.Drawing.dll",
-        f"/out:{path}", WORKBENCH / "tools" / "WindowsLauncher.cs",
+        "/reference:System.Xaml.dll",
+        *[f"/reference:{framework / 'WPF' / name}" for name in ("PresentationFramework.dll", "PresentationCore.dll", "WindowsBase.dll")],
+        f"/win32icon:{WORKBENCH / 'tools/launcher.ico'}", f"/win32manifest:{WORKBENCH / 'tools/Launcher.manifest'}",
+        f"/resource:{WORKBENCH / 'tools/LauncherWindow.xaml'},Jinsha.Launcher.xaml",
+        f"/resource:{WORKBENCH / 'tools/launcher.ico'},Jinsha.Launcher.ico",
+        f"/out:{path}", WORKBENCH / "tools" / "WindowsLauncher.cs", WORKBENCH / "tools" / "LauncherWindow.cs",
     ])
 
 

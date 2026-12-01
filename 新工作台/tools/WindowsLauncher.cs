@@ -13,7 +13,7 @@ using System.Windows.Forms;
 
 internal static class WindowsLauncher
 {
-    private const string Title = "金沙江生态评估工作台";
+    internal const string Title = "金沙江生态评估工作台";
     private const int DefaultPort = 8732;
 
     [STAThread]
@@ -21,54 +21,51 @@ internal static class WindowsLauncher
     {
         bool selfTest = args.Length == 1 && args[0] == "--self-test";
         string package = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory);
-        string state = selfTest ? Environment.GetEnvironmentVariable("JINSHA_LAUNCHER_TEST_STATE") : null;
+        string state = Environment.GetEnvironmentVariable("JINSHA_LAUNCHER_TEST_STATE");
         if (String.IsNullOrWhiteSpace(state))
             state = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "JinshaWorkbench");
 
         try
         {
+            string location = Path.Combine(package, "workbench.path");
+            if (File.Exists(location)) package = Path.GetFullPath(File.ReadAllText(location, Encoding.UTF8).Trim());
             Directory.CreateDirectory(state);
-            string packageKey = PackageKey(package);
+            string packageKey = PackageKey(package + "|" + state);
             string marker = Path.Combine(state, "launcher-" + packageKey + ".port");
             string log = Path.Combine(state, "launcher-" + packageKey + ".log");
             using (var mutex = new Mutex(false, @"Local\JinshaWorkbench-" + packageKey))
+            using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\JinshaWorkbench-" + packageKey + "-show"))
             {
                 bool primary;
                 try { primary = mutex.WaitOne(0); }
                 catch (AbandonedMutexException) { primary = true; }
                 if (!primary)
                 {
-                    int existing = WaitForExisting(marker);
-                    if (!selfTest) OpenBrowser(existing);
+                    if (selfTest) throw new InvalidOperationException("同一测试目录已有启动器运行。");
+                    show.Set();
                     return 0;
                 }
 
                 try
                 {
                     File.Delete(marker);
+                    if (!selfTest)
+                    {
+                        Application.EnableVisualStyles();
+                        new LauncherWindow(package, state, marker, log, show).Run();
+                        return 0;
+                    }
                     using (var service = StartService(package, state, log))
                     {
                         string address = Address(service.Port);
                         VerifyWorkbench(address);
-                        if (selfTest)
+                        string evidence = Environment.GetEnvironmentVariable("JINSHA_LAUNCHER_TEST_EVIDENCE");
+                        if (!String.IsNullOrEmpty(evidence))
                         {
-                            string evidence = Environment.GetEnvironmentVariable("JINSHA_LAUNCHER_TEST_EVIDENCE");
-                            if (!String.IsNullOrEmpty(evidence))
-                            {
-                                Verify(address, "/api/evidence", evidence);
-                                Verify(address, "/api/field-data", "\"recordId\":\"portable-test\"");
-                            }
-                            File.WriteAllText(Path.Combine(state, "self-test-result.txt"), address, Encoding.UTF8);
-                            return 0;
+                            Verify(address, "/api/evidence", evidence);
+                            Verify(address, "/api/field-data", "\"recordId\":\"portable-test\"");
                         }
-
-                        File.WriteAllText(marker, service.Port.ToString(CultureInfo.InvariantCulture) + " " + service.Instance, Encoding.ASCII);
-                        Application.EnableVisualStyles();
-                        using (var tray = new WorkbenchTray(service, address))
-                        {
-                            OpenBrowser(service.Port);
-                            Application.Run(tray);
-                        }
+                        File.WriteAllText(Path.Combine(state, "self-test-result.txt"), address, Encoding.UTF8);
                     }
                 }
                 finally
@@ -105,7 +102,7 @@ internal static class WindowsLauncher
         }
     }
 
-    private static string Address(int port)
+    internal static string Address(int port)
     {
         return "http://127.0.0.1:" + port.ToString(CultureInfo.InvariantCulture);
     }
@@ -120,7 +117,7 @@ internal static class WindowsLauncher
         throw new InvalidOperationException("数据接口返回了不匹配的内容 " + route + "。请核对包内版本。");
     }
 
-    private static void VerifyWorkbench(string address)
+    internal static void VerifyWorkbench(string address)
     {
         string html;
         try { html = Get(address + "/", 5000); }
@@ -170,7 +167,7 @@ internal static class WindowsLauncher
         }
     }
 
-    private static bool IsReady(int port, string instance)
+    internal static bool IsReady(int port, string instance)
     {
         try
         {
@@ -182,7 +179,7 @@ internal static class WindowsLauncher
         catch (IOException) { return false; }
     }
 
-    private static void OpenBrowser(int port, string path = "/")
+    internal static void OpenBrowser(int port, string path = "/")
     {
         string address = Address(port) + path;
         try { Process.Start(new ProcessStartInfo(address) { UseShellExecute = true }); }
@@ -191,25 +188,6 @@ internal static class WindowsLauncher
             MessageBox.Show("请在浏览器中打开此地址\r\n" + address, Title,
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
-    }
-
-    private static int WaitForExisting(string marker)
-    {
-        var timer = Stopwatch.StartNew();
-        while (timer.Elapsed.TotalSeconds < 18)
-        {
-            int port;
-            try
-            {
-                var parts = File.Exists(marker) ? File.ReadAllText(marker).Split(' ') : new string[0];
-                if (parts.Length == 2 && Int32.TryParse(parts[0], out port)
-                    && port >= DefaultPort && port < DefaultPort + 30 && IsReady(port, parts[1]))
-                    return port;
-            }
-            catch (IOException) { }
-            Thread.Sleep(120);
-        }
-        throw new InvalidOperationException("工作台正在启动。请稍后再打开，或在任务栏通知区域退出后重试。");
     }
 
     private static bool CanBind(int port)
@@ -225,14 +203,16 @@ internal static class WindowsLauncher
         finally { listener.Stop(); }
     }
 
-    private static LocalService StartService(string package, string state, string log)
+    internal static LocalService StartService(string package, string state, string log)
     {
-        string application = Path.Combine(package, "app");
-        string runtime = Path.Combine(package, "runtime", "node.exe");
-        string source = Path.Combine(package, "sources");
-        foreach (string relative in new [] { "runtime/node.exe", "app/server/index.ts", "app/dist/index.html", "sources/data/stations.json" })
-            if (!File.Exists(Path.Combine(package, relative)))
-                throw new InvalidOperationException("缺少 " + relative + "。请完整解压 ZIP，再运行启动程序。");
+        bool repository = File.Exists(Path.Combine(package, "server", "index.ts"));
+        string application = repository ? package : Path.Combine(package, "app");
+        string runtime = repository ? FindNode() : Path.Combine(package, "runtime", "node.exe");
+        string source = repository ? Path.GetFullPath(Path.Combine(package, "..", "系统")) : Path.Combine(package, "sources");
+        foreach (string file in new [] { runtime, Path.Combine(application, "server", "index.ts"),
+            Path.Combine(application, "dist", "index.html"), Path.Combine(source, "data", "stations.json") })
+            if (!File.Exists(file))
+                throw new InvalidOperationException("找不到必要文件：" + file + "。请恢复产品目录，或重新构建工作台。");
 
         for (int port = DefaultPort; port < DefaultPort + 30; port++)
         {
@@ -273,7 +253,19 @@ internal static class WindowsLauncher
         throw new InvalidOperationException("本机端口 8732 至 8761 已被占用。");
     }
 
-    private sealed class LocalService : IDisposable
+    private static string FindNode()
+    {
+        string hint = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "node.path");
+        if (File.Exists(hint)) return File.ReadAllText(hint, Encoding.UTF8).Trim();
+        foreach (string directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
+        {
+            string candidate = Path.Combine(directory.Trim('"'), "node.exe");
+            if (File.Exists(candidate)) return candidate;
+        }
+        throw new InvalidOperationException("未找到 Node.js 24，请重新运行桌面启动器安装脚本。");
+    }
+
+    internal sealed class LocalService : IDisposable
     {
         private readonly Process process;
         private readonly string log;
@@ -311,6 +303,11 @@ internal static class WindowsLauncher
                 if (output.Length < 32768) output.AppendLine(args.Data);
         }
 
+        internal void FlushLog()
+        {
+            lock (output) File.WriteAllText(log, output.ToString(), Encoding.UTF8);
+        }
+
         public void Dispose()
         {
             try
@@ -323,48 +320,11 @@ internal static class WindowsLauncher
             finally
             {
                 process.Dispose();
-                try { lock (output) File.WriteAllText(log, output.ToString(), Encoding.UTF8); }
+                try { FlushLog(); }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
             }
         }
     }
 
-    private sealed class WorkbenchTray : ApplicationContext
-    {
-        private readonly NotifyIcon icon;
-        private readonly System.Windows.Forms.Timer timer;
-
-        internal WorkbenchTray(LocalService service, string address)
-        {
-            var menu = new ContextMenu(new[]{
-                new MenuItem("在浏览器打开", delegate { OpenBrowser(service.Port); }),
-                new MenuItem("查看已存成果", delegate { OpenBrowser(service.Port, "/?scene=results"); }),
-                new MenuItem("退出工作台", delegate { ExitThread(); })
-            });
-            icon = new NotifyIcon { Icon = SystemIcons.Application, Text = Title, Visible = true, ContextMenu = menu };
-            icon.DoubleClick += delegate { OpenBrowser(service.Port); };
-            timer = new System.Windows.Forms.Timer { Interval = 1600, Enabled = true };
-            timer.Tick += delegate
-            {
-                if (!service.Exited) return;
-                timer.Stop();
-                MessageBox.Show("本地服务已停止。可以重新打开启动程序。\r\n" + address, Title,
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
-                ExitThread();
-            };
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                timer.Dispose();
-                icon.Visible = false;
-                icon.ContextMenu.Dispose();
-                icon.Dispose();
-            }
-            base.Dispose(disposing);
-        }
-    }
 }
