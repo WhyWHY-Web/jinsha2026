@@ -71,7 +71,8 @@ function localIntent(prompt: string): Candidate {
   const yearMatch = /(?:19|20)\d{2}/u.exec(prompt);
   const year = yearMatch ? Number(yearMatch[0]) : undefined;
   const field = /降水|雨量/u.test(prompt) ? "precipitation" : /气温|温度/u.test(prompt) ? "temperature" : undefined;
-  if(/(?:如何|怎么|为什么|原理|流程|含义|解释|支持|限制|来源|公式|是什么|有哪些|能否|是否|吗|？|\?)/u.test(prompt) && !/^(?:请)?(?:把|将).*(?:改为|设为|修正为)/u.test(prompt)) {
+  const numericQuery=/多少|多大|数值|测得|比较|对比|两期/u.test(prompt) && !/接口|原理|公式|后端|前端|算法/u.test(prompt);
+  if(!numericQuery && /(?:如何|怎么|为什么|原理|流程|含义|解释|支持|限制|来源|公式|是什么|有哪些|能否|是否|吗|？|\?)/u.test(prompt) && !/^(?:请)?(?:把|将).*(?:改为|设为|修正为)/u.test(prompt)) {
     if(/后端|前端|接口|算法|学习|模型|公式|流程|原理|EEI|NDVI|风险|预报|遥感|数据|来源/u.test(prompt))return {intent:'backend',year};
   }
   if (/修正|更正|改为|设为|校正|编辑|补录|调整.*(?:为|到)/u.test(prompt)) {
@@ -86,7 +87,7 @@ function localIntent(prompt: string): Candidate {
     return { intent:"backend", year };
   }
   if (/有机碳|容重|土壤酸碱|土壤剖面|土层|soil|pH/i.test(prompt)) return { intent:"soil", year };
-  if (/评估|风险|碳|森林|生态|滑坡|退化|水源涵养|土壤保持|EEI|NDVI/u.test(prompt)) return { intent:"assess", year };
+  if (/评估|风险|碳|森林|生态|滑坡|退化|水源涵养|土壤保持|EEI|NDVI|气温|温度|降水|雨量|林地|比较|对比|两期/u.test(prompt)) return { intent:"assess", year };
   if (/来源|目录|数据|档案|方法|公式|依据|质量/u.test(prompt)) return { intent:"evidence", year };
   return { intent:"help", year };
 }
@@ -198,7 +199,10 @@ export async function runEcologyAgent(input: Record<string, unknown>, context: C
   const scope = /全流域|流域总体|流域平均/u.test(prompt) ? "basin"
     : /当前区域|当前范围/u.test(prompt) ? currentScope
     : directStation ? "station:"+directStation.id : namedScope ?? (station && currentScope!=="stations" ? "station:"+station.id : currentScope);
-  const year = rule.year ?? (Number.isInteger(input.year) ? Number(input.year) : undefined);
+  const mentionedYears=[...new Set((prompt.match(/(?:19|20)\d{2}/g) ?? []).map(Number))];
+  const twoPeriods=/比较|对比|变化|两期/u.test(prompt) && mentionedYears.length===2;
+  const year = twoPeriods?Math.max(...mentionedYears):rule.year ?? (Number.isInteger(input.year) ? Number(input.year) : undefined);
+  const compareYear=twoPeriods?Math.min(...mentionedYears):Number.isInteger(input.compareYear)?Number(input.compareYear):undefined;
   const evidence: {label:string;detail:string;url?:string}[] = [];
 
   if (intent === "amend") {
@@ -251,7 +255,7 @@ export async function runEcologyAgent(input: Record<string, unknown>, context: C
     const targetYear = input.ledger === true && year === undefined ? undefined : year ?? options.years.at(-1);
     const params = new URLSearchParams({scope,
       ...(typeof input.scenario === 'string' ? {scenario:input.scenario} : {}),
-      ...(Number.isInteger(input.compareYear) ? {compareYear:String(input.compareYear)} : {}),
+      ...(compareYear!==undefined ? {compareYear:String(compareYear)} : {}),
       ...((scope === "bbox" || scope === "stations") && typeof input.bbox === "string" && input.bbox ? {bbox:input.bbox} : {}),
       ...(scope === "stations" && typeof input.stationIds === "string" ? {stationIds:input.stationIds} : {}),
       ...(scope === "stations" && typeof input.region === "string" && input.region ? {region:input.region} : {}),
@@ -259,13 +263,13 @@ export async function runEcologyAgent(input: Record<string, unknown>, context: C
     let report: Awaited<ReturnType<typeof evaluateEcology>>;
     try {
       report = await evaluateEcology(sourceData,params,targetYear===undefined ? {} : context.overrides(targetYear),
-        Number.isInteger(input.compareYear) ? context.overrides(Number(input.compareYear)) : {});
+        compareYear!==undefined ? context.overrides(compareYear) : {});
     } catch (error) {
       if (!(error instanceof EcologyInputError)) throw error;
       return { mode, answer:error.message, evidence:[{label:"评估年份",detail:options.years.join("、")} ] };
     }
     const title = report.scope.name;
-    const action = {type:"showAssessment",stationId:scope.startsWith("station:")?station?.id:undefined,scope,year:targetYear};
+    const action = {type:"showAssessment",stationId:scope.startsWith("station:")?station?.id:undefined,scope,year:targetYear,compareYear};
     evidence.push({label:"评估接口",detail:report.summary.count+" / "+report.summary.eligible+" 站有可用输入",url:"/api/ecology/assess?"+params});
     if (!report.summary.means) {
       return {mode,answer:title+"在指定年份缺少符合模型要求的输入。",evidence,action};
@@ -276,6 +280,21 @@ export async function runEcologyAgent(input: Record<string, unknown>, context: C
     const { eei, risk, carbon, ei } = means;
     const pairedIds = new Set(report.comparison?.stations.map(row=>row.id));
     const sample = report.comparison ? report.stations.filter(row=>pairedIds.has(row.id)) : report.stations;
+    const definition=report.metricDefinitions.find(metric=>metric.id!=='eei' && (prompt.includes(metric.name) || metric.id==='carbon' && /碳密度|碳储量/u.test(prompt)));
+    const requested=/NDVI/iu.test(prompt)?{id:'ndvi',label:'年度 NDVI',unit:'无量纲'}
+      :/气温|温度/u.test(prompt)?{id:'temp',label:'年均气温',unit:'°C'}
+      :/降水|雨量/u.test(prompt)?{id:'precip',label:'年降水量',unit:'mm'}
+      :/林地占比|森林覆盖/u.test(prompt)?{id:'forest',label:'林地占比',unit:'%（固定背景）'}
+      :definition;
+    if(requested && !/综合评估|生态状况|整体评估/u.test(prompt)) {
+      const values=sample.map(row=>requested.id==='ndvi'?row.ndvi:requested.id==='temp'?row.inputs.temp:requested.id==='precip'?row.inputs.precip:requested.id==='forest'?row.inputs.cover.林地*100:row.metrics[requested.id])
+        .filter((value):value is number=>typeof value==='number' && Number.isFinite(value));
+      const value=values.length?new Intl.NumberFormat('zh-CN',{maximumFractionDigits:requested.id==='ndvi'?3:2}).format(values.reduce((sum,item)=>sum+item,0)/values.length):'缺测';
+      const delta=report.comparison?.delta?.[requested.id as 'carbon'];
+      return {mode,answer:`${title} ${targetYear ?? '多年基准'} · ${report.scenario.name}：${requested.label}为 ${value} ${requested.unit}，参与统计 ${values.length} 个有效站点。`
+        +(typeof delta==='number'?` 相对 ${report.comparison!.year} 年共同样本差值 ${number.format(delta)} ${requested.unit}。`:'')
+        +(requested.id==='ndvi'?' NDVI 是独立遥感年度证据，未进入 EEI。':' 区域值为站点等权统计；数值来自本次采用的输入或模型结果。'),evidence,action};
+    }
     const ranking = /高风险|风险站点|风险排|哪些站|风险最高/u.test(prompt)
       ? " 筛查分值较高的站点为 " + [...sample].sort((a,b)=>b.metrics.risk-a.metrics.risk).slice(0,4)
         .map(item=>item.name+" "+number.format(item.metrics.risk)+"（"+item.riskLevel+"）").join("、") + "。"

@@ -584,6 +584,7 @@ export function EcologyPane({ side, ecology, stations = noStations, onSelectStat
       onSelectStation(null)
     }
     if (action.year != null) ecology.setYear(String(action.year))
+    if (action.type==='showAssessment')ecology.setCompareYear(action.compareYear==null?'':String(action.compareYear))
     if (action.type==='showStation' || action.type==='showAssessment') onShowAssessment?.()
     if (action.type === 'draftAmendment' && canAmend) {
       if(action.scope && !action.stationId)ecology.setScope(action.scope)

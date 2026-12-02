@@ -38,6 +38,7 @@ export interface AgentAction {
   scene?:'dashboard'|'overview'|'ecology'|'forecast'|'results'
   view?:'flat'|'model'|'rivers'|'border'|'online'|'relief'
   enabled?:boolean
+  compareYear?:number
 }
 
 export interface AgentReply {
