@@ -12,7 +12,8 @@ import { getEngineeringCatalog } from "./operations.ts";
 import { sections as waterSections, snapshots as waterSnapshots } from "../data/water-quality/reports.ts";
 import { EcologyInputError, ecologyOptions, ecologyRsei, ecologyRseiLayer, ecologyRseiPair, evaluateEcology } from "./ecology.ts";
 import { createWorkflow, readJsonBody, WorkflowError } from "./workflow.ts";
-import { runEcologyAgent } from "./agent.ts";
+import { agentCapabilities,runEcologyAgent } from "./agent.ts";
+import { readAgentSources } from './agent-sources.ts';
 import { readScientificSummary } from "./scientific.ts";
 import { fileURLToPath } from "node:url";
 import { createLiveService } from "./live.ts";
@@ -409,6 +410,8 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     } else {
       reply(request, response, 200, await runEcologyAgent(body,{
         sourceData, newData, stations:(await workflow.sources()).stations, overrides:workflow.overrides,
+        readStatus:async()=>{const status=await productStatus();return {mode:status.mode,collecting:status.collecting,sources:status.sources.map(source=>({name:source.label,state:source.state,observedAt:source.observedAt,lastSuccessAt:source.lastSuccessAt,detail:source.detail}))}},
+        readKnowledge:prompt=>readAgentSources(workbenchRoot,prompt),
         submitRemote:async(stationId,bounds)=>{
           const station=(await workflow.sources()).stations.find(station=>station.id===stationId)
           if(!station && !bounds)throw new WorkflowError('请选择已登记站点或有效区域')
@@ -424,6 +427,13 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     reply(request,response,200,rows.map(row=>JSON.parse(String(row.payload))));return;
   }
   if (path === "/api/live/status") {reply(request,response,200,await productStatus());return;}
+  if (path === '/api/agent/capabilities') {reply(request,response,200,{...agentCapabilities,model:process.env.JINSHA_AGENT_MODEL || 'qwen2.5:3b',mode:'local-service'});return;}
+  if (path === '/api/launcher/status') {
+    const [sources,status]=await Promise.all([workflow.sources(),productStatus()]);
+    reply(request,response,200,{stationCount:sources.stations.length,amendmentCount:workflow.list().entries.length,
+      sourcesCount:status.sources.length,needsReview:status.sources.filter(source=>['delayed','failed','invalid','missing'].includes(source.state)).length,
+      uptimeSeconds:Math.floor(process.uptime()),agent:'knowledge-and-tools',modelConfigured:process.env.JINSHA_AGENT_MODEL!=='off'});return;
+  }
   if(path==='/api/field-data'){reply(request,response,200,await fieldData.list());return;}
   if(path==='/api/integrations/visualization') {
     const [research,status,observations,forecast,remote]=await Promise.all([loadResearchData(),productStatus(),live.observations(),live.forecast(),remoteSensing.status()])

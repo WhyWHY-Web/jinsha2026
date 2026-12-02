@@ -28,12 +28,16 @@ export interface AmendmentPreview {
 }
 
 export interface AgentAction {
-  type: 'showStation' | 'showAssessment' | 'showData' | 'draftAmendment'
+  type: 'showStation' | 'showAssessment' | 'showData' | 'draftAmendment' | 'openCorrection' | 'refreshData' | 'navigate' | 'setMapView'
   stationId?: string
   scope?: string
   year?: number
   field?: AmendmentField
   value?: number
+  tab?: 'sources'|'observations'|'remote'|'field'|'algorithms'|'methods'|'history'
+  scene?:'dashboard'|'overview'|'ecology'|'forecast'|'results'
+  view?:'flat'|'model'|'rivers'|'border'|'online'|'relief'
+  enabled?:boolean
 }
 
 export interface AgentReply {

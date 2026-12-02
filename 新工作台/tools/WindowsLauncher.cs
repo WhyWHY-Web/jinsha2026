@@ -59,6 +59,9 @@ internal static class WindowsLauncher
                     {
                         string address = Address(service.Port);
                         VerifyWorkbench(address);
+                        LauncherWindow.VerifyLayout(Path.Combine(state, "launcher-preview.png"));
+                        string summary = LauncherStatus(service.Port);
+                        if (!Regex.IsMatch(summary, "\"stationCount\"\\s*:\\s*20")) throw new InvalidOperationException("启动器站点摘要无效。");
                         string evidence = Environment.GetEnvironmentVariable("JINSHA_LAUNCHER_TEST_EVIDENCE");
                         if (!String.IsNullOrEmpty(evidence))
                         {
@@ -177,6 +180,11 @@ internal static class WindowsLauncher
         }
         catch (WebException) { return false; }
         catch (IOException) { return false; }
+    }
+
+    internal static string LauncherStatus(int port)
+    {
+        return Get(Address(port) + "/api/launcher/status", 10000);
     }
 
     internal static void OpenBrowser(int port, string path = "/")

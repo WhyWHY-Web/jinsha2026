@@ -1,14 +1,15 @@
 import { useEffect,useId,useRef,useState,type ReactNode } from 'react'
-import { Database,Download,Save,Settings2,X } from 'lucide-react'
+import { BrainCircuit,Database,Download,Save,Settings2,X } from 'lucide-react'
 import { useDialogFocus } from './dialog-focus'
 
 export type AnalysisView='results'|'map'|'tools'
-export function AnalysisWorkspace({tasks,context,summary,stations,trend,setup,results,tools,map,mapControls,view,onView,onSave,onExport,onMethods,pending,canSave,compact,stationEvidence,primaryResults,assessmentVisual}: {
+export function AnalysisWorkspace({tasks,context,summary,stations,trend,setup,results,tools,map,mapControls,view,onView,onSave,onExport,onMethods,onAlgorithms,pending,canSave,compact,stationEvidence,primaryResults,assessmentVisual}: {
   tasks:ReactNode;context:ReactNode;summary:ReactNode;stations:ReactNode;trend:ReactNode;setup:ReactNode;results:ReactNode;tools:ReactNode;map:ReactNode;mapControls:ReactNode;
   view:AnalysisView;onView:(view:AnalysisView)=>void;onSave:()=>void;onExport:(kind:'png'|'pdf')=>void;onMethods:()=>void;pending:boolean;canSave:boolean;compact:boolean
   stationEvidence?: { selection:string; content:ReactNode; initialOpen?:boolean }
   primaryResults?:ReactNode
   assessmentVisual?:ReactNode
+  onAlgorithms:()=>void
 }) {
   const conditions=useRef<HTMLDialogElement>(null)
   const [inspectorOpen,setInspectorOpen]=useState(view!=='map')
@@ -55,6 +56,7 @@ export function AnalysisWorkspace({tasks,context,summary,stations,trend,setup,re
     <div className={'analysis-body'+(view==='results'?' detail-open':'')+(inspectorOpen?'':' inspector-collapsed')}>
       <aside className="analysis-task-rail" aria-label="分析任务" inert={modal}>{tasks}
         <button type="button" onClick={onMethods}><Database size={15}/>数据与方法</button>
+        <button type="button" onClick={onAlgorithms}><BrainCircuit size={15}/>算法与模型</button>
       </aside>
       <div className="analysis-main" inert={modal}>
         <div className={'analysis-summary'+(stationEvidence?' analysis-summary-with-evidence':'')}>

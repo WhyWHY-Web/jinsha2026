@@ -1,7 +1,8 @@
 import { lazy,Suspense,useEffect,useRef,useState,type ReactNode } from 'react'
-import { Database,Download,FileCheck2,FolderOpen,History,Layers3,RefreshCw,Satellite,SlidersHorizontal,Upload } from 'lucide-react'
+import { BrainCircuit,Database,Download,FileCheck2,FolderOpen,History,Layers3,RefreshCw,Satellite,SlidersHorizontal,Upload } from 'lucide-react'
 import type { AssessmentReport } from './ecology-types'
-import type { MapConfig, Scene } from './data'
+import type { Dashboard,MapConfig, Scene } from './data'
+import type { AgentAction } from './ecology-types'
 import type { LiveStatus,ObservationSnapshot } from '../server/live-types'
 import { dateTime,freshnessNames } from './live-state'
 import { assessmentComparisonCsv,assessmentComparisonNote,assessmentCsv,assessmentMeans,assessmentRows,downloadText } from './assessment-export'
@@ -13,20 +14,24 @@ import { downloadForecastCsv,forecastNumber,forecastRows } from './forecast-expo
 import './data-management.css'
 const ConnectionWorkspace=lazy(()=>import('./ConnectionWorkspace').then(module=>({default:module.ConnectionWorkspace})))
 const FieldDataPanel=lazy(()=>import('./FieldDataPanel').then(module=>({default:module.FieldDataPanel})))
+const AlgorithmCenter=lazy(()=>import('./AlgorithmCenter').then(module=>({default:module.AlgorithmCenter})))
 
 const fmt=(value:number|null|undefined,digits=4)=>value==null?'—':value.toLocaleString('zh-CN',{maximumFractionDigits:digits})
-const managementTabs=[{id:'sources',name:'来源与更新',description:'确认每份资料来自哪里、覆盖何时，以及是否需要更新。',icon:Database},{id:'observations',name:'气象观测',description:'逐站核对 NOAA 气温、降水与各自的观测日期。',icon:Layers3},{id:'remote',name:'遥感处理',description:'选择小范围区域，计算真实 Sentinel-2 NDVI 并查看覆盖率。',icon:Satellite},{id:'field',name:'现场资料',description:'下载模板、预览并导入真实传感器或无人机统计资料。',icon:Upload},{id:'methods',name:'方法与专题',description:'读懂模型定义、适用范围，并查阅历史研究专题。',icon:FileCheck2},{id:'history',name:'采集记录',description:'检查资料更新的执行结果和失败原因。',icon:History}] as const
+const managementTabs=[{id:'sources',name:'来源与更新',description:'确认每份资料来自哪里、覆盖何时，以及是否需要更新。',icon:Database},{id:'algorithms',name:'算法与模型',description:'查看数据—模型—应用架构，运行机器学习 / 深度学习研究回测，核对模型接入状态。',icon:BrainCircuit},{id:'observations',name:'气象观测',description:'逐站核对 NOAA 气温、降水与各自的观测日期。',icon:Layers3},{id:'remote',name:'遥感处理',description:'选择小范围区域，计算真实 Sentinel-2 NDVI 并查看覆盖率。',icon:Satellite},{id:'field',name:'现场资料',description:'手动添加或批量导入真实传感器、无人机及其他来源资料。',icon:Upload},{id:'methods',name:'方法与专题',description:'读懂模型定义、适用范围，并查阅历史研究专题。',icon:FileCheck2},{id:'history',name:'采集记录',description:'检查资料更新的执行结果和失败原因。',icon:History}] as const
 const observationFreshness=(date:string|undefined)=>{
   if(!date)return '缺测'
   const age=Date.now()-Date.parse(date)
   return !Number.isFinite(age) || age< -86_400_000?'时间待核查':age<72*3_600_000?'近三日有资料':'源端延迟'
 }
-export function ResearchCenter({mode,status,error,report,map,mapView,onNavigate,onRefresh,onCorrection}: {
+export function ResearchCenter({mode,status,error,report,map,mapView,onNavigate,onRefresh,onCorrection,selectedTab,onTab,data}: {
   mode:'methods'|'results';status:LiveStatus|null;error:string;report:AssessmentReport|null;
   map?:MapConfig;mapView?:ReactNode;
   onNavigate:(scene:Scene)=>void;onRefresh:()=>Promise<void>;onCorrection?:()=>void
+  selectedTab?:AgentAction['tab'];onTab?:(tab:AgentAction['tab'])=>void;data?:Dashboard|null
 }) {
-  const [managementTab,setManagementTab]=useState<(typeof managementTabs)[number]['id']>('sources')
+  const [managementTab,setTab]=useState<(typeof managementTabs)[number]['id']>(()=>managementTabs.find(tab=>tab.id===selectedTab)?.id ?? 'sources')
+  function setManagementTab(tab:(typeof managementTabs)[number]['id']) {setTab(tab);onTab?.(tab);const url=new URL(window.location.href);url.searchParams.set('dataTab',tab);window.history.replaceState(null,'',url)}
+  useEffect(()=>{const tab=managementTabs.find(tab=>tab.id===selectedTab);if(tab)setTab(tab.id)},[selectedTab])
   const [message,setMessage]=useState(''),[busy,setBusy]=useState(false),[runs,setRuns]=useState<SavedRun[]>([])
   const [selectedId,setSelectedId]=useState(''),[observations,setObservations]=useState<ObservationSnapshot|null>(null)
   const [observationError,setObservationError]=useState('')
@@ -124,8 +129,10 @@ export function ResearchCenter({mode,status,error,report,map,mapView,onNavigate,
       <nav className="management-tabs" aria-label="数据管理内容">{managementTabs.map(tab=><button key={tab.id} type="button" aria-pressed={managementTab===tab.id} onClick={()=>setManagementTab(tab.id)}><tab.icon size={17}/>{tab.name}{tab.id==='history' && <span>{status?.history.length ?? 0}</span>}</button>)}</nav>
       <p className="management-tab-description">{managementTabs.find(tab=>tab.id===managementTab)?.description}</p>
       {managementTab==='remote' && <Suspense fallback={<p role="status">正在读取遥感处理工具…</p>}><ConnectionWorkspace/></Suspense>}
-      {managementTab==='field' && <Suspense fallback={<p role="status">正在读取现场资料工具…</p>}><FieldDataPanel map={map}/></Suspense>}
+      {managementTab==='field' && <Suspense fallback={<p role="status">正在读取现场资料工具…</p>}><FieldDataPanel map={map} stations={data?.stations}/></Suspense>}
+      {managementTab==='algorithms' && <Suspense fallback={<p role="status">正在加载算法与模型…</p>}><AlgorithmCenter data={data ?? null} onData={setManagementTab} onAssess={()=>onNavigate('ecology')}/></Suspense>}
       {managementTab==='sources' && <>
+      <article className="sheet-card algorithm-entry"><div><h3><BrainCircuit size={20}/>机器学习 · 深度学习 · 生态过程</h3><p>查看多源资料如何进入模型，运行真实 NDVI 回测，核对每种算法的训练与接入状态。</p></div><button type="button" onClick={()=>setManagementTab('algorithms')}>进入算法与模型 →</button></article>
       <div className="management-summary"><article><span>已登记数据源</span><strong>{status?.sources.length ?? '—'}<small> 类</small></strong><p>按来源能力分别管理</p></article><article><span>需核查的来源</span><strong>{status?status.sources.filter(source=>['delayed','failed','invalid','missing'].includes(source.state)).length:'—'}<small> 类</small></strong><p>延迟、失败、质检或缺测</p></article><article><span>运行方式</span><strong className="summary-mode">{status?.mode==='snapshot'?'发布快照':status?.mode==='service'?'本机服务':'读取中'}</strong><p>{status?.collecting?'正在后台检查来源':'各源按实际更新周期检查'}</p></article></div>
       <div className="management-section-title"><h3>现有资料来源</h3><span>连接状态与资料时效分别显示</span></div>
       {status && <div className="research-table source-matrix"><table aria-label="数据源状态矩阵">

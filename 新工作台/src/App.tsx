@@ -1,5 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, Bot, ChartNoAxesCombined, ChevronRight, Copy, Database, Download, FileText, FolderOpen as FolderIcon, HelpCircle, LayoutDashboard, Layers3, Leaf, MapPin, MountainSnow, Pause, Play, Search, Waves, X } from 'lucide-react'
+import { ArrowUpRight, ChartNoAxesCombined, ChevronRight, Copy, Database, Download, FileText, FolderOpen as FolderIcon, HelpCircle, LayoutDashboard, Layers3, Leaf, MapPin, MountainSnow, Pause, Play, Search, Waves, X } from 'lucide-react'
+import { AgentAvatar } from './AgentAvatar'
+import type { AgentAction } from './ecology-types'
 import { TrendChart } from './TrendChart'
 import { useEngineering, operationalStations, operationMarks } from './engineering-state'
 import { useFloodReplay, floodColors } from './flood-state'
@@ -15,6 +17,7 @@ import { useDialogFocus } from './dialog-focus'
 import { readMonitoringQuery,writeMonitoringQuery } from './monitoring-data'
 import './styles.css'
 import './workbench.css'
+import './agent.css'
 
 const TerrainMap = lazy(()=>import('./TerrainMap').then(module=>({default:module.TerrainMap})))
 const ArchivePane = lazy(()=>import('./ArchivePane').then(module=>({default:module.ArchivePane})))
@@ -150,7 +153,8 @@ export default function App() {
   const [flatMap,setFlatMap]=useState(initialQuery.flat)
   const [basinModel,setBasinModel]=useState(initialQuery.model)
   const [helpOpen,setHelpOpen]=useState(false)
-  const [agentOpen,setAgentOpen]=useState(false)
+  const [agentOpen,setAgentOpen]=useState(()=>new URLSearchParams(window.location.search).get('assistant')==='1')
+  const [managementTab,setManagementTab]=useState<AgentAction['tab']>(()=>new URLSearchParams(window.location.search).get('dataTab') as AgentAction['tab'] || 'sources')
   const [agentTool,setAgentTool]=useState<'assistant'|'correction'>('assistant')
   const [monitorNeedsStation,setMonitorNeedsStation]=useState(false)
   const [boardView,setBoardView]=useState(initialQuery.dashboard!)
@@ -437,6 +441,26 @@ export default function App() {
     if(!result.ok)throw new Error('资料检查未能提交，请重试')
     live.refresh()
   }
+  function openData(tab:AgentAction['tab']='sources') {
+    setManagementTab(tab);setAgentOpen(false);changeScene('methods')
+    const url=new URL(window.location.href);url.searchParams.set('dataTab',tab);window.history.replaceState(null,'',url)
+  }
+  async function agentRefresh() {
+    try{await refreshLive();setExportMessage('已提交后台检查，可在采集记录查看实际结果')}
+    catch(error){setExportMessage(error instanceof Error?error.message:String(error))}
+  }
+  function agentViewCommand(action:AgentAction) {
+    if(action.type==='navigate' && action.scene){changeScene(action.scene);setAgentOpen(false);return}
+    if(action.type!=='setMapView')return
+    const enabled=action.enabled!==false
+    if(action.view==='flat'){setFlatMap(enabled);setBasinModel(!enabled)}
+    if(action.view==='model'){setBasinModel(enabled);setFlatMap(!enabled)}
+    if(action.view==='rivers')setRivers(enabled)
+    if(action.view==='border')setBorder(enabled)
+    if(action.view==='online')setOnlineImagery(enabled)
+    if(action.view==='relief')setRelief(enabled)
+    setAgentOpen(false);setExportMessage('已更新地图显示设置')
+  }
   async function currentForecastEvidence() {
     if(!forecastValid) throw new Error('当前批次超过 12 小时未更新，只能只读查看。请先读取最新批次后保存证据。')
     if(!forecastSnapshot || !forecastAnalysis || !forecastAnalysis.days.some(row=>!forecastDay || row.date===forecastDay)) {
@@ -557,7 +581,7 @@ export default function App() {
     initialView={mapView} onViewChange={setMapView} initialModel={basinModel} onModelChange={setBasinModel} online={onlineImagery} flat={flatMap} onFlatChange={setFlatMap}
     drawing={drawing} bbox={['bbox','stations'].includes(ecology.activeScope)?ecology.bbox:undefined} onBounds={value=>{ecology.setBbox(value);ecology.setScope('bbox');setSelected(null);setDrawing(false)}}/></Suspense>
   const ecologyPane=(side:'setup'|'results'|'right'|'summary'|'station-evidence'|'assistant'|'correction')=><EcologyPane key={side} side={side} ecology={ecology} stations={data?.stations}
-    onSelectStation={id=>{id?focusById(id):setSelected(null)}} onOpenData={()=>{setAgentOpen(false);changeScene('methods')}}
+    onSelectStation={id=>{id?focusById(id):setSelected(null)}} onOpenData={openData} onRefreshData={agentRefresh} onViewCommand={agentViewCommand} onDataChanged={()=>setDataRetry(value=>value+1)}
     onShowAssessment={side==='assistant'?()=>{setAgentOpen(false);changeScene('ecology');setWorkspaceView('map')}:undefined}/>
   const forecastPane=(side:'setup'|'results'|'right'|'summary')=><ForecastPane side={side} ecology={ecology} stations={data?.stations ?? []} reply={forecast?.data?{...forecast.data,sourceStatus:forecastSource ?? forecast.data.sourceStatus}:null} error={forecast?.error ?? false}
     day={forecastDay} onDay={setForecastDay} scoped={forecastScoped} analysis={forecastAnalysis} usable={forecastView} fresh={forecastValid} onStation={setForecastStation}
@@ -588,7 +612,7 @@ export default function App() {
           {!analysisWorkspace && !sheet && !overview && !dashboard && <><button type="button" onClick={()=>void runExport('png')} disabled={!data || exporting} title="导出当前视图 PNG"><Download size={14}/>PNG</button>
           <button type="button" onClick={()=>void runExport('pdf')} disabled={!data || exporting} title="导出 PDF 简报"><FileText size={14}/>PDF</button></>}
           <button type="button" className="help-launch" onClick={()=>setHelpOpen(true)}><HelpCircle size={16}/><span>功能指南</span></button>
-          <button type="button" className="assistant-launch" disabled={overview && monitorNeedsStation} title={overview && monitorNeedsStation?'请选择一个项目站后继续':undefined} onClick={()=>{setAgentTool('assistant');setAgentOpen(true)}}><Bot size={17}/>AI 助手</button>
+          <button type="button" className="assistant-launch" onClick={()=>{setAgentTool('assistant');setAgentOpen(true)}}><AgentAvatar size={27}/>生态智能体</button>
         </div>
         {exportMessage && <span className="export-message" role="status"><span>{exportMessage}</span><button type="button" aria-label="关闭提示" onClick={()=>setExportMessage('')}><X size={15}/></button></span>}
         <div className="connection-state"><span>{data ? readOnly ? '网站资料快照' : '本地研究服务' : response?.error ? '数据连接异常' : '连接数据服务'}</span><small>实际遥测未接入</small></div>
@@ -600,7 +624,7 @@ export default function App() {
       {!sheet && !analysisWorkspace && !overview && !dashboard && mapCanvas}
       <div className="stage-shade" aria-hidden="true" hidden={analysisWorkspace || sheet || overview || dashboard}/>
       {dashboard && data && <Suspense fallback={<p className="stage-message" role="status">正在准备生态态势大屏</p>}><EcologicalDashboard data={data} live={live} year={year} onYear={setYear} selected={selected} onSelect={setSelected}
-        board={boardView} onBoard={setBoardView} online={onlineImagery} onOnline={setOnlineImagery}
+        board={boardView} onBoard={setBoardView} online={onlineImagery} onOnline={setOnlineImagery} dataVersion={dataRetry}
         onAssess={(id,selectedYear)=>annualAssessment(id,selectedYear,undefined,Boolean(id))}
         onMonitor={openMonitoring} onManage={()=>changeScene('methods')} onResults={()=>changeScene('results')}/></Suspense>}
       {overview && data && <Suspense fallback={<p className="stage-message">正在准备监测总览</p>}><MonitoringOverview data={data} live={live} onContext={monitorContext}
@@ -639,7 +663,7 @@ export default function App() {
         setup={future?forecastPane('setup'):ecologyPane('setup')} results={future?forecastPane('right'):ecologyPane('results')} primaryResults={future?forecastPane('results'):undefined}
         tools={ecologyPane('right')} map={mapCanvas} view={workspaceView} onView={setWorkspaceView} onSave={()=>void saveCurrent()} onExport={kind=>void runExport(kind)} pending={exporting}
         canSave={future?forecastValid && Boolean(forecastAnalysis?.days.some(row=>!forecastDay || row.date===forecastDay)):Boolean(ecology.report)}
-        onMethods={()=>changeScene('methods')} mapControls={<><button type="button" aria-pressed={drawing} onClick={()=>setDrawing(!drawing)}>{drawing?'取消框选':'地图框选'}</button>
+        onMethods={()=>changeScene('methods')} onAlgorithms={()=>openData('algorithms')} mapControls={<><button type="button" aria-pressed={drawing} onClick={()=>setDrawing(!drawing)}>{drawing?'取消框选':'地图框选'}</button>
           {eco && <button type="button" aria-pressed={ecology.rseiLayer} onClick={()=>{if(!ecology.rseiYear)ecology.setRseiYear('2025');ecology.setRseiLayer(!ecology.rseiLayer)}}>RSEI · {ecology.rseiMask==='common'?'八期共同覆盖':'当期覆盖'}</button>}
           {eco && ecology.rseiLayer && <span role="status">{ecology.rseiYear} 年 · {ecologicalLayer?.data ? '全流域有效面积 '+format(ecologicalLayer.data.coverageKm2)+' km²' : ecologicalLayer?.error ? '图层读取失败' : '读取图层中'}</span>}
           <label><input type="checkbox" checked={onlineImagery} onChange={event=>setOnlineImagery(event.target.checked)}/>在线增强</label>
@@ -647,7 +671,7 @@ export default function App() {
           <details className="workspace-layers"><summary>图层</summary><div>{([['地形影像',relief,setRelief],['河网',rivers,setRivers],['子流域边界',border,setBorder],['扩展河网',expanded,setExpanded]] as const).map(([label,checked,control])=><label key={label}><input type="checkbox" checked={checked} onChange={event=>control(event.target.checked)}/>{label}</label>)}</div></details>
           {drawing && <span>在地图按住并拖动，或在分析条件中输入范围坐标</span>}</>}/></Suspense>}
       {sheet && <Suspense fallback={<p className="stage-message">正在读取研究工作区</p>}><ResearchCenter key={scene} mode={scene} status={live.status} error={live.error} report={ecology.report} map={data?.map} mapView={mapCanvas}
-        onNavigate={changeScene} onRefresh={refreshLive} onCorrection={()=>{setAgentTool('correction');setAgentOpen(true)}}/></Suspense>}
+        selectedTab={managementTab} onTab={setManagementTab} data={data ?? null} onNavigate={changeScene} onRefresh={refreshLive} onCorrection={()=>{setAgentTool('correction');setAgentOpen(true)}}/></Suspense>}
       {scene==='data' && archive && <Suspense fallback={<p className="stage-message">正在加载档案</p>}><ArchivePane key={archive.id} dataset={archive} onClose={()=>setArchive(null)}/></Suspense>}
       {!data && <div className="stage-message data-connection-message" role={response?.error?'alert':'status'}><b>{response?.error ? '未能读取研究资料' : '正在加载流域档案'}</b>{response?.error && <><p>{response.detail}</p><button type="button" onClick={()=>{setDataRetry(value=>value+1);live.refresh()}}>重新连接</button></>}</div>}
 
@@ -786,8 +810,9 @@ export default function App() {
     </div>
 
   </main>
+  {!agentOpen && !helpOpen && <button type="button" className="agent-companion" aria-label="打开生态协同智能体" onClick={()=>{setAgentTool('assistant');setAgentOpen(true)}}><span>生态协同智能体<small>问知识 · 管资料 · 做评估</small></span><AgentAvatar size={64}/></button>}
   {agentOpen && <div className="agent-backdrop" onClick={event=>{if(event.target===event.currentTarget)setAgentOpen(false)}}><section ref={setAgentElement} className="global-agent" role="dialog" aria-modal="true" aria-labelledby="global-agent-title">
-    <header><div><Bot size={21}/><h2 id="global-agent-title">{agentTool==='assistant'?'AI 研究助手':'区域修正与复核'}</h2></div><button type="button" onClick={()=>setAgentOpen(false)} aria-label="关闭助手面板"><X size={20}/></button></header>
+    <header><div><AgentAvatar size={38}/><h2 id="global-agent-title">{agentTool==='assistant'?'生态协同智能体':'区域修正与复核'}</h2></div><button type="button" onClick={()=>setAgentOpen(false)} aria-label="关闭助手面板"><X size={20}/></button></header>
     <p className="agent-context">{selected?.name ?? ecology.report?.scope.name ?? '全流域研究站点'} · {ecology.year || '台账基准'} · {readOnly?'发布快照':'本地研究服务'}</p>
     <div className="global-agent-content"><Suspense fallback={<p role="status">正在加载研究工具…</p>}>{ecologyPane(agentTool)}</Suspense></div>
     <footer><button type="button" onClick={()=>{setAgentOpen(false);changeScene('ecology');setWorkspaceView('map')}}>在生态评估中查看</button><span>来源、输入与修订均可复核</span></footer>

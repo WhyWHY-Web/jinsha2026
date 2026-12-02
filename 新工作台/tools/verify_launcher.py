@@ -39,6 +39,7 @@ def check(root, scratch, *, success):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--portable-root', type=Path)
+    parser.add_argument('--preview', type=Path, help='Save an offscreen render of the native control center')
     args = parser.parse_args()
     with TemporaryDirectory(prefix='jinsha-启动器 测试-') as temp, socket.socket() as busy:
         scratch = Path(temp)
@@ -52,6 +53,9 @@ def main():
         except OSError:
             pass  # A real existing listener also exercises fallback.
         results = [check(WORKBENCH, scratch, success=True)]
+        if args.preview:
+            args.preview.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(scratch / ('state-' + WORKBENCH.name) / 'launcher-preview.png', args.preview)
         if args.portable_root:
             results.append(check(args.portable_root.resolve(), scratch, success=True))
         incomplete = scratch / '不完整产品'

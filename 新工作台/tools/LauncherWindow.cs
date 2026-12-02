@@ -13,6 +13,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
@@ -27,6 +28,7 @@ internal sealed class LauncherWindow
     private WindowsLauncher.LocalService service;
     private Task starting;
     private bool quitting, checking;
+    private DateTime startedAt, lastSummary = DateTime.MinValue;
     private static readonly Brush Green = new SolidColorBrush(Color.FromRgb(156, 229, 189));
     private static readonly Brush Amber = new SolidColorBrush(Color.FromRgb(237, 189, 125));
 
@@ -51,12 +53,13 @@ internal sealed class LauncherWindow
         window.Loaded += delegate
         {
             Rect available = SystemParameters.WorkArea;
-            double scale = Math.Min(1, Math.Min((available.Width - 32) / 1080, (available.Height - 32) / 720));
+            double originalWidth = window.Width, originalHeight = window.Height;
+            double scale = Math.Min(1, Math.Min((available.Width - 32) / originalWidth, (available.Height - 32) / originalHeight));
             if (scale < 1)
             {
                 window.MinWidth = 0; window.MinHeight = 0;
                 ((FrameworkElement)window.Content).LayoutTransform = new ScaleTransform(scale, scale);
-                window.Width = 1080 * scale; window.Height = 720 * scale;
+                window.Width = originalWidth * scale; window.Height = originalHeight * scale;
                 window.Left = available.Left + (available.Width - window.Width) / 2;
                 window.Top = available.Top + (available.Height - window.Height) / 2;
             }
@@ -72,6 +75,13 @@ internal sealed class LauncherWindow
         Click("EcologyButton", async delegate { await Open("/?scene=ecology"); });
         Click("DataButton", async delegate { await Open("/?scene=methods"); });
         Click("ResultsButton", async delegate { await Open("/?scene=results"); });
+        Click("AlgorithmButton", async delegate { await Open("/?scene=methods&dataTab=algorithms"); });
+        Click("FieldButton", async delegate { await Open("/?scene=methods&dataTab=field"); });
+        Click("AgentButton", async delegate { await Open("/?scene=ecology&assistant=1"); });
+        Click("DirectoryButton", delegate { Shell(state); });
+        Click("CopyButton", delegate { if (service != null) { Clipboard.SetText(WindowsLauncher.Address(service.Port)); Text("FooterDetail", "本机服务地址已复制"); } });
+        Click("RestartButton", async delegate { if (!Busy && !checking) { Stop(); await Open("/"); } });
+        Click("DiagnosticsButton", async delegate { await Diagnose(); });
         Click("StopButton", delegate { Stop(); });
         Click("QuitButton", async delegate { await Quit(); });
         Click("WebsiteButton", delegate { Shell("https://whywhy-web.github.io/jinsha2026/"); });
@@ -126,9 +136,11 @@ internal sealed class LauncherWindow
     }
     private void Controls(bool enabled)
     {
-        foreach (string name in new [] { "StartButton", "MonitoringButton", "EcologyButton", "DataButton", "ResultsButton" })
+        foreach (string name in new [] { "StartButton", "MonitoringButton", "EcologyButton", "DataButton", "ResultsButton", "AlgorithmButton", "FieldButton", "AgentButton" })
             Find<Button>(name).IsEnabled = enabled;
         Find<Button>("StopButton").IsEnabled = enabled && service != null;
+        Find<Button>("RestartButton").IsEnabled = enabled && service != null;
+        Find<Button>("CopyButton").IsEnabled = enabled && service != null;
         Find<ProgressBar>("Progress").Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
     }
     private void Show()
@@ -159,6 +171,8 @@ internal sealed class LauncherWindow
             if (quitting) return;
             File.WriteAllText(marker, candidate.Port.ToString(CultureInfo.InvariantCulture) + " " + candidate.Instance, Encoding.ASCII);
             service = candidate; candidate = null;
+            startedAt = DateTime.Now; lastSummary = DateTime.MinValue;
+            Text("AddressText", WindowsLauncher.Address(service.Port));
             Text("DataCheck", "校验通过"); Text("PageCheck", "校验通过"); Text("StartLabel", "进入工作台");
             Text("ActionHint", "收起面板后服务继续运行 · 从托盘可随时返回");
             Status("运行中", WindowsLauncher.Address(service.Port) + "  ·  本机环境已就绪", Green);
@@ -221,6 +235,19 @@ internal sealed class LauncherWindow
             {
                 Text("ServiceCheck", "已连接");
                 Status("运行中", WindowsLauncher.Address(selected.Port) + "  ·  本机环境已就绪", Green);
+                Text("RuntimeClock", (DateTime.Now - startedAt).ToString(@"hh\:mm\:ss"));
+                if ((DateTime.Now - lastSummary).TotalSeconds >= 30)
+                {
+                    lastSummary = DateTime.Now;
+                    try
+                    {
+                        string summary = await Task.Run(delegate { return WindowsLauncher.LauncherStatus(selected.Port); });
+                        if (service != selected || quitting) return false;
+                        Text("StationCount", Stat(summary, "stationCount")); Text("RevisionCount", Stat(summary, "amendmentCount"));
+                        Text("DataFreshness", Stat(summary, "needsReview") + " / " + Stat(summary, "sourcesCount") + " 类待核查");
+                    }
+                    catch (Exception) { Text("DataFreshness", "读取失败，请核查来源"); }
+                }
             }
             return ready && service != null;
         }
@@ -234,9 +261,59 @@ internal sealed class LauncherWindow
         File.Delete(marker);
         Text("ServiceCheck", "未启动"); Text("DataCheck", "启动时校验"); Text("PageCheck", "启动时校验");
         Text("StartLabel", "启动并进入工作台");
+        Text("RuntimeClock", "未启动"); Text("AddressText", "服务地址将在启动后显示");
+        Text("StationCount", "—"); Text("RevisionCount", "—"); Text("DataFreshness", "启动后读取");
         Text("ActionHint", "启动后在默认浏览器打开 · 关闭网页后服务继续运行");
         Status("待启动", "本机服务已停止，已保存的成果会保留。", Green);
         Controls(true);
+    }
+
+    private static string Stat(string json, string key)
+    {
+        Match match = Regex.Match(json, "\"" + key + "\"\\s*:\\s*(\\d+)");
+        return match.Success ? match.Groups[1].Value : "—";
+    }
+
+    private async Task Diagnose()
+    {
+        if (Busy || checking) return;
+        string result = "当前尚未启动本机服务。点击启动后可检查服务身份、首页、脚本、样式和数据接口。";
+        var selected = service;
+        if (selected != null)
+        {
+            Text("FooterDetail", "正在核查服务身份与页面 / 数据接口…");
+            try
+            {
+                await Task.Run(delegate {
+                    if (!WindowsLauncher.IsReady(selected.Port, selected.Instance)) throw new InvalidOperationException("服务身份或健康检查未通过。");
+                    WindowsLauncher.VerifyWorkbench(WindowsLauncher.Address(selected.Port));
+                });
+                if (service != selected || quitting) return;
+                result = "服务身份、首页、脚本、样式、项目站台账、生态选项与成果接口检查通过。\r\n\r\n" + WindowsLauncher.Address(selected.Port)
+                    + "\r\n\r\n外部资料的新鲜度仍以数据管理中的来源状态为准。";
+            }
+            catch (Exception error) { result = "诊断未通过：" + error.Message; }
+        }
+        if (quitting) return;
+        Text("FooterDetail", "运行诊断已完成");
+        var content = new TextBox { Text = result + "\r\n\r\n产品目录\r\n" + package + "\r\n\r\n用户资料\r\n" + state + "\r\n\r\n启动日志\r\n" + log,
+            IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Background = new SolidColorBrush(Color.FromRgb(17,39,52)), Foreground = Green, Padding = new Thickness(22), BorderThickness = new Thickness(0), FontSize = 14 };
+        new Window { Owner = window, Title = "金沙江 · 运行诊断", Width = 620, Height = 450, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = content }.ShowDialog();
+    }
+
+    internal static void VerifyLayout(string output)
+    {
+        Window preview;
+        using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Jinsha.Launcher.xaml")) preview = (Window)XamlReader.Load(stream);
+        foreach (string name in new [] { "StartButton", "AlgorithmButton", "FieldButton", "AgentButton", "RestartButton", "DiagnosticsButton", "DirectoryButton", "StationCount", "DataFreshness", "RuntimeClock", "AddressText" })
+            if (preview.FindName(name) == null) throw new InvalidOperationException("启动器缺少控件 " + name);
+        var surface = (FrameworkElement)preview.Content;
+        surface.Measure(new Size(preview.Width, preview.Height)); surface.Arrange(new Rect(0,0,preview.Width,preview.Height)); surface.UpdateLayout();
+        var bitmap = new RenderTargetBitmap((int)preview.Width, (int)preview.Height, 96, 96, PixelFormats.Pbgra32); bitmap.Render(surface);
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using (var file = File.Create(output)) encoder.Save(file);
+        preview.Close();
     }
 
     private async Task Quit()

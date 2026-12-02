@@ -5,6 +5,7 @@ import { stripTypeScriptTypes } from 'node:module'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { agentSourceFiles } from '../server/agent-sources.ts'
 
 const workbench = fileURLToPath(new URL('../',import.meta.url))
 const { values } = parseArgs({options:{output:{type:'string'},origin:{type:'string'},source:{type:'string'}}})
@@ -137,6 +138,7 @@ dashboard.catalog=visibleCatalog
 
 await Promise.all([
   saveJson('api/dashboard.json',dashboard),saveJson('api/catalog.json',{datasets:visibleCatalog}),saveJson('api/scientific.json',science),
+  (async()=>saveJson('api/agent-sources.json',await Promise.all(agentSourceFiles.map(async file=>({file,text:(await readFile(join(workbench,file),'utf8')).slice(0,120000)})))))(),
   bundleSeries(dashboard.stations),
   ...['engineering','water-quality','flood/replay'].map(async route=>saveJson('api/'+route+'.json',await endpoint(route))),
   ...['live/forecast','live/observations'].map(async route=>saveJson('api/'+route+'.json',await endpoint(route))),
@@ -174,12 +176,13 @@ await browserModule('assessment-integrity',[])
 await browserModule('ecology',[...browserIo,['./assessment-integrity.ts','./assessment-integrity.js']])
 await browserModule('forecast-model',[])
 await browserModule('scientific',browserIo)
+await browserModule('agent-knowledge',[])
 await browserModule('agent',[
-  ['./ecology.ts','./ecology.js'],['./scientific.ts','./scientific.js'],['./workflow.ts','./snapshot-io.js'],
+  ['./ecology.ts','./ecology.js'],['./scientific.ts','./scientific.js'],['./workflow.ts','./snapshot-io.js'],['./agent-knowledge.ts','./agent-knowledge.js'],
   [/process\.env\.JINSHA_AGENT_MODEL\s*\?\?\s*"[^"]+"/g,'"off"'],
 ])
 await save(join(output,'.nojekyll'),'')
-const sourceFiles=['package.json','package-lock.json','server/ecology.ts','server/assessment-integrity.ts','server/agent.ts','server/forecast-model.ts',
+const sourceFiles=['package.json','package-lock.json','server/ecology.ts','server/assessment-integrity.ts','server/agent.ts','server/agent-knowledge.ts','server/agent-sources.ts','server/forecast-model.ts',
   ...(await readdir(join(workbench,'src'),{withFileTypes:true})).filter(entry=>entry.isFile()).map(entry=>'src/'+entry.name)]
 const sourceHashes=Object.fromEntries(await Promise.all(sourceFiles.map(async file=>[file,createHash('sha256').update(await readFile(join(workbench,file))).digest('hex')])))
 const commit=spawnSync('git',['rev-parse','HEAD'],{cwd:workbench,encoding:'utf8'})

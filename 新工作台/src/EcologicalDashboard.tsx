@@ -44,17 +44,18 @@ function useAnnualResult<T>(url:string,year:number,retry:number) {
   return result?.year===year && result.retry===retry?result:null
 }
 
-export function EcologicalDashboard({data,live,year,onYear,selected,onSelect,onAssess,onMonitor,onManage,onResults,board,onBoard,online,onOnline}:{
+export function EcologicalDashboard({data,live,year,onYear,selected,onSelect,onAssess,onMonitor,onManage,onResults,board,onBoard,online,onOnline,dataVersion=0}:{
   data:Dashboard;live:ReturnType<typeof useLiveStatus>;year:number;onYear:(year:number)=>void;selected:Station|null;onSelect:(station:Station|null)=>void
   onAssess:(station:string|null,year:number)=>void;onMonitor:()=>void;onManage:()=>void;onResults:()=>void
   board:DashboardView;onBoard:(value:DashboardView)=>void;online:boolean;onOnline:(value:boolean)=>void
+  dataVersion?:number
 }) {
   const years=[...new Set([...data.ndvi,...data.climate].map(row=>row.year))].sort((a,b)=>a-b),activeYear=years.includes(year)?year:years.at(-1)!
   const {view,metric:mapMetric,level}=board
   const [reportRetry,setReportRetry]=useState(0),[currentRetry,setCurrentRetry]=useState(0),[previousRetry,setPreviousRetry]=useState(0)
   const current=useAnnualResult<AnnualLayer>('/api/monitoring/annual?metric=ndvi&year='+activeYear,activeYear,currentRetry)
   const previous=useAnnualResult<AnnualLayer>('/api/monitoring/annual?metric=ndvi&year='+(activeYear-1),activeYear,previousRetry)
-  const assessment=useAnnualResult<AssessmentReport>('/api/ecology/assess?scope=basin&scenario=baseline&year='+activeYear,activeYear,reportRetry)
+  const assessment=useAnnualResult<AssessmentReport>('/api/ecology/assess?scope=basin&scenario=baseline&year='+activeYear,activeYear,reportRetry+dataVersion)
   const report=assessment?.value ?? null
   const [chartsReady,setChartsReady]=useState(false)
   const [flat,setFlat]=useState(false),[model,setModel]=useState(true),[full,setFull]=useState(false),[notice,setNotice]=useState(''),[focusTick,setFocusTick]=useState(0)
