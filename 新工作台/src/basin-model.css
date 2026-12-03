@@ -5,6 +5,7 @@
 .basin-model-caption b {font-size:17px;letter-spacing:1px}.basin-model-caption>span {font-size:12px;color:#9eb8b7}
 .basin-model-caption label {display:flex;align-items:center;gap:8px;font-size:12px;pointer-events:auto}
 .basin-model-caption select {background:#102731e8;color:#d3ede4;border:1px solid #4c7375;border-radius:4px;padding:4px;font-size:12px}
+.nearby-enter {position:absolute;top:146px;left:16px;z-index:4;background:#204e43;color:#e0fff0;border:1px solid #75b39d;border-radius:5px;padding:7px 12px;cursor:pointer;font-size:12px}
 .map-surface > .terrain {
   background-color: #142e4b;
   background-image:

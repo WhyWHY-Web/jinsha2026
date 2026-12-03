@@ -9,3 +9,20 @@
 @media(prefers-reduced-motion:no-preference){.agent-companion .agent-avatar-body{animation:agent-hover 5s ease-in-out infinite}.agent-companion .agent-avatar{transition:transform .2s}@keyframes agent-hover{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}}
 @media(max-width:700px){.agent-companion{right:8px;bottom:23px}.agent-companion>span{display:none}.agent-companion .agent-avatar{width:53px;height:59px}.global-agent{width:100%}.agent-welcome h3{font-size:16px}}
 .global-agent-content .agent-response{font-size:14px}.global-agent-content .agent-response-label{font-size:12px}.global-agent-content .agent-turn .eco-question{font-size:14px}.global-agent-content .agent-composer .eco-suggestions button{font-size:12px;padding:6px 8px}.global-agent-content .agent-tool-note{font-size:12px}
+.agent-positioned{position:fixed;right:auto;bottom:auto;margin:0;z-index:110;box-sizing:border-box}
+.global-agent[hidden],.global-agent [hidden]{display:none!important}
+.global-agent>header{padding:9px 12px;gap:6px}.global-agent h2{font-size:16px}
+.agent-drag-handle{flex:1;min-width:0;cursor:grab;touch-action:none;user-select:none}.agent-drag-handle h2{flex:1}.agent-drag-handle:active{cursor:grabbing}
+.agent-drag-handle:focus-visible,.agent-window-tools button:focus-visible{outline:2px solid #a3e9ce;outline-offset:2px;border-radius:4px}
+.agent-companion{touch-action:none;user-select:none}.agent-companion:active{cursor:grabbing}
+.agent-window-tools{display:flex;align-items:center;gap:5px;padding:6px 10px;border-bottom:1px solid #35555c}
+.agent-window-tools button{display:flex;align-items:center;justify-content:center;background:#183943;border:1px solid #466e74;color:#d3ece4;border-radius:4px;padding:5px;min-width:27px;cursor:pointer;font-size:11px}
+.agent-window-tools small{font-size:10px;color:#a8c7ca;margin-left:auto}
+.global-agent .agent-context{font-size:12px;padding:8px 12px}.global-agent-content{padding:12px;overscroll-behavior:contain}.global-agent-content>div{min-width:0}
+.global-agent-content .agent-welcome{gap:10px}.global-agent-content .agent-welcome .agent-avatar{width:44px;height:49px}.global-agent-content .agent-welcome h3{font-size:16px}
+.agent-resize-handle{position:absolute;right:1px;bottom:1px;width:18px;height:18px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 65%,#77a89c 66%,transparent 73%,#77a89c 74%,transparent 81%);border-radius:0 0 10px}
+.agent-modal-backdrop{position:fixed;inset:0;z-index:109;background:#03101cb8;backdrop-filter:blur(4px)}
+.agent-context-lock{display:flex;gap:6px;align-items:center;margin:8px 0;font-size:12px;color:#b5d7d4}.agent-context-lock input{width:auto!important;min-height:0!important}
+.agent-task{margin:12px 0;padding:12px;border:1px solid #426f6d;border-radius:8px;background:#132e36}.agent-task h4{margin:0 0 8px}.agent-task ol{margin:8px 0;padding-left:22px}.agent-task li{margin:6px 0;font-size:13px;line-height:1.7}.agent-task li[data-state=done]{color:#9ee1bf}.agent-task li[data-state=failed]{color:#ffbaab}.agent-task-actions{display:flex;gap:7px;flex-wrap:wrap}.agent-task small{color:#9dbfca;overflow-wrap:anywhere}
+.agent-task>summary{font-size:13px;color:#bce8d6;cursor:pointer}.global-agent-content .agent-composer textarea{min-height:68px!important}
+@media(max-width:700px){.global-agent.agent-positioned{left:8px!important;top:auto!important;bottom:max(12px,env(safe-area-inset-bottom))!important;width:calc(100vw - 16px)!important;max-height:calc(100dvh - 68px)}.agent-resize-handle{display:none}.agent-companion.agent-positioned{justify-content:center}.global-agent-content{padding:10px}.agent-window-tools small{max-width:140px}.global-agent-content .eco-suggestions{flex-wrap:wrap}.agent-composer-footer{flex-wrap:wrap}}

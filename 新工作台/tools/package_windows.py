@@ -139,7 +139,7 @@ def add_build(archive):
             add(archive, path, "app/dist/" + path.relative_to(build).as_posix(), build)
     for path in sorted((WORKBENCH / "server").glob("*.ts")):
         add(archive, path, "app/server/" + path.name, WORKBENCH / "server")
-    for relative in ("README.md", "server/README.md", "src/learning.ts", "src/view-query.ts"):
+    for relative in ("README.md", "server/README.md", "src/learning.ts", "src/view-query.ts", "src/basin-tile-cache.ts"):
         add(archive, WORKBENCH / relative, "app/" + relative, WORKBENCH)
     for filename in PROCESSOR_FILES:
         add(archive, WORKBENCH / "tools" / filename, "app/tools/" + filename, WORKBENCH / "tools")

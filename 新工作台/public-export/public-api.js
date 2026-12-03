@@ -107,10 +107,10 @@ async function readScience(basin) {
   return json({...source,scope:{kind:'subbasin',id:basin},profiles:profiles.subbasins[basin]})
 }
 
-async function browserAgent(body) {
+async function browserAgent(body,signal) {
   if (typeof body?.prompt!=='string' || !body.prompt.trim() || body.prompt.length>700) return error('请使用 1–700 个字符输入问题',400)
   const { stations } = await dashboard()
-  const reply = await runEcologyAgent(body,{sourceData,newData,stations,overrides:emptyOverrides,readStatus:()=>read('api/live/status.json'),readKnowledge:async prompt=>searchProductSources(prompt,await read('api/agent-sources.json'))})
+  const reply = await runEcologyAgent(body,{sourceData,newData,stations,signal,overrides:emptyOverrides,readStatus:()=>read('api/live/status.json'),readKnowledge:async prompt=>searchProductSources(prompt,await read('api/agent-sources.json'))})
   if(['draftAmendment','openCorrection','refreshData'].includes(reply.action?.type))return json({mode:'local',answer:'公开版提供查询和评估。数据写入与更新需要打开本机工作台，再预览、核查来源并确认提交。',evidence:reply.evidence})
   const evidence = reply.evidence.map(item=>{
     if (item.url==='/api/catalog') return {...item,url:publicFile('snapshot/api/catalog.json')}
@@ -127,7 +127,7 @@ async function route(url, method, body, signal) {
   const key=url.pathname.slice('/api/'.length)
   const params=url.searchParams
   if(key==='agent/capabilities') return json({...agentCapabilities,model:'off',mode:'public-snapshot'})
-  if (method==='POST' && key==='ecology/agent') return browserAgent(body)
+  if (method==='POST' && key==='ecology/agent') return browserAgent(body,signal)
   if (method!=='GET' && method!=='HEAD') return error('公开工作台提供只读访问',405)
   if (key==='dashboard') {
     const data = await dashboard()

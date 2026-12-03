@@ -12,10 +12,11 @@
     "start": "node --experimental-strip-types server/index.ts",
     "test:workflow": "node tools/verify_workflow.mjs",
     "test:terrain": "node tools/verify_basin_model.mjs",
+    "test:browser": "node tools/verify_nearby_browser.mjs",
     "test:live": "node tools/verify_live.mjs",
     "test:research": "node tools/verify_research.mjs",
     "test:remote": "node tools/verify_remote.mjs && node tools/verify_field_data.mjs",
-    "test": "node tools/verify_learning_agent.mjs && node tools/verify_dashboard_charts.mjs && node tools/verify_dashboard.mjs && node tools/verify_monitoring.mjs && node tools/verify_live.mjs && node tools/verify_research.mjs && node tools/verify_view_query.mjs && node tools/verify_warning.mjs && node tools/verify_workflow.mjs && node tools/verify_basin_model.mjs",
+    "test": "node tools/verify_learning_agent.mjs && node tools/verify_agent_tasks.mjs && node tools/verify_terrain_cache.mjs && node tools/verify_dashboard_charts.mjs && node tools/verify_dashboard.mjs && node tools/verify_monitoring.mjs && node tools/verify_live.mjs && node tools/verify_research.mjs && node tools/verify_view_query.mjs && node tools/verify_warning.mjs && node tools/verify_workflow.mjs && node tools/verify_basin_model.mjs",
     "export:web": "tsc --noEmit && node scripts/export_web.mjs"
   },
   "dependencies": {

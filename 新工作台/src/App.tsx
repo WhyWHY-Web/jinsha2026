@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, ChartNoAxesCombined, ChevronRight, Copy, Database, Download, FileText, FolderOpen as FolderIcon, HelpCircle, LayoutDashboard, Layers3, Leaf, MapPin, MountainSnow, Pause, Play, Search, Waves, X } from 'lucide-react'
 import { AgentAvatar } from './AgentAvatar'
+import { AgentWindow } from './AgentWindow'
 import type { AgentAction } from './ecology-types'
 import { TrendChart } from './TrendChart'
 import { useEngineering, operationalStations, operationMarks } from './engineering-state'
@@ -161,7 +162,7 @@ export default function App() {
   const [openStationEvidence,setOpenStationEvidence]=useState(Boolean(initialQuery.stationEvidence))
   const [returnToDashboard,setReturnToDashboard]=useState(false)
   const [agentElement,setAgentElement]=useState<HTMLElement|null>(null)
-  useDialogFocus(agentElement,agentOpen,()=>setAgentOpen(false))
+  useDialogFocus(agentElement,agentOpen && agentTool==='correction',()=>setAgentOpen(false))
   const [helpElement,setHelpElement]=useState<HTMLElement|null>(null)
   const [drawerElement,setDrawerElement]=useState<HTMLElement|null>(null)
   useDialogFocus(helpElement,helpOpen,()=>closeHelp())
@@ -442,7 +443,7 @@ export default function App() {
     live.refresh()
   }
   function openData(tab:AgentAction['tab']='sources') {
-    setManagementTab(tab);setAgentOpen(false);changeScene('methods')
+    setManagementTab(tab);changeScene('methods')
     const url=new URL(window.location.href);url.searchParams.set('dataTab',tab);window.history.replaceState(null,'',url)
   }
   async function agentRefresh() {
@@ -450,7 +451,7 @@ export default function App() {
     catch(error){setExportMessage(error instanceof Error?error.message:String(error))}
   }
   function agentViewCommand(action:AgentAction) {
-    if(action.type==='navigate' && action.scene){changeScene(action.scene);setAgentOpen(false);return}
+    if(action.type==='navigate' && action.scene){changeScene(action.scene);return}
     if(action.type!=='setMapView')return
     const enabled=action.enabled!==false
     if(action.view==='flat'){setFlatMap(enabled);setBasinModel(!enabled)}
@@ -459,7 +460,7 @@ export default function App() {
     if(action.view==='border')setBorder(enabled)
     if(action.view==='online')setOnlineImagery(enabled)
     if(action.view==='relief')setRelief(enabled)
-    setAgentOpen(false);setExportMessage('已更新地图显示设置')
+    setExportMessage('已更新地图显示设置')
   }
   async function currentForecastEvidence() {
     if(!forecastValid) throw new Error('当前批次超过 12 小时未更新，只能只读查看。请先读取最新批次后保存证据。')
@@ -582,7 +583,8 @@ export default function App() {
     drawing={drawing} bbox={['bbox','stations'].includes(ecology.activeScope)?ecology.bbox:undefined} onBounds={value=>{ecology.setBbox(value);ecology.setScope('bbox');setSelected(null);setDrawing(false)}}/></Suspense>
   const ecologyPane=(side:'setup'|'results'|'right'|'summary'|'station-evidence'|'assistant'|'correction')=><EcologyPane key={side} side={side} ecology={ecology} stations={data?.stations}
     onSelectStation={id=>{id?focusById(id):setSelected(null)}} onOpenData={openData} onRefreshData={agentRefresh} onViewCommand={agentViewCommand} onDataChanged={()=>setDataRetry(value=>value+1)}
-    onShowAssessment={side==='assistant'?()=>{setAgentOpen(false);changeScene('ecology');setWorkspaceView('map')}:undefined}/>
+    agentView={{camera:mapView,layers:{online:onlineImagery,relief,rivers,border,model:basinModel,flat:flatMap}}}
+    onShowAssessment={side==='assistant'?()=>{changeScene('ecology');setWorkspaceView('map')}:undefined}/>
   const forecastPane=(side:'setup'|'results'|'right'|'summary')=><ForecastPane side={side} ecology={ecology} stations={data?.stations ?? []} reply={forecast?.data?{...forecast.data,sourceStatus:forecastSource ?? forecast.data.sourceStatus}:null} error={forecast?.error ?? false}
     day={forecastDay} onDay={setForecastDay} scoped={forecastScoped} analysis={forecastAnalysis} usable={forecastView} fresh={forecastValid} onStation={setForecastStation}
     onScope={scope=>{ecology.setScope(scope);setSelectedId(scope.startsWith('station:')?scope.slice(8):null)}} onSave={()=>void saveCurrent()} onEvidence={()=>void downloadForecastEvidence()}
@@ -600,7 +602,7 @@ export default function App() {
   </div>
 
   return <div className="screen-frame research-workbench">
-  <main className={'workbench workbench-status'+(special && !flood && !warning ? ' workbench-topic' : '')+(warning ? ' workbench-warning' : '')+(comparison && !special ? ' workbench-compare' : '')} data-scene={scene} inert={helpOpen || agentOpen}>
+  <main className={'workbench workbench-status'+(special && !flood && !warning ? ' workbench-topic' : '')+(warning ? ' workbench-warning' : '')+(comparison && !special ? ' workbench-compare' : '')} data-scene={scene} inert={helpOpen || agentOpen && agentTool==='correction'}>
     <header className="masthead">
       <div className="mast-brand"><MountainSnow size={27}/><div><h1>金沙江生态监测与智能评估</h1><small>JINSHA · ECOLOGICAL INTELLIGENCE</small></div></div>
     <nav className="scene-nav primary-navigation" aria-label="主导航">{navScenes.map(({id,name,purpose,icon:Icon},index)=><button type="button" key={id}
@@ -810,13 +812,11 @@ export default function App() {
     </div>
 
   </main>
-  {!agentOpen && !helpOpen && <button type="button" className="agent-companion" aria-label="打开生态协同智能体" onClick={()=>{setAgentTool('assistant');setAgentOpen(true)}}><span>生态协同智能体<small>问知识 · 管资料 · 做评估</small></span><AgentAvatar size={64}/></button>}
-  {agentOpen && <div className="agent-backdrop" onClick={event=>{if(event.target===event.currentTarget)setAgentOpen(false)}}><section ref={setAgentElement} className="global-agent" role="dialog" aria-modal="true" aria-labelledby="global-agent-title">
-    <header><div><AgentAvatar size={38}/><h2 id="global-agent-title">{agentTool==='assistant'?'生态协同智能体':'区域修正与复核'}</h2></div><button type="button" onClick={()=>setAgentOpen(false)} aria-label="关闭助手面板"><X size={20}/></button></header>
-    <p className="agent-context">{selected?.name ?? ecology.report?.scope.name ?? '全流域研究站点'} · {ecology.year || '台账基准'} · {readOnly?'发布快照':'本地研究服务'}</p>
-    <div className="global-agent-content"><Suspense fallback={<p role="status">正在加载研究工具…</p>}>{ecologyPane(agentTool)}</Suspense></div>
-    <footer><button type="button" onClick={()=>{setAgentOpen(false);changeScene('ecology');setWorkspaceView('map')}}>在生态评估中查看</button><span>来源、输入与修订均可复核</span></footer>
-  </section></div>}
+  <AgentWindow open={agentOpen} hidden={helpOpen} modal={agentTool==='correction'} onElement={setAgentElement}
+    onOpen={()=>{setAgentTool('assistant');setAgentOpen(true)}} onClose={()=>setAgentOpen(false)} title={agentTool==='assistant'?'生态协同智能体':'区域修正与复核'}
+    context={<>{selected?.name ?? ecology.report?.scope.name ?? '全流域研究站点'} · {ecology.year || '台账基准'} · {readOnly?'发布快照':'本地研究服务'}</>}>
+    <Suspense fallback={<p role="status">正在加载研究工具…</p>}><div hidden={agentTool!=='assistant'}>{ecologyPane('assistant')}</div>{agentTool==='correction' && ecologyPane('correction')}</Suspense>
+  </AgentWindow>
   {helpOpen && <div className="help-backdrop"><section ref={setHelpElement} role="dialog" aria-modal="true" aria-labelledby="help-title" className="help-dialog">
     <button type="button" className="guide-close" aria-label="关闭功能指南" onClick={closeHelp}><X size={20}/></button>
     <span className="eyebrow">功能指南 · 按问题选择入口</span><h2 id="help-title">你想了解什么？</h2><p>查资料 → 选范围和年份 → 看结论与依据 → 保存成果。计算结果会随条件自动更新。</p>

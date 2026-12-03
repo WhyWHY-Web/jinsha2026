@@ -37,6 +37,10 @@ export function assessmentMeans(report:AssessmentReport) {
   return report.comparison ? report.comparison.currentMeans : report.summary.means
 }
 
+export function assessmentComparisonValues(report:AssessmentReport,mode:'current'|'change') {
+  return mode==='change'?report.comparison?.delta ?? null:assessmentMeans(report)
+}
+
 export function assessmentComparisonNote(report:AssessmentReport) {
   const {comparison}=report
   if (!comparison) return '未请求两期对照'

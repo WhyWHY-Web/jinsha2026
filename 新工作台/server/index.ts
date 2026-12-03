@@ -20,7 +20,7 @@ import { createLiveService } from "./live.ts";
 import { forecastUsable } from "./forecast-model.ts";
 import { createRemoteSensingService,validateRemoteBounds } from "./remote-sensing.ts";
 import { createFieldDataStore } from './field-data.ts';
-import { serveModelTerrain } from './model-terrain.ts';
+import { serveModelTerrain,createTerrainReader } from './model-terrain.ts';
 import { verifySaved } from './evidence.ts';
 import type { SavedRun } from '../src/saved-runs.ts';
 
@@ -33,6 +33,7 @@ const host = "127.0.0.1";
 const port = Number(process.env.JINSHA_WORKBENCH_PORT || 8732);
 const statePath = process.env.JINSHA_WORKBENCH_STATE || join(newData, "ecology-workflow.sqlite");
 const runtimeRoot = process.env.JINSHA_WORKBENCH_RUNTIME || join(dirname(statePath),"live-data");
+const readTerrain=createTerrainReader(join(runtimeRoot,'terrain-cache'));
 const workflow = createWorkflow(sourceData, statePath);
 const live = createLiveService(newData,sourceData,runtimeRoot);
 const remoteSensing=createRemoteSensingService(workbenchRoot,join(runtimeRoot,'remote-sensing'),join(newData,'remote-sensing'));
@@ -266,6 +267,8 @@ async function sendFile(request: IncomingMessage, response: ServerResponse, path
 }
 
 const sourceAssets: Record<string, string> = {
+  ...Object.fromEntries(['manifest.json',...['shigu','gangtuo','xiluodu'].flatMap(id=>[id+'-imagery.webp',id+'-elevation.png'])]
+    .map(file=>['/nearby/v1/'+file,join(frontDist,'nearby','v1',file)])),
   "/assets/source/satellite-3d.jpg": join(newData, "source-assets", "satellite-3d.jpg"),
   "/assets/source/satellite-3d-hd.jpg": join(newData, "source-assets", "satellite-3d-hd.jpg"),
   "/assets/source/context-relief.webp": join(newData, "map-context", "relief.webp"),
@@ -408,7 +411,12 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     } else if (revertPath) {
       reply(request, response, 200, workflow.revert(Number(revertPath[1]),body));
     } else {
-      reply(request, response, 200, await runEcologyAgent(body,{
+      const controller=new AbortController();
+      const disconnect=()=>controller.abort();
+      response.once('close',disconnect);
+      try {
+      const result=await runEcologyAgent(body,{
+        signal:controller.signal,
         sourceData, newData, stations:(await workflow.sources()).stations, overrides:workflow.overrides,
         readStatus:async()=>{const status=await productStatus();return {mode:status.mode,collecting:status.collecting,sources:status.sources.map(source=>({name:source.label,state:source.state,observedAt:source.observedAt,lastSuccessAt:source.lastSuccessAt,detail:source.detail}))}},
         readKnowledge:prompt=>readAgentSources(workbenchRoot,prompt),
@@ -418,7 +426,10 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
           const dy=.045,dx=station?dy/Math.cos(station.lat*Math.PI/180):0
           return remoteSensing.submit({name:station?station.name+'周边':'自定义 AOI',bbox:bounds ?? [station!.lon-dx,station!.lat-dy,station!.lon+dx,station!.lat+dy],automatic:true})
         },
-      }));
+      });
+      if(!controller.signal.aborted)reply(request,response,200,result);
+      } catch(error) {if(!controller.signal.aborted)throw error;}
+      finally {response.off('close',disconnect);}
     }
     return;
   }
@@ -753,7 +764,7 @@ createServer(async (request, response) => {
     const url = new URL(requestTarget, "http://" + host);
     const path = url.pathname;
     if(path.startsWith('/api/model-terrain/')) {
-      await serveModelTerrain(request,response,path);
+      await serveModelTerrain(request,response,path,readTerrain);
       return;
     }
     if (path.startsWith("/api/")) {
@@ -765,8 +776,8 @@ createServer(async (request, response) => {
       reply(request, response, 405, {error:"此入口只提供查询"});
       return;
     }
-    if (path.startsWith("/assets/source/")) {
-      const file = sourceAssets[path] || sourceTile(path);
+    if (path.startsWith("/assets/source/") || path.startsWith('/nearby/')) {
+      const file = sourceAssets[path] || (path.startsWith('/assets/source/')?sourceTile(path):null);
       if (!file || !(await sendFile(request, response, file, 3600))) {
         reply(request, response, 404, { error: "未找到该图层资源" });
       }

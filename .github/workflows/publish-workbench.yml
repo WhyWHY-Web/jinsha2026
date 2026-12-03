@@ -33,12 +33,34 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: 新工作台/package-lock.json
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Prepare remote-sensing test dependencies
+        working-directory: 新工作台
+        run: python -m pip install -r tools/requirements-sentinel.txt
       - name: Test and build
         working-directory: 新工作台
         run: |
           npm ci
           npm test
+          npm run test:remote
           npm run build
+      - name: Browser regression for nearby terrain and research agent
+        working-directory: 新工作台
+        env:
+          JINSHA_BROWSER_OUTPUT: ${{ runner.temp }}/jinsha-browser-evidence
+        run: |
+          browser_tools="$RUNNER_TEMP/jinsha-browser-tools"
+          npm install --prefix "$browser_tools" --no-save --package-lock=false playwright-core@1.52.0
+          node "$browser_tools/node_modules/playwright-core/cli.js" install --with-deps chromium
+          JINSHA_PLAYWRIGHT_MODULE="$browser_tools/node_modules/playwright-core" npm run test:browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nearby-agent-browser-evidence
+          path: ${{ runner.temp }}/jinsha-browser-evidence
+          if-no-files-found: ignore
       - name: Export public website
         working-directory: 新工作台
         env:

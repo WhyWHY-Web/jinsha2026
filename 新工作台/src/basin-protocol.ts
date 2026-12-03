@@ -1,7 +1,7 @@
 import { addProtocol, removeProtocol } from 'maplibre-gl'
 import type { FeatureCollection, LineString, MultiLineString, MultiPolygon, Polygon } from 'geojson'
 import type { MapConfig } from './data'
-import { mercator, modelBoundary, modelFitPoints } from './basin-model'
+import { mercator, modelBoundary, modelFitPoints, MODEL_DETAIL_ZOOM } from './basin-model'
 import { createTileCache } from './basin-tile-cache'
 import { basinTileRenderer } from './basin-tile-client'
 
@@ -28,17 +28,27 @@ export async function basinProtocol(config:MapConfig,signal:AbortSignal) {
   const url=(kind:string)=>`${scheme}://${kind}/{z}/{x}/{y}`
   const renderer=basinTileRenderer(polygons,lines)
   const lifetime=new AbortController()
+  const read=async(kind:string,z:number,x:number,y:number,signal:AbortSignal)=>{
+    const pattern=kind==='dem'?config.modelTerrain?.url:kind==='local'?config.regionalTerrain?.url:kind==='imagery'?config.onlineImagery?.url:undefined
+    const continuous=z>=MODEL_DETAIL_ZOOM && (kind==='dem' || kind==='imagery')
+    return readTile(JSON.stringify([geometryKey,pattern,kind,z,x,y,continuous]),signal,
+      tileSignal=>renderer.render({kind,z,x,y,pattern,continuous},tileSignal))
+  }
   addProtocol(scheme,async (request,controller)=>{
     const requestSignal=AbortSignal.any([controller.signal,lifetime.signal])
     const match=/^\w[\w-]*:\/\/(dem|local|imagery|rivers)\/(\d+)\/(\d+)\/(\d+)$/.exec(request.url)
     if(!match)throw new Error('无效的流域模型瓦片')
     const [,kind,zz,xx,yy]=match,z=Number(zz),x=Number(xx),y=Number(yy)
-    const pattern=kind==='dem'?config.modelTerrain?.url:kind==='local'?config.regionalTerrain?.url:kind==='imagery'?config.onlineImagery?.url:undefined
-    const blob=await readTile(JSON.stringify([geometryKey,pattern,kind,z,x,y]),requestSignal,
-      tileSignal=>renderer.render({kind,z,x,y,pattern},tileSignal))
+    const blob=await read(kind,z,x,y,requestSignal)
     const data=await blob.arrayBuffer()
     requestSignal.throwIfAborted()
     return {data}
   })
-  return {url,bounds,fitPoints:modelFitPoints(polygons),dispose:()=>{lifetime.abort();removeProtocol(scheme);renderer.dispose()}}
+  return {url,bounds,fitPoints:modelFitPoints(polygons),
+    async prefetch(lon:number,lat:number,zoom:number,signal:AbortSignal) {
+      const z=Math.min(Math.floor(zoom),config.onlineImagery?.maxZoom ?? 14),scale=2**z
+      const [mx,my]=mercator(lon,lat),x=Math.floor(mx*scale),y=Math.floor(my*scale)
+      await Promise.allSettled(['imagery',...(config.modelTerrain?['dem']:[])].flatMap(kind=>
+        [[x,y],[x-1,y],[x+1,y],[x,y-1],[x,y+1]].map(([xx,yy])=>read(kind,z,xx,yy,AbortSignal.any([signal,lifetime.signal])))))
+    },dispose:()=>{lifetime.abort();removeProtocol(scheme);renderer.dispose()}}
 }

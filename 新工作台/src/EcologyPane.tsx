@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { Check, Download, LocateFixed, RotateCcw, Send } from 'lucide-react'
-import { AgentAvatar } from './AgentAvatar'
+import { ResearchAgent } from './ResearchAgent'
 import type { Station, StationMark } from './data'
 import { PanelHeader } from './PanelHeader'
 import { useEcology } from './ecology-state'
@@ -10,7 +10,7 @@ import { assessmentEvidence } from './saved-runs'
 import { DataTable } from './DataTable'
 import { dateTime } from './live-state'
 import type {
-  AgentAction, AgentReply, AmendmentDraft, AmendmentField, AmendmentHistory, AmendmentPreview,
+  AgentAction, AgentMapContext, AmendmentDraft, AmendmentField, AmendmentHistory, AmendmentPreview,
   AssessmentReport, EcologyOptions, EcologyStation, MetricValues, RseiArchive, SoilArchive,
 } from './ecology-types'
 import './ecology.css'
@@ -18,7 +18,6 @@ import './ecology.css'
 const fieldNames: Record<AmendmentField, string> = { temperature:'年均气温', precipitation:'年降水量' }
 const fieldUnits: Record<AmendmentField, string> = { temperature:'°C', precipitation:'mm' }
 const noStations: Station[] = []
-const promptSuggestions = ['后端数据如何流向前端？', '评估当前区域生态状况', '打开算法中心', '修正当前区域数据', '添加现场资料']
 const usualMetrics = ['eei', 'risk', 'carbon', 'fvc']
 const RseiPairMaps=lazy(()=>import('./RseiPairMaps').then(module=>({default:module.RseiPairMaps})))
 
@@ -66,6 +65,7 @@ type PaneProps = {
   onRefreshData?:()=>Promise<void>
   onDataChanged?:()=>void
   onViewCommand?:(action:AgentAction)=>void
+  agentView?:AgentMapContext
   taskControls?:ReactNode
 }
 
@@ -228,68 +228,6 @@ function AssessmentResults({ report, onSelectStation }: { report:AssessmentRepor
       </details>}
     </EcologyCard>
   </>
-}
-
-function safeEvidenceLink(value?: string) {
-  if (value?.startsWith('https://')) return value
-  if (value?.startsWith('/api/') && document.documentElement.dataset.jinshaMode !== 'public') return value
-}
-
-function ResearchAgent({ ecology, onAction, canAmend }: { ecology:EcologyState; onAction:(action:AgentAction)=>void; canAmend:boolean }) {
-  const [prompt,setPrompt] = useState('')
-  const [pending,setPending] = useState(false)
-  const [interactions,setInteractions] = useState<{ prompt:string; reply:AgentReply }[]>(()=>{
-    try{const value=JSON.parse(sessionStorage.getItem('jinsha-agent-conversation-v2') ?? '[]');return Array.isArray(value)?value.filter(turn=>typeof turn?.prompt==='string' && typeof turn?.reply?.answer==='string' && Array.isArray(turn?.reply?.evidence)).slice(-10):[]}catch{return []}
-  })
-  const [error,setError] = useState('')
-  const [applied,setApplied]=useState<number[]>([])
-  const last = interactions.at(-1)
-  useEffect(()=>{try{sessionStorage.setItem('jinsha-agent-conversation-v2',JSON.stringify(interactions.slice(-10)))}catch{/* Conversation still works without storage. */}},[interactions])
-  async function ask(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const question = prompt.trim()
-    if (!question || pending) return
-    setPending(true)
-    setError('')
-    try {
-      const reply = await postJson<AgentReply>('/api/ecology/agent', {
-        prompt:question, stationId:ecology.selectedStationId ?? undefined,
-        scope:ecology.activeScope, year:ecology.year ? Number(ecology.year) : undefined,
-        ledger:!ecology.year,scenario:ecology.scenario,compareYear:ecology.compareYear?Number(ecology.compareYear):undefined,
-        bbox:['bbox','stations'].includes(ecology.activeScope) ? ecology.bbox : undefined,
-        stationIds:ecology.activeScope==='stations' ? ecology.stationIds : undefined,
-        region:ecology.activeScope==='stations' ? ecology.region : undefined,
-        history:interactions.slice(-4).map(turn=>({prompt:turn.prompt,answer:turn.reply.answer})),
-      })
-      setInteractions(current=>[...current.slice(-9), { prompt:question, reply }])
-      setPrompt('')
-    } catch (problem) { setError(problem instanceof Error ? problem.message : String(problem)) }
-    finally { setPending(false) }
-  }
-  const actionNames={showStation:'在地图定位',showAssessment:'查看对应评估',showData:'打开对应工作区',draftAmendment:'预览修正草稿',openCorrection:'打开区域修正',refreshData:'执行后台资料检查',navigate:'切换工作区',setMapView:'应用地图显示'}
-  return <EcologyCard title="生态协同智能体" tag={last?.reply.mode === 'ollama' ? '本地模型 + 工作台工具' : '工作台知识与工具'} className="agent-card">
-    <div className="agent-welcome"><AgentAvatar size={68}/><div><h3>让资料、模型和行动连接起来</h3><p>问后端、查依据、选区域，也可以准备修正和导入。</p></div></div>
-    <p className="agent-tool-note">当前可管理页面与研究数据。修正通过预览、来源说明和版本校验留痕；算法实验与正式评估分别显示。</p>
-    <div className="agent-conversation" aria-live="polite">{interactions.map((turn,index)=>{
-      const action=turn.reply.action,canRun=action && (canAmend || !['draftAmendment','openCorrection','refreshData'].includes(action.type))
-      return <article className="agent-turn" key={index+'-'+turn.prompt}><p className="eco-question">{turn.prompt}</p>
-        <div className="agent-response-label"><AgentAvatar size={24}/>{turn.reply.mode==='ollama'?'本地语言模型 · 工具依据':'产品知识 · 工具依据'}</div>
-        <p className="agent-response">{turn.reply.answer}</p>
-        {turn.reply.evidence.length>0 && <details className="eco-details"><summary>查看 {turn.reply.evidence.length} 条依据</summary><ul className="eco-evidence">{turn.reply.evidence.map((item,at)=>{const href=safeEvidenceLink(item.url);return <li key={at}>{href?<a href={href} target="_blank" rel="noreferrer">{item.label}</a>:<b>{item.label}</b>}<span>{item.detail}</span></li>})}</ul></details>}
-        {canRun && <button className="eco-primary agent-command" type="button" disabled={pending || applied.includes(index)} onClick={()=>{onAction(action);setApplied(current=>[...current,index])}}>{applied.includes(index)?'已交给工作区':actionNames[action.type]}</button>}
-      </article>
-    })}</div>
-    {!interactions.length && <p className="agent-history-empty">例如：“后端如何处理异常数据？”、“把石鼓 2025 年降水修正为 900 mm”、“打开算法中心”。</p>}
-    {error && <p className="eco-error" role="alert">{error}</p>}
-    {pending && <p className="eco-note" role="status">正在读取相关知识与实际工具结果…</p>}
-    <form className="eco-form agent-composer" onSubmit={ask}>
-      <div className="eco-suggestions">{promptSuggestions.map(suggestion=>
-        <button key={suggestion} type="button" onClick={()=>setPrompt(suggestion)}>{suggestion}</button>
-      )}</div>
-      <label><span className="eco-agent-label">问题或操作命令</span><textarea value={prompt} onChange={event=>setPrompt(event.target.value)} maxLength={700} rows={3} placeholder="输入站点、区域、后端问题或需要执行的操作…" required/></label>
-      <div className="agent-composer-footer"><small>保留本次会话最近 10 轮</small><button className="eco-primary" type="submit" disabled={pending || !prompt.trim()}><Send size={15}/> {pending ? '查询中…' : '发送'}</button></div>
-    </form>
-  </EcologyCard>
 }
 
 type DraftValues = Omit<AmendmentDraft,'value' | 'year'> & { value:string; year:string }
@@ -564,7 +502,7 @@ function ResearchEvidence({ ecology,initialOpen=false }: { ecology:EcologyState;
   </EcologyCard>
 }
 
-export function EcologyPane({ side, ecology, stations = noStations, onSelectStation, onOpenData,onShowAssessment,onRefreshData,onDataChanged,onViewCommand,taskControls }: PaneProps) {
+export function EcologyPane({ side, ecology, stations = noStations, onSelectStation, onOpenData,onShowAssessment,onRefreshData,onDataChanged,onViewCommand,taskControls,agentView }: PaneProps) {
   const canAmend = document.documentElement.dataset.jinshaMode !== 'public'
   const [editOpen,setEditOpen] = useState(side==='correction')
   const [preset,setPreset] = useState<EditorPreset | null>(null)
@@ -579,12 +517,18 @@ export function EcologyPane({ side, ecology, stations = noStations, onSelectStat
       onSelectStation(action.stationId)
     }
     else if (action.type === 'showAssessment' && action.scope &&
-      (action.scope==='basin' || ecology.options?.regions.some(region=>region.id===action.scope))) {
+      (['basin','bbox','stations'].includes(action.scope) || ecology.options?.regions.some(region=>region.id===action.scope))) {
       ecology.setScope(action.scope)
       onSelectStation(null)
     }
     if (action.year != null) ecology.setYear(String(action.year))
-    if (action.type==='showAssessment')ecology.setCompareYear(action.compareYear==null?'':String(action.compareYear))
+    if (action.type==='showAssessment') {
+      ecology.setCompareYear(action.compareYear==null?'':String(action.compareYear))
+      if(action.scenario)ecology.setScenario(action.scenario)
+      if(action.bbox!==undefined)ecology.setBbox(action.bbox)
+      if(action.stationIds!==undefined)ecology.setStationIds(action.stationIds)
+      if(action.region!==undefined)ecology.setRegion(action.region)
+    }
     if (action.type==='showStation' || action.type==='showAssessment') onShowAssessment?.()
     if (action.type === 'draftAmendment' && canAmend) {
       if(action.scope && !action.stationId)ecology.setScope(action.scope)
@@ -625,7 +569,7 @@ export function EcologyPane({ side, ecology, stations = noStations, onSelectStat
   return <>
     {side==='right' && <ResearchEvidence ecology={ecology}/>}
     {side==='right' && focused && <StationEvidence station={focused}/>}
-    {side!=='correction' && <ResearchAgent ecology={ecology} onAction={applyAction} canAmend={canAmend}/>}
+    {side!=='correction' && <ResearchAgent ecology={ecology} onAction={applyAction} canAmend={canAmend} view={agentView}/>}
     {(side!=='assistant' || editOpen) && <EcologyCard title="区域数据修正">
       {canAmend ? <>
         <button className="eco-text-button" type="button" onClick={()=>setEditOpen(!editOpen)} aria-expanded={editOpen}>{editOpen ? '收起修正表单' : '打开修正与历史'}</button>

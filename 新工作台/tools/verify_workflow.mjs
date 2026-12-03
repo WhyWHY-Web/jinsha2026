@@ -111,7 +111,7 @@ try {
   const boxed = await request('/api/ecology/agent', { prompt:'评估当前范围', scope:'bbox', bbox:'98,26,104,30', year:2025 })
   const specificNdvi=await request('/api/ecology/agent',{prompt:'石鼓2025年NDVI是多少？'})
   assert.match(specificNdvi.data.answer,/年度 NDVI/)
-  assert.ok(specificNdvi.data.answer.includes(new Intl.NumberFormat('zh-CN',{maximumFractionDigits:3}).format(before.data.stations[0].ndvi)))
+  assert.ok(specificNdvi.data.answer.includes(new Intl.NumberFormat('zh-CN',{maximumFractionDigits:4}).format(before.data.stations[0].ndvi)))
   assert.doesNotMatch(specificNdvi.data.answer,/生态指数 EI 为/,'Specific indicator questions must not receive the generic EEI response')
   const periodAgent=await request('/api/ecology/agent',{prompt:'比较石鼓2020和2025年生态状况'})
   assert.equal(periodAgent.data.action.year,2025)

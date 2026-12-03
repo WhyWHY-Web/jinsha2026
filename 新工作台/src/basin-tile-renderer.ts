@@ -1,7 +1,7 @@
 import { cutElevation, MODEL_FLOOR, tilePolygons, type ModelPolygon } from './basin-model'
 
 export type ModelLine={points:[number,number][];bounds:number[];main:boolean}
-export type TileRequest={kind:string;z:number;x:number;y:number;pattern?:string}
+export type TileRequest={kind:string;z:number;x:number;y:number;pattern?:string;continuous?:boolean}
 
 const tileSize=256
 const solidTiles=new Map<string,Promise<Blob>>()
@@ -62,11 +62,11 @@ const tileUrl=(pattern:string,z:number,x:number,y:number)=>pattern.replace('{z}'
 
 export function createBasinRenderer(polygons:ModelPolygon[],lines:ModelLine[]) {
   const masks=new Map<string,ReturnType<typeof boundaryMask>>()
-  return async function renderTile({kind,z,x,y,pattern}:TileRequest,signal:AbortSignal):Promise<Blob> {
+  return async function renderTile({kind,z,x,y,pattern,continuous}:TileRequest,signal:AbortSignal):Promise<Blob> {
     const coordinates=`${z}/${x}/${y}`
     const scale=2**z
     const elevation=kind==='dem' || kind==='local'
-    let mask=masks.get(coordinates)
+    let mask=continuous?{kind:'full'} as const:masks.get(coordinates)
     if(!mask) {
       mask=boundaryMask(polygons,z,x,y)
       masks.set(coordinates,mask)

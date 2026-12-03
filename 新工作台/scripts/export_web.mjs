@@ -184,6 +184,7 @@ await browserModule('agent',[
 await save(join(output,'.nojekyll'),'')
 const sourceFiles=['package.json','package-lock.json','server/ecology.ts','server/assessment-integrity.ts','server/agent.ts','server/agent-knowledge.ts','server/agent-sources.ts','server/forecast-model.ts',
   ...(await readdir(join(workbench,'src'),{withFileTypes:true})).filter(entry=>entry.isFile()).map(entry=>'src/'+entry.name)]
+sourceFiles.push(...(await readdir(join(workbench,'public','nearby','v1'))).map(file=>'public/nearby/v1/'+file))
 const sourceHashes=Object.fromEntries(await Promise.all(sourceFiles.map(async file=>[file,createHash('sha256').update(await readFile(join(workbench,file))).digest('hex')])))
 const commit=spawnSync('git',['rev-parse','HEAD'],{cwd:workbench,encoding:'utf8'})
 const status=spawnSync('git',['status','--porcelain','--','.'],{cwd:workbench,encoding:'utf8'})
@@ -196,5 +197,8 @@ await save(join(output,'SOURCES.txt'),['Satellite base: NASA EOSDIS GIBS, BlueMa
   'Soil: ISRIC SoilGrids v2.0, CC BY 4.0; land cover: ESA WorldCover v200, CC BY 4.0.',
   'HydroRIVERS: WWF and HydroSHEDS, open data terms. https://www.hydrosheds.org/products/hydrorivers',
   'Additional data provenance and links: ./snapshot/api/catalog.json',
+  'Near-view packages: ./nearby/v1/manifest.json; imagery mosaics and WebP encoding, elevation RGB samples unchanged.',
+  'EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024), CC BY-NC-SA 4.0.',
+  'Non-commercial research distribution: https://cloudless.eox.at/license-non-commercial',
 ].join('\n')+'\n')
 console.log('Public read-only snapshot: '+output)

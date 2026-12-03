@@ -39,13 +39,23 @@ export interface AgentAction {
   view?:'flat'|'model'|'rivers'|'border'|'online'|'relief'
   enabled?:boolean
   compareYear?:number
+  scenario?:string
+  bbox?:string
+  stationIds?:string
+  region?:string
 }
+
+export interface AgentStep {id:string;label:string}
+export interface AgentMapContext {camera:{lon:number;lat:number;zoom:number}|null;layers:Record<string,boolean>}
+export interface AgentFacts {metric:string;unit:string;fromYear:number|null;toYear:number|null;earlier:number|null;current:number|null;delta:number|null;count:number;runId:string;sha256:string}
 
 export interface AgentReply {
   answer: string
   evidence: { label: string; detail: string; url?: string }[]
   mode: 'local' | 'ollama'
   action?: AgentAction
+  plan?:AgentStep[]
+  facts?:AgentFacts
 }
 
 export interface AssessmentScope {

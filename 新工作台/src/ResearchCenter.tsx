@@ -5,7 +5,7 @@ import type { Dashboard,MapConfig, Scene } from './data'
 import type { AgentAction } from './ecology-types'
 import type { LiveStatus,ObservationSnapshot } from '../server/live-types'
 import { dateTime,freshnessNames } from './live-state'
-import { assessmentComparisonCsv,assessmentComparisonNote,assessmentCsv,assessmentMeans,assessmentRows,downloadText } from './assessment-export'
+import { assessmentComparisonCsv,assessmentComparisonNote,assessmentComparisonValues,assessmentCsv,assessmentMeans,assessmentRows,downloadText } from './assessment-export'
 import { ClimateInputEvidence } from './ClimateInputEvidence'
 import { AssessmentPairChart } from './AssessmentVisual'
 import { assessmentEvidenceUrl,removeRun,savedRuns,saveRun,verifySaved,type SavedRun } from './saved-runs'
@@ -274,13 +274,19 @@ function climateVersions(report:AssessmentReport) {
 }
 
 function RunComparison({current,earlier}:{current:AssessmentReport;earlier:AssessmentReport}) {
+  const [mode,setMode]=useState<'current'|'change'>(current.comparison && earlier.comparison?'change':'current')
+  const comparingChange=mode==='change' && Boolean(current.comparison && earlier.comparison)
   const supports=(report:AssessmentReport)=>(report.comparison?report.comparison.stations ?? []:report.stations).map(row=>row.id).sort().join(',')
   const scope=(report:AssessmentReport)=>[report.scope.id,report.run.parameters.bbox?.join(','),report.run.parameters.region,
     report.run.parameters.stationIds?.slice().sort().join(',')].filter(Boolean).join(' · ')
   const rows=[
     ['范围',scope(earlier),scope(current)],
     ['参与站点',supports(earlier) || '无逐站记录',supports(current) || '无逐站记录'],
-    ['年份',String(earlier.year ?? '台账基准'),String(current.year ?? '台账基准')],
+    ['本期年份',String(earlier.year ?? '台账基准'),String(current.year ?? '台账基准')],
+    ['基期年份',String(earlier.comparison?.year ?? '无'),String(current.comparison?.year ?? '无')],
+    ['本期 EEI',fmt(assessmentMeans(earlier)?.eei),fmt(assessmentMeans(current)?.eei)],
+    ['基期 EEI',fmt(earlier.comparison?.means?.eei),fmt(current.comparison?.means?.eei)],
+    ['区间 EEI 变化',fmt(earlier.comparison?.delta?.eei),fmt(current.comparison?.delta?.eei)],
     ['时段口径',earlier.comparison?'两期共同样本':'本期有效样本',current.comparison?'两期共同样本':'本期有效样本'],
     ['情景',earlier.scenario.name,current.scenario.name],
     ['方法',earlier.method,current.method],
@@ -289,10 +295,12 @@ function RunComparison({current,earlier}:{current:AssessmentReport;earlier:Asses
   const compatible=Boolean(supports(current)) && supports(current)===supports(earlier) && scope(current)===scope(earlier)
     && current.method===earlier.method && current.scenario.id===earlier.scenario.id
     && Boolean(current.comparison)===Boolean(earlier.comparison) && (current.year===null)===(earlier.year===null)
-  const a=assessmentMeans(earlier),b=assessmentMeans(current)
+  const a=assessmentComparisonValues(earlier,comparingChange?'change':'current'),b=assessmentComparisonValues(current,comparingChange?'change':'current')
   return <div className="research-table"><table aria-label="成果条件差异"><thead><tr><th>核对项</th><th>对照成果</th><th>当前成果</th></tr></thead><tbody>
     {rows.map(([label,left,right])=><tr key={label} className={left!==right?'run-condition-changed':undefined}><th scope="row">{label}</th><td>{left}</td><td>{right}</td></tr>)}
-  </tbody></table>{compatible?<table aria-label="同口径成果差值"><thead><tr><th>指标</th><th>对照</th><th>当前</th><th>差值</th></tr></thead><tbody>
+  </tbody></table><label>比较内容 <select aria-label="成果比较内容" value={comparingChange?'change':'current'} onChange={event=>setMode(event.target.value as 'current'|'change')}><option value="current">比较本期水平</option><option value="change" disabled={!current.comparison || !earlier.comparison}>比较区间变化</option></select></label>
+  {comparingChange && current.comparison?.year!==earlier.comparison?.year && <p>两份成果的基期不同，下面分别比较各自区间的变化；差值不代表同一时段的趋势。</p>}
+  {compatible?<table aria-label="同口径成果差值"><thead><tr><th>指标</th><th>对照{comparingChange?` · ${earlier.comparison!.year}→${earlier.year}`:''}</th><th>当前{comparingChange?` · ${current.comparison!.year}→${current.year}`:''}</th><th>{comparingChange?'区间变化之差':'本期水平之差'}</th></tr></thead><tbody>
     {current.metricDefinitions.filter(metric=>['eei','risk','carbon','water'].includes(metric.id)).map(item=>{
       const left=a?.[item.id],right=b?.[item.id],delta=right==null || left==null?null:right-left
       return <tr key={item.id}><th scope="row">{item.name} · {item.unit}</th><td>{fmt(left)}</td><td>{fmt(right)}</td><td>{delta!=null && delta>0?'+':''}{fmt(delta)}</td></tr>

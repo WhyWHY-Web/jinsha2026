@@ -7,7 +7,7 @@ export const backendTopics = [
     text:'系统/data 是只读源档案；新工作台/data 保存公开研究资料。运行快照写入独立 live-data，修正写入用户 SQLite。当前支持 Landsat RSEI 档案、Sentinel-2 小范围真实 NDVI、NASA POWER 年度气候、NOAA 日观测、CHIRPS v2、WorldCover 2021 和 SoilGrids。Meta 1 m 树冠高度、设备协议直连和全流域增量影像处理尚未接入。',
     routes:'/api/catalog · /api/dashboard · /api/live/status',source:'README.md · server/index.ts'},
   {id:'ecology',title:'生态指标与模型',match:/EEI|公式|分数|评分|等级|生态指标|碳密度|风险|模型|评估方法|权重/iu,
-    text:'当前 EEI 使用 jinsha-legacy-ecology-v1 八项经验加权公式，输入是年均气温、年降水与固定土地覆盖/地形。EEI 没有固定 100 分上限，NDVI 未进入 EEI。区域结果为有效站点等权均值。风险敏感性 ≥58 高、45–58 中、<45 低；不是灾害发生概率。两期变化只使用共同有效站点。',
+    text:'当前 EEI 使用 jinsha-legacy-ecology-v1 八项经验加权公式。固定地形与土地覆盖条件下，EEI 的年度变化仅由水源涵养项随年降水改变，年均气温不直接改变当前 EEI，但会影响退化与风险敏感性。EEI 没有固定 100 分上限，NDVI 未进入 EEI。区域结果为有效站点等权均值。风险敏感性 ≥58 高、45–58 中、<45 低；不是灾害发生概率。两期变化只使用共同有效站点。',
     routes:'/api/ecology/options · /api/ecology/assess',source:'server/ecology.ts'},
   {id:'algorithms',title:'机器学习、深度学习与过程模型',match:/学习|算法|随机森林|SVM|XGBoost|CNN|U-Net|LSTM|Transformer|SWAT|InVEST|SCS|RUSLE|Biome|Diffusion|训练/iu,
     text:'算法中心提供真实年度 NDVI 的随机森林与双隐层神经网络回测，按年份隔离训练/测试，展示 MAE、RMSE、R² 与上一年保持基线。这是浏览器内研究实验，不进入正式 EEI。SVM、XGBoost、CNN/U-Net、LSTM/ConvLSTM、Transformer 展示任务、输入和验证要求，尚未训练上线。SWAT、SCS-CN、InVEST、RUSLE、Biome-BGC 和 Diffusion 属后续过程耦合路线，不能把当前经验代理称为这些模型的计算结果。',
