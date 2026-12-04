@@ -21,23 +21,38 @@ function csvRow(line:string) {
   if(quoted)throw new Error('引号未闭合；不支持单元格跨行')
   result.push(cell.trim());return result
 }
+function observedTimestamp(value:string,now:number) {
+  const parts=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.exec(value)
+  if(parts) {
+    const [,year,month,day,hour,minute,second='0',zone]=parts
+    const y=Number(year),m=Number(month),d=Number(day)
+    const days=[31,y%4===0 && (y%100!==0 || y%400===0)?29:28,31,30,31,30,31,31,30,31,30,31]
+    const validZone=zone==='Z' || Number(zone.slice(1,3))<=23 && Number(zone.slice(4,6))<=59
+    if(m>=1 && m<=12 && d>=1 && d<=days[m-1] && Number(hour)<24 && Number(minute)<60 && Number(second)<60 && validZone) {
+      const timestamp=Date.parse(value)
+      if(Number.isFinite(timestamp) && timestamp<=now+60_000 && timestamp>=Date.UTC(1900,0,1))return timestamp
+    }
+  }
+  throw new Error('观测时间需为带时区的有效 ISO 时间，不能使用未来日期；原文：'+value)
+}
 export function previewFieldCsv(csv:unknown,state:FieldState={revision:0,imports:[]},now=Date.now()) {
   if(typeof csv!=='string' || Buffer.byteLength(csv)>12000)throw new WorkflowError('CSV 文件每批最多 12 KB')
-  const lines=csv.replace(/^\uFEFF/,'').split(/\r?\n/).filter(line=>line.trim())
-  if(lines.length<2 || lines.length>201)throw new WorkflowError('CSV 需要 1–200 条记录')
+  const lines=csv.replace(/^\uFEFF/,'').split(/\r?\n/)
+  const count=lines.filter(line=>line.trim()).length
+  if(count<2 || count>201)throw new WorkflowError('CSV 需要 1–200 条记录')
   let columns:string[]
   try{columns=csvRow(lines[0])}catch(error){throw new WorkflowError((error as Error).message)}
   if(columns.length!==fieldColumns.length || fieldColumns.some(key=>!columns.includes(key)))throw new WorkflowError('CSV 字段不完整，请使用下载的模板')
   const existing=new Map(state.imports.flatMap(batch=>batch.records.map(row=>[identity(row),row] as const)))
-  const records:FieldRecord[]=[],errors:{line:number;message:string}[]=[];let duplicates=0
+  const records:FieldRecord[]=[],errors:{line:number;message:string;raw:string}[]=[];let duplicates=0
   for(let index=1;index<lines.length;index++) {
+    if(!lines[index].trim())continue
     try {
       const cells=csvRow(lines[index]);if(cells.length!==columns.length)throw new Error('列数与标题不一致')
       const row=Object.fromEntries(columns.map((key,at)=>[key,cells[at]])),spec=variables[row.variable]
       if(!['sensor','uav'].includes(row.kind))throw new Error('kind 仅支持 sensor 或 uav')
       if(!row.record_id || row.record_id.length>100 || !row.object_name || row.object_name.length>80 || row.source.length<2 || row.source.length>250)throw new Error('必须填写记录号、对象名和真实来源')
-      const timestamp=Date.parse(row.observed_at)
-      if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(row.observed_at) || !Number.isFinite(timestamp) || timestamp>now+60_000 || timestamp<Date.UTC(1900,0,1))throw new Error('观测时间需为带时区的有效 ISO 时间，不能使用未来日期')
+      const timestamp=observedTimestamp(row.observed_at,now)
       if(!spec || row.unit!==spec.unit)throw new Error('变量或单位不匹配：temperature/°C、precipitation/mm、soil_moisture/%、water_level/m、ndvi/1、canopy_height/m')
       const value=row.value===''?null:Number(row.value)
       if(value!==null && (!Number.isFinite(value) || value<spec.min || value>spec.max))throw new Error('数值超出变量范围；缺测请留空，零值可正常导入')
@@ -53,7 +68,7 @@ export function previewFieldCsv(csv:unknown,state:FieldState={revision:0,imports
       const key=identity(record),old=existing.get(key)
       if(old){if(hash(old)!==hash(record))throw new Error('同一源记录已有不同数值或空间范围，请先复核，不能直接覆盖');duplicates++;continue}
       existing.set(key,record);records.push(record)
-    }catch(error){errors.push({line:index+1,message:(error as Error).message})}
+    }catch(error){errors.push({line:index+1,message:(error as Error).message,raw:lines[index]})}
   }
   return {revision:state.revision,records,errors,duplicates,previewHash:hash({revision:state.revision,records,errors,duplicates})}
 }

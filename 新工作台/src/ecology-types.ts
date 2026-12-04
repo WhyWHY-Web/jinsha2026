@@ -48,6 +48,7 @@ export interface AgentAction {
 export interface AgentStep {id:string;label:string}
 export interface AgentMapContext {camera:{lon:number;lat:number;zoom:number}|null;layers:Record<string,boolean>}
 export interface AgentFacts {metric:string;unit:string;fromYear:number|null;toYear:number|null;earlier:number|null;current:number|null;delta:number|null;count:number;runId:string;sha256:string}
+export interface AgentMetricResult extends AgentFacts {stationId:string;station:string;label:string}
 
 export interface AgentReply {
   answer: string
@@ -56,6 +57,7 @@ export interface AgentReply {
   action?: AgentAction
   plan?:AgentStep[]
   facts?:AgentFacts
+  results?:AgentMetricResult[]
 }
 
 export interface AssessmentScope {
@@ -98,6 +100,23 @@ export interface ClimateInputTrace {
   correctionValue:number|null
   adopted:number
   modeled:number
+  rawToAdoptedDelta?:number|null
+  provenance?:{
+    stationElevationM:number|null;gridElevationM:number|null;referenceStationElevationM:number
+    temperatureCorrectionC:number|null;correctionMethod:string;adoptionReason:string;reviewStatus:string
+  }
+  archiveComparison?:{file:string;years:number[];version:string|null;value:number|null;delta:number|null}
+}
+
+export interface ClimateReconciliation {
+  method:string
+  sources:{ledger:{file:string;source:string;version:string|null};annual:{file:string;source:string}}
+  stations:Record<string,{ledger:NonNullable<ClimateInputTrace['provenance']>;annual:NonNullable<ClimateInputTrace['provenance']>}>
+  summary:{paired:number;tempOverOneDegree:number;explained:number;pending:number}
+  records:{stationId:string;station:string;year:number;ledger:{temp:number;precip:number};
+    annual:{temp:number;precip:number;rawTemp:number|null;rawPrecip:number|null;version:string|null;source:string};
+    delta:{temp:number;precip:number};status:string}[]
+  note:string
 }
 
 export interface EcologyOptions {

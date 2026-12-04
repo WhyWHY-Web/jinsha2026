@@ -143,6 +143,7 @@ export async function exportPdf(view:ExportView) {
       ...(run.comparison ? [`Paired stations: ${run.comparison.count}. ${run.comparison.count ? 'Rows use common stations.' : 'No station has valid inputs in both periods.'}`] : []),
       ...(run.comparison && run.summary.means ? [`Current-only EEI (all ${run.summary.count} valid stations): ${run.summary.means.eei}`] : []),
       `Support: equal-weight station samples; valid ${run.summary.count}/${run.summary.eligible}; not area statistics`,
+      `Subbasins with valid stations: ${run.summary.sampledBasins}/${run.summary.totalBasins}; not basin area coverage`,
       'EEI is an empirical score without a fixed maximum of 100. Model is not independently calibrated.',
       ...run.metricDefinitions.map(({id})=>run.comparison
         ? `${id}: comparison ${run.comparison.means?.[id] ?? 'no data'} | current ${means?.[id] ?? 'no data'} | delta ${run.comparison.delta?.[id] ?? 'no data'}`

@@ -253,11 +253,11 @@ function SavedRseiDetail({run}:{run:Extract<SavedRun,{kind:'rsei'}>}) {
   return <>
     <p>{pair.source} · {pair.method} · {pair.mask==='pair'?'两期共同有效覆盖':'各期独立有效覆盖'} · 面积 {fmt(area.areaKm2,1)} km²</p>
     <div className="research-table"><table aria-label="保存的 RSEI 双期统计">
-      <thead><tr><th>影像期次</th><th>传感器</th><th>RSEI 均值</th><th>有效面积 km²</th><th>有效像元</th></tr></thead>
+      <thead><tr><th>影像期次</th><th>传感器</th><th>RSEI 均值</th><th>有效面积 / 边界面积 km²</th><th>有效像元</th></tr></thead>
       <tbody>{(['start','end'] as const).map(key=>{
         const row=area[key]
         return <tr key={key}><th scope="row">{key==='start'?pair.startYear:pair.endYear}</th><td>{sensors[key]}</td>
-          <td>{fmt(row.value)}</td><td>{fmt(row.coverageKm2,1)}</td><td>{fmt(row.validPixels,0)}</td></tr>
+          <td>{fmt(row.value)}</td><td>{fmt(row.coverageKm2,1)} / {fmt(area.areaKm2,1)}（{fmt(area.areaKm2>0?row.coverageKm2/area.areaKm2*100:null,1)}%）</td><td>{fmt(row.validPixels,0)}</td></tr>
       })}</tbody></table></div>
     {pair.mask==='pair' && <p>共同像元 RSEI 差值 {fmt(area.pairedDelta)}</p>}
     <details open className="saved-metric-details"><summary>归档文件与校验值</summary>

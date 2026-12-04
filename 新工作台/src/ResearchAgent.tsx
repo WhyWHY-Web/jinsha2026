@@ -6,6 +6,17 @@ import type { AgentAction,AgentMapContext,AgentReply } from './ecology-types'
 import { nextAgentStep,restoreAgentTask,type AgentTask } from './agent-task'
 
 type Turn={prompt:string;reply:AgentReply;input?:Record<string,unknown>;task?:AgentTask}
+function MetricResults({reply}:{reply:AgentReply}) {
+  if(!reply.results || reply.results.length<2)return null
+  const fmt=(value:number|null)=>value===null?'缺测（无有效输入）':value.toFixed(4)
+  const comparison=reply.results.some(row=>row.fromYear!==null)
+  return <div className="research-table agent-metric-results" tabIndex={0} role="region" aria-label="研究指标表滚动区"><table aria-label="助手逐对象逐指标结果"><thead><tr><th>对象</th><th>指标 / 单位</th>{comparison && <th>对照期</th>}<th>{reply.results[0].toYear ?? '台账'} 年</th>{comparison && <th>本期−对照</th>}</tr></thead>
+    <tbody>{reply.results.map(row=><tr key={row.stationId+'|'+row.metric}><th scope="row">{row.station}</th><td>{row.label}<small>{row.unit}</small></td>{comparison && <td>{row.fromYear} · {fmt(row.earlier)}</td>}<td>{fmt(row.current)}<small>有效 {row.count} 站</small></td>{comparison && <td>{fmt(row.delta)}</td>}</tr>)}</tbody></table></div>
+}
+function researchSummary(turn:Turn) {
+  const results=turn.reply.results?.map(row=>`${row.station} · ${row.label} [${row.unit}]：${row.fromYear===null?'':row.fromYear+' 年 '+(row.earlier ?? '缺测')+' → '}${row.toYear ?? '台账'} 年 ${row.current ?? '缺测'}${row.fromYear===null?'':'；差值 '+(row.delta ?? '缺测')}；有效 ${row.count} 站`) ?? []
+  return [turn.prompt,turn.reply.answer,...results,...turn.reply.evidence.map(item=>item.label+'：'+item.detail+(item.url?'\n'+item.url:''))].join('\n\n')
+}
 const conversationKey='jinsha-agent-conversation-v3',taskKey='jinsha-agent-task-v1',draftKey='jinsha-agent-draft-v1'
 const suggestions=['先定位石鼓，再比较2020年和2025年的NDVI，最后列出来源','比较当前区域2020年与2025年的EEI','打开算法中心']
 const layerNames:Record<string,string>={online:'在线增强',relief:'卫星影像',rivers:'河网',border:'子流域边界',model:'流域三维模型',flat:'二维地图'}
@@ -115,9 +126,9 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
       return <article className="agent-turn" key={key}><p className="eco-question">{turn.prompt}</p>
         {turn.task && <TaskSteps task={turn.task}/>}
         <div className="agent-response-label"><AgentAvatar size={24}/>{turn.reply.mode==='ollama'?'本轮使用本地语言模型':'本轮使用确定性研究工具与产品资料'}</div>
-        <p className="agent-response">{turn.reply.answer}</p><Evidence reply={turn.reply}/>
+        <p className="agent-response">{turn.reply.answer}</p><MetricResults reply={turn.reply}/><Evidence reply={turn.reply}/>
         {canRun && <button className="eco-primary agent-command" type="button" disabled={pending || applied.includes(key)} onClick={()=>{onAction(action);setApplied(rows=>[...rows,key])}}>{applied.includes(key)?'已交给工作区':actionNames[action.type]}</button>}
-        <div className="agent-task-actions"><button type="button" className="eco-text-button" onClick={()=>download('研究记录-'+(turn.task?.id.slice(0,8) ?? index)+'.json',JSON.stringify(turn,null,2),'application/json')}><Download size={13}/>保存研究记录</button><button type="button" className="eco-text-button" onClick={()=>download('研究摘要.txt',turn.prompt+'\n\n'+turn.reply.answer+'\n\n'+turn.reply.evidence.map(item=>item.label+'：'+item.detail+(item.url?'\n'+item.url:'')).join('\n\n'),'text/plain;charset=utf-8')}>下载摘要</button></div>
+        <div className="agent-task-actions"><button type="button" className="eco-text-button" onClick={()=>download('研究记录-'+(turn.task?.id.slice(0,8) ?? index)+'.json',JSON.stringify(turn,null,2),'application/json')}><Download size={13}/>保存研究记录</button><button type="button" className="eco-text-button" onClick={()=>download('研究摘要.txt',researchSummary(turn),'text/plain;charset=utf-8')}>下载摘要</button></div>
       </article>
     })}</div>
     {task && <><TaskSteps task={task}/><div className="agent-task-actions">{!pending && <><button type="button" className="eco-primary" onClick={()=>void resume()}>继续未完成步骤</button><button type="button" className="eco-text-button" onClick={()=>{checkpoint(null);setError('')}}>结束此任务</button></>}</div></>}

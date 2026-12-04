@@ -1,4 +1,4 @@
-import { ecologyOptions, ecologyRsei, ecologyRseiLayer, ecologyRseiPair, evaluateEcology } from './ecology.js'
+import { climateReconciliation, ecologyOptions, ecologyRsei, ecologyRseiSeries, ecologyRseiLayer, ecologyRseiPair, evaluateEcology } from './ecology.js'
 import { agentCapabilities,runEcologyAgent } from './agent.js'
 import { searchProductSources } from './agent-knowledge.js'
 import { readFile } from './snapshot-io.js'
@@ -152,6 +152,7 @@ async function route(url, method, body, signal) {
   if (key==='health') return json({ok:true,service:'jinsha-workbench',engine:'browser',mode:'public'})
   if (Object.hasOwn(geography,url.pathname)) return originalFetch(new URL('map/'+geography[url.pathname],dataRoot),{signal})
   if (key==='ecology/options') return json(await ecologyOptions(sourceData))
+  if (key==='ecology/climate-reconciliation') return json(await climateReconciliation(sourceData))
   if (key==='ecology/assess') return json(await evaluateEcology(sourceData,params))
   if (key==='ecology/rsei') return json(await ecologyRsei(sourceData,newData,params.get('scope') ?? 'basin'))
   if (key==='layers/rsei') return json(await ecologyRseiLayer(newData,Number(params.get('year')),params.get('mask') ?? 'common'))
@@ -185,7 +186,8 @@ async function route(url, method, body, signal) {
     const from=params.get('from'), to=params.get('to')
     if ([from,to].some(year=>year!=null && !/^\d{4}$/.test(year)) || from&&to&&Number(from)>Number(to)) return error('无效的年份区间',400)
     if (!series) return error('未找到时序或站点',404)
-    return json({...series,values:series.values.filter(row=>(!from||row.year>=Number(from))&&(!to||row.year<=Number(to)))})
+    const resolved=series.metric==='rsei'?{...series,...await ecologyRseiSeries(sourceData,newData,params.get('station')?'station:'+params.get('station'):params.get('scope') ?? (params.has('bbox')?'bbox':'basin'))}:series
+    return json({...resolved,values:resolved.values.filter(row=>(!from||row.year>=Number(from))&&(!to||row.year<=Number(to)))})
   }
   if (key==='climate/months') {
     const year=params.get('year') || ''

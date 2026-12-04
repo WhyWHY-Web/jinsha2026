@@ -10,7 +10,7 @@ import { archiveCatalog, readArchive } from "./archives.ts";
 import { readFloodReplay, readFloodSeries } from "./flood.ts";
 import { getEngineeringCatalog } from "./operations.ts";
 import { sections as waterSections, snapshots as waterSnapshots } from "../data/water-quality/reports.ts";
-import { EcologyInputError, ecologyOptions, ecologyRsei, ecologyRseiLayer, ecologyRseiPair, evaluateEcology } from "./ecology.ts";
+import { EcologyInputError, climateReconciliation, ecologyOptions, ecologyRsei, ecologyRseiSeries, ecologyRseiLayer, ecologyRseiPair, evaluateEcology } from "./ecology.ts";
 import { createWorkflow, readJsonBody, WorkflowError } from "./workflow.ts";
 import { agentCapabilities,runEcologyAgent } from "./agent.ts";
 import { readAgentSources } from './agent-sources.ts';
@@ -480,6 +480,9 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     reply(request, response, 200, await ecologyOptions(sourceData));
     return;
   }
+  if (path === "/api/ecology/climate-reconciliation") {
+    reply(request,response,200,await climateReconciliation(sourceData));return;
+  }
   if (path === "/api/ecology/assess") {
     const overrideFor = (key: string) => {
       const year = url.searchParams.get(key);
@@ -660,8 +663,8 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
       reply(request, response, 400, { error: error instanceof Error ? error.message : "无效的年份范围" });
       return;
     }
-    const rseiSupport=metric==='rsei' && !station ? (await ecologyRsei(sourceData,newData)).research?.region : null;
-    const baseValues = rseiSupport ? rseiSupport.records.map(row=>({year:row.year,value:row.allYearsCommon.value})) : seriesFor(data, metric, station);
+    const rseiSeries=metric==='rsei' ? await ecologyRseiSeries(sourceData,newData,station?'station:'+station.id:url.searchParams.get('scope') ?? (url.searchParams.has('bbox')?'bbox':'basin')) : null;
+    const baseValues = rseiSeries ? rseiSeries.values : seriesFor(data, metric, station);
     const amended = station && (metric === "temperature" || metric === "precipitation")
       ? workflow.stationSeries(station.id,metric) : undefined;
     const sourceValues = amended?.size ? new Map(baseValues.map(row=>[row.year,row.value])) : null;
@@ -672,8 +675,8 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     const { label, unit, source } = metrics[metric];
     reply(request, response, 200, {
       metric, label, unit, source:values.some(row=>amended?.has(row.year)) ? source+" · 工作台修正档案" : source, station: station?.id ?? null,
-      scope: station?.name ?? (metric === "ndvi" ? "有观测站点均值" : metric === "discharge" ? "站点径流档案" : metric==='rsei' ? "统一边界八期共同有效覆盖" : "流域面平均"),
-      ...(rseiSupport ? {maskMode:'all-years-common',areaKm2:rseiSupport.areaKm2,coverageKm2:rseiSupport.records[0]?.allYearsCommon.coverageKm2} : {}),
+      scope: rseiSeries?.scope ?? station?.name ?? (metric === "ndvi" ? "有观测站点均值" : metric === "discharge" ? "站点径流档案" : "流域面平均"),
+      ...(rseiSeries ? {maskMode:rseiSeries.maskMode,comparable:rseiSeries.comparable,areaKm2:rseiSeries.areaKm2,coverageKm2:rseiSeries.coverageKm2} : {}),
       values,
     });
     return;

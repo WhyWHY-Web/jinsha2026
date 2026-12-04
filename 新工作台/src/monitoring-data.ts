@@ -95,6 +95,7 @@ export function pairedChange(stations:Station[],current:Record<string,number|nul
 }
 
 export function rankStationRisk(stations:Station[],report:AssessmentReport|null) {
+  if(!report)return []
   return stations.map(station=>{
     const row=report?.stations.find(row=>row.id===station.id),score=row?.metrics.risk
     return {station,score:typeof score==='number' && Number.isFinite(score)?score:null,level:typeof score==='number' && Number.isFinite(score)?row!.riskLevel:'无法评估',assessment:row}

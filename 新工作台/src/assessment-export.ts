@@ -10,18 +10,23 @@ export function csvField(value:unknown) {
 export function assessmentCsv(report:AssessmentReport) {
   const {run,metricDefinitions:definitions}=report
   const header=['运行ID','SHA-256','方法版本','评估区域','范围坐标 W,S,E,N','年份','对照年','情景','空间口径','样本口径','站点ID','站名','经度','纬度','项目经验等级','研究关注级别',
-    ...definitions.map(metric=>metric.name+(metric.unit?' ['+metric.unit+']':''))]
+    ...definitions.map(metric=>metric.name+(metric.unit?' ['+metric.unit+']':'')),
+    '有效站数','候选站数','有站子流域数','总子流域数','气温原值 °C','气温采用值 °C','气温采用−原值 °C','降水原值 mm','降水采用值 mm','降水采用−原值 mm','气候输入溯源 JSON']
   return '\uFEFF'+[header,...report.stations.map(station=>[
     run.id,run.sha256,report.method,report.scope.name,run.parameters.bbox?.join(',') ?? '',report.year ?? '台账基准',
     report.comparison?.year ?? '',report.scenario.id,report.summary.spatialSupport,'本期站点',station.id,station.name,station.lon,station.lat,
     station.grade,station.riskLevel,...definitions.map(metric=>station.metrics[metric.id]),
+    report.summary.count,report.summary.eligible,report.summary.sampledBasins,report.summary.totalBasins,
+    ...(['temp','precip'] as const).flatMap(field=>{const trace=station.inputs.climate?.[field];return [trace?.raw,trace?.adopted,trace?.raw==null?null:trace.adopted-trace.raw]}),
+    station.inputs.climate?JSON.stringify(station.inputs.climate):'',
   ])].map(row=>row.map(csvField).join(',')).join('\r\n')
 }
 
 export function assessmentComparisonCsv(report:AssessmentReport) {
   const {run,comparison,metricDefinitions:definitions}=report
   const header=['运行ID','SHA-256','评估区域','样本口径','本期年份','对照年份','站点ID','站名',
-    ...definitions.flatMap(({name,unit})=>['本期','对照','差值'].map(period=>period+' '+name+' ['+unit+']'))]
+    ...definitions.flatMap(({name,unit})=>['本期','对照','差值'].map(period=>period+' '+name+' ['+unit+']')),
+    '有站子流域数','总子流域数','本期气候输入溯源 JSON','对照气候输入溯源 JSON']
   const rows=comparison?.stations?.map(pair=>[
     run.id,run.sha256,report.scope.name,'两期共同样本',report.year ?? '台账基准',comparison.year,pair.id,
     report.stations.find(row=>row.id===pair.id)?.name ?? '',
@@ -29,6 +34,8 @@ export function assessmentComparisonCsv(report:AssessmentReport) {
       const current=pair.current[id],earlier=pair.earlier[id]
       return [current,earlier,pair.delta?.[id] ?? (current==null || earlier==null ? null : Number((current-earlier).toFixed(4)))]
     }),
+    report.summary.sampledBasins,report.summary.totalBasins,
+    JSON.stringify(report.stations.find(row=>row.id===pair.id)?.inputs.climate ?? null),JSON.stringify(pair.inputs?.climate ?? null),
   ]) ?? []
   return '\uFEFF'+[header,...rows].map(row=>row.map(csvField).join(',')).join('\r\n')
 }
@@ -54,6 +61,7 @@ export function assessmentRows(report:AssessmentReport):ExportRow[] {
   return [['分析范围',report.scope.name,report.run.parameters.bbox?.join(',') ?? report.scope.id],
     ['分析时段',String(report.year ?? '台账基准'),assessmentComparisonNote(report)],
     ['敏感性假设',report.scenario.name,'非未来预测'],['有效站点',`${report.summary.count} / ${report.summary.eligible}`,'站点等权；非面积统计'],
+    ['有有效站的子流域',`${report.summary.sampledBasins} / ${report.summary.totalBasins}`,'分母为全部水文子流域；非流域面积覆盖'],
     ...(report.comparison?[['两期共同样本',String(report.comparison.count),report.comparison.count ? '下列对照值与差值均使用共同样本' : '缺少两期有效输入'] as ExportRow]:[]),
     ...report.metricDefinitions.map(({id,name,unit})=>[
       name,report.comparison ? fmt(report.comparison.means?.[id])+' → '+fmt(means?.[id]) : fmt(means?.[id]),

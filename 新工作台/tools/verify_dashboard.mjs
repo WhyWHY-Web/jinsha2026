@@ -13,7 +13,7 @@ assert.deepEqual(pairedChange(stations,{a:0,b:1,c:.9},{a:0,b:.8,c:null}),{count:
 assert.equal(pairedChange(stations,{a:NaN},{a:0}).delta,null)
 const ranked=rankStationRisk(stations,{stations:[{id:'a',riskLevel:'低',metrics:{risk:0}},{id:'b',riskLevel:'高',metrics:{risk:61}},{id:'c',riskLevel:'低',metrics:{risk:NaN}}]})
 assert.deepEqual(ranked.map(row=>[row.station.id,row.level]),[['b','高'],['a','低'],['c','无法评估']])
-assert.ok(rankStationRisk(stations,null).every(row=>row.level==='无法评估' && row.score===null))
+assert.deepEqual(rankStationRisk(stations,null),[],'No request result is not station missingness')
 for(const metric of Object.keys(projectMetrics)) {
   const view=readMonitoringQuery('?monitorProjectMetric='+metric,[2025],['上游'])
   assert.equal(readMonitoringQuery(writeMonitoringQuery(view,new URL('https://example.org')).search,[2025],['上游']).projectMetric,metric)

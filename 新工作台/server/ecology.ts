@@ -5,7 +5,7 @@ import { assessmentDigest,assessmentHashVersion } from './assessment-integrity.t
 const coverFields = ['林地', '草地灌丛', '农田', '建成区', '裸地', '水体', '湿地'] as const
 type CoverField = typeof coverFields[number]
 type Cover = Record<CoverField,number>
-type ClimateArchive = {fetched?:string;note?:string;stations?:Record<string,{years:Array<[string,number,number,number]>}>}
+type ClimateArchive = {source?:string;fetched?:string;note?:string;lapse?:number;stations?:Record<string,{elev?:number;gridElev?:number;lapseCorr?:number;years:Array<[string,number,number,number]>}>}
 type Station = {
   id:string; name:string; en?:string; lon:number; lat:number; zone:string; type:string; elev:number
   slope:number; relief?:number; temp:number; precip:number; lc?:Record<string,number>
@@ -264,6 +264,37 @@ function meanClimate(archive:ClimateArchive|null, station:Station) {
     file:'stations.json',record:{stationId:station.id},version:null,method:'使用站点台账参考值。台账未附逐值加工记录。'
   }
 }
+function climateProvenance(archive:ClimateArchive|null,station:Station,annual:boolean) {
+  const entry=archive?.stations?.[station.name]
+  return {
+    stationElevationM:annual ? null : entry?.elev ?? null,
+    gridElevationM:annual ? null : entry?.gridElev ?? null,
+    referenceStationElevationM:station.elev,
+    temperatureCorrectionC:annual ? null : entry?.lapseCorr ?? null,
+    correctionMethod:annual ? '年度档案未登记格点高程、采用的站点高程及逐值加工公式或处理版本。'
+      : archive?.note ?? '台账未附逐值加工记录。',
+    adoptionReason:annual ? '沿用 v1 年度评估档案，保留既有研究数值；未以台账年度值替换。'
+      : '台账基准使用 climate.json 有效年度算术均值；无有效年度时使用站点参考值。',
+    reviewStatus:'订正过程待核实',
+  }
+}
+
+export async function climateReconciliation(dataDir:string) {
+  const [{stations,annual},archive]=await Promise.all([loadEcology(dataDir),readJson<ClimateArchive>(join(dataDir,'climate.json'))])
+  const byYear=new Map(annual.map(row=>[row.station+'|'+row.year,row]))
+  const records=stations.flatMap(station=>(archive.stations?.[station.name]?.years ?? []).flatMap(([year,temp,precip])=>{
+    const row=byYear.get(station.name+'|'+year)
+    if(!row)return []
+    return [{stationId:station.id,station:station.name,year:Number(year),ledger:{temp,precip},
+      annual:{temp:row.temp_c,precip:row.precip_mm,rawTemp:row.temp_c_raw ?? null,rawPrecip:row.precip_mm_raw ?? null,version:row.updated_at ?? null,source:row.source ?? climateDataset},
+      delta:{temp:round(row.temp_c-temp),precip:round(row.precip_mm-precip)},status:'订正过程待核实'}]
+  }))
+  return {method:formulaVersion,
+    sources:{ledger:{file:'climate.json',source:archive.source ?? climateDataset,version:archive.fetched ?? null},annual:{file:'climate_annual.json',source:climateDataset}},
+    stations:Object.fromEntries(stations.map(station=>[station.id,{ledger:climateProvenance(archive,station,false),annual:climateProvenance(archive,station,true)}])),
+    summary:{paired:records.length,tempOverOneDegree:records.filter(row=>Math.abs(row.delta.temp)>1).length,explained:0,pending:records.length},records,
+    note:'差值为年度评估档案减台账档案。差异不能判定哪份资料正确；现有资料不足以解释订正过程，待资料负责人核实后再决定是否新版本重算。'}
+}
 function roundMetrics(values:Metrics) {
   return Object.fromEntries(metricDefinitions.map(({id})=>[id,round(values[id])])) as Metrics
 }
@@ -360,14 +391,27 @@ export async function evaluateEcology(
       slope:station.slope,cover
     }
     const climateSource = amendedFields.length===2 ? '本地气候资料修订' : archived.source
-    const climateTrace = (field:ClimateField,adopted:number,raw:unknown)=>({
+    const referenceYears=targetYear===null ? climateArchive?.stations?.[station.name]?.years.map(row=>Number(row[0])) ?? [] : [targetYear]
+    const climateTrace = (field:ClimateField,adopted:number,raw:unknown)=>{
+      const otherValues=referenceYears.flatMap(year=>{
+        const value=targetYear===null ? climateByYear.get(station.name+'|'+year)?.[field==='temp'?'temp_c':'precip_mm']
+          : climateArchive?.stations?.[station.name]?.years.find(row=>Number(row[0])===year)?.[field==='temp'?1:2]
+        return numeric(value)?[value]:[]
+      })
+      const other=otherValues.length===referenceYears.length && otherValues.length ? mean(otherValues) : null
+      return {
       raw:numeric(raw) ? raw : null, originalRecord:{file:archived.file,...archived.record,
-        field:targetYear===null ? field : field==='temp' ? 'temp_c' : 'precip_mm',
+        field:targetYear===null ? field==='temp'?'years[][1]':'years[][2]' : field==='temp' ? 'temp_c' : 'precip_mm',
         rawField:numeric(raw) ? field==='temp' ? 'temp_c_raw' : 'precip_mm_raw' : null},
       source:archived.source, inputVersion:archived.version, method:archived.method,
       processed:numeric(archived[field]) ? archived[field] : null, correction:adjustment?.records?.[field] ?? null,
-      correctionValue:adjustment?.[field] ?? null, adopted
-    })
+      correctionValue:adjustment?.[field] ?? null, adopted,
+      rawToAdoptedDelta:numeric(raw)?round(adopted-raw):null,
+      provenance:climateProvenance(climateArchive,station,targetYear!==null),
+      archiveComparison:{file:targetYear===null?'climate_annual.json':'climate.json',years:referenceYears,value:other,
+        version:targetYear===null ? [...new Set(referenceYears.map(year=>climateByYear.get(station.name+'|'+year)?.updated_at).filter(Boolean))].join('、') || null : climateArchive?.fetched ?? null,
+        delta:other!==null && numeric(archived[field])?round(archived[field]-other):null}
+    }}
     return {station,input,climateSource,amendedFields,
       climate:{temp:climateTrace('temp',temp,row?.temp_c_raw),precip:climateTrace('precip',precip,row?.precip_mm_raw)}}
   }
@@ -465,6 +509,20 @@ type RseiSupport = {
 }
 
 const loadRseiSupport = (newDataDir:string) => readJson<RseiSupport>(join(newDataDir,'ecology','rsei-support.json'))
+
+export async function ecologyRseiSeries(dataDir:string,newDataDir?:string,scope='basin') {
+  if(scope!=='basin' && !scope.startsWith('subbasin:'))return {
+    maskMode:'unavailable',comparable:false,scope:'该范围没有 RSEI 共同像元统计，不以全流域替代',areaKm2:null,coverageKm2:null,values:[]
+  }
+  const region=(await ecologyRsei(dataDir,newDataDir,scope)).research?.region
+  const available=!!region?.records.length && region.records.every(row=>!!row.allYearsCommon)
+  return {
+    maskMode:available?'all-years-common':'unavailable',comparable:available,
+    scope:available?'统一边界八期共同有效覆盖':'共同掩膜资料不可用，无法比较共同像元变化',
+    areaKm2:available?region.areaKm2:null,coverageKm2:available?region.records[0].allYearsCommon.coverageKm2:null,
+    values:available?region.records.map(row=>({year:row.year,value:row.allYearsCommon.value})):[]
+  }
+}
 
 export async function ecologyRseiPair(newDataDir:string,startYear:number,endYear:number,mask='pair') {
   const support = await loadRseiSupport(newDataDir)

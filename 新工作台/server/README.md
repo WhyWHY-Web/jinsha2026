@@ -32,6 +32,7 @@
 | /api/water-quality | 八个国考断面在十个报告期的类别与出处 |
 | /api/ecology/options | 区域、年份、指标和情景选择 |
 | /api/ecology/assess | 按区域评估，并可指定年份、对照年份和情景 |
+| /api/ecology/climate-reconciliation | 两套气候档案逐对原值、差值、版本、高程与待核实登记；不重算或覆盖源资料 |
 | /api/ecology/rsei | 遥感档案、共同覆盖统计与可复核参数 |
 | /api/layers/rsei?year=2025&mask=common | 子流域绘图值和覆盖率；common 八期共同覆盖，annual 当期覆盖 |
 | /api/layers/rsei-pair?startYear=2020&endYear=2025&mask=pair | 同尺度双图的全流域、子流域统计。pair 使用两期共同有效像元，annual 列出各期有效覆盖 |

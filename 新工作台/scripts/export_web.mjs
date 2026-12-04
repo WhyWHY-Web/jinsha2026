@@ -162,7 +162,7 @@ const rawClimate=await readJson(join(source,'climate.json'))
 const rawNdvi=await readJson(join(source,'gee','annual.json'))
 await Promise.all([
   saveJson('source/stations.json',{stations:rawStations.stations.map(row=>pick(row,allowStation))}),
-  saveJson('source/climate.json',{...pick(rawClimate,['fetched','note']),stations:Object.fromEntries(Object.entries(rawClimate.stations ?? {}).map(([key,value])=>[key,{years:value.years}]))}),
+  saveJson('source/climate.json',{...pick(rawClimate,['source','fetched','note','lapse']),stations:Object.fromEntries(Object.entries(rawClimate.stations ?? {}).map(([key,value])=>[key,pick(value,['lon','lat','elev','gridElev','lapseCorr','years'])]))}),
   saveJson('source/climate_annual.json',(await readJson(join(source,'climate_annual.json'))).map(row=>pick(row,['station','station_id','year','temp_c','temp_c_raw','precip_mm','precip_mm_raw','source','updated_at']))),
   saveJson('source/climate_monthly.json',(await readJson(join(source,'climate_monthly.json'))).map(row=>pick(row,['station','year','month','precip_mm']))),
   saveJson('source/gee/annual.json',{ndvi:rawNdvi.ndvi}),
