@@ -7,6 +7,9 @@ import type { LiveStatus,ObservationSnapshot } from '../server/live-types'
 import { dateTime,freshnessNames } from './live-state'
 import { assessmentComparisonCsv,assessmentComparisonNote,assessmentComparisonValues,assessmentCsv,assessmentMeans,assessmentRows,downloadText } from './assessment-export'
 import { ClimateInputEvidence } from './ClimateInputEvidence'
+import { AssessmentCoverage } from './AssessmentCoverage'
+import { DataFreshnessNotice } from './DataFreshnessNotice'
+import { version as productVersion } from '../package.json'
 import { AssessmentPairChart } from './AssessmentVisual'
 import { assessmentEvidenceUrl,removeRun,savedRuns,saveRun,verifySaved,type SavedRun } from './saved-runs'
 import { forecastUsable } from '../server/forecast-model'
@@ -15,6 +18,8 @@ import './data-management.css'
 const ConnectionWorkspace=lazy(()=>import('./ConnectionWorkspace').then(module=>({default:module.ConnectionWorkspace})))
 const FieldDataPanel=lazy(()=>import('./FieldDataPanel').then(module=>({default:module.FieldDataPanel})))
 const AlgorithmCenter=lazy(()=>import('./AlgorithmCenter').then(module=>({default:module.AlgorithmCenter})))
+const ReferenceValidationPanel=lazy(()=>import('./ReferenceValidationPanel').then(module=>({default:module.ReferenceValidationPanel})))
+const ClimateReconciliationPanel=lazy(()=>import('./ClimateReconciliationPanel').then(module=>({default:module.ClimateReconciliationPanel})))
 
 const fmt=(value:number|null|undefined,digits=4)=>value==null?'—':value.toLocaleString('zh-CN',{maximumFractionDigits:digits})
 const managementTabs=[{id:'sources',name:'来源与更新',description:'确认每份资料来自哪里、覆盖何时，以及是否需要更新。',icon:Database},{id:'algorithms',name:'算法与模型',description:'查看数据—模型—应用架构，运行机器学习 / 深度学习研究回测，核对模型接入状态。',icon:BrainCircuit},{id:'observations',name:'气象观测',description:'逐站核对 NOAA 气温、降水与各自的观测日期。',icon:Layers3},{id:'remote',name:'遥感处理',description:'选择小范围区域，计算真实 Sentinel-2 NDVI 并查看覆盖率。',icon:Satellite},{id:'field',name:'现场资料',description:'手动添加或批量导入真实传感器、无人机及其他来源资料。',icon:Upload},{id:'methods',name:'方法与专题',description:'读懂模型定义、适用范围，并查阅历史研究专题。',icon:FileCheck2},{id:'history',name:'采集记录',description:'检查资料更新的执行结果和失败原因。',icon:History}] as const
@@ -37,6 +42,7 @@ export function ResearchCenter({mode,status,error,report,map,mapView,onNavigate,
   const [observationError,setObservationError]=useState('')
   const [sourceId,setSourceId]=useState('')
   const [historySource,setHistorySource]=useState('')
+  const [climateAudit,setClimateAudit]=useState(false)
   const source=status?.sources.find(row=>row.id===sourceId) ?? status?.sources[0]
   const history=status?.history.filter(entry=>!historySource || entry.source===historySource) ?? []
   const [loadingRuns,setLoadingRuns]=useState(mode==='results')
@@ -126,6 +132,7 @@ export function ResearchCenter({mode,status,error,report,map,mapView,onNavigate,
     </header>
     {(message || error) && <p className="research-notice" role="status">{message || error}</p>}
     {mode==='methods'?<>
+      <DataFreshnessNotice status={status} version={productVersion} error={error ?? undefined} onRefresh={()=>void refresh()}/>
       <nav className="management-tabs" aria-label="数据管理内容">{managementTabs.map(tab=><button key={tab.id} type="button" aria-pressed={managementTab===tab.id} onClick={()=>setManagementTab(tab.id)}><tab.icon size={17}/>{tab.name}{tab.id==='history' && <span>{status?.history.length ?? 0}</span>}</button>)}</nav>
       <p className="management-tab-description">{managementTabs.find(tab=>tab.id===managementTab)?.description}</p>
       {managementTab==='remote' && <Suspense fallback={<p role="status">正在读取遥感处理工具…</p>}><ConnectionWorkspace/></Suspense>}
@@ -171,6 +178,9 @@ export function ResearchCenter({mode,status,error,report,map,mapView,onNavigate,
       <button type="button" onClick={()=>onCorrection?onCorrection():onNavigate('ecology')}><SlidersHorizontal size={16}/>进入年度输入修正与影响预览</button><p className="management-footnote">当前修正工具支持项目站年度气温与降水；NOAA 日观测作为独立核查资料。</p>
       </>}
       {managementTab==='methods' && <>
+      <Suspense fallback={<p role="status">正在准备参照验证工具…</p>}><ReferenceValidationPanel/></Suspense>
+      {report && <AssessmentCoverage report={report}/>}
+      <article className="sheet-card"><h3>气候来源核查</h3><p>补充来源与解释，按记录查看核查历史。批注不自动改变采用值，已保存成果仍展示保存时依据。</p><button type="button" aria-expanded={climateAudit} onClick={()=>setClimateAudit(!climateAudit)}>{climateAudit?'收起气候核查台账':'打开气候核查台账'}</button>{climateAudit && <Suspense fallback={<p role="status">正在读取核查台账…</p>}><ClimateReconciliationPanel/></Suspense>}</article>
       <div className="method-columns"><article className="sheet-card"><h3>生态评估模型卡</h3>
         {report ? <><p><b>{report.modelCard.version}</b> · {report.modelCard.purpose}</p><p>{report.modelCard.eeiRange}</p><code className="formula">{report.modelCard.formula}</code>
           <p>{report.modelCard.gradeBasis}</p><dl>{Object.entries(report.modelCard.inputs).map(([key,value])=><div key={key}><dt>{{annual:'年度输入',fixed:'固定背景',validation:'校验与资料'}[key]}</dt><dd>{value}</dd></div>)}</dl>
@@ -203,7 +213,7 @@ export function ResearchCenter({mode,status,error,report,map,mapView,onNavigate,
     </aside>{selected && <div ref={detail} className="sheet-card result-detail"><span className="eyebrow">{{assessment:'生态评估快照',forecast:'气象预报快照',rsei:'遥感 RSEI 快照'}[selected.kind]}</span><h3>{selected.title}</h3>
       <p>只读快照 · 保存时间 {dateTime(selected.savedAt)}</p><p className="run-hash">SHA-256 {selected.id}</p>
       <p role="status">{validation?.id===selected.id?(validation.valid?'完整性校验通过':'完整性校验失败，请重新导入完整证据。'):'正在校验此成果…'}</p>
-      {selected.kind==='assessment'?<><p>{selected.report.summary.spatialSupport}。有效 {selected.report.summary.count}/{selected.report.summary.eligible} 站。{selected.report.modelCard.eeiRange}</p>
+      {selected.kind==='assessment'?<><p>{selected.report.summary.spatialSupport}。有效 {selected.report.summary.count}/{selected.report.summary.eligible} 站。{selected.report.modelCard.eeiRange}</p><AssessmentCoverage report={selected.report}/>
         <p>{assessmentComparisonNote(selected.report)}。{selected.report.comparison && selected.report.summary.means && `本期全部有效站 EEI ${fmt(selected.report.summary.means.eei)} 分。`}</p>
         <p>{selected.report.run.hashVersion===2 ? '校验版本 2 · 覆盖报告、分析参数与派生运行 ID' : '旧版校验覆盖报告内容。链接参数未纳入哈希。'}</p>
         <p className="metric-reading-note"><b>如何理解“代理 / 估算”？</b>这些数值由气候、地形和土地覆盖按简化关系推算，用来比较研究站点、检查变化线索；不等于现场实测、物种数量、实际碳储量或灾害概率。</p>

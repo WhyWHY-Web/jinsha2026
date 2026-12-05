@@ -1,12 +1,24 @@
 import type { Point } from './data'
+import { csvField } from './assessment-export.ts'
 
 export type LearningModel='forest'|'mlp'
 export type LearningSample={station:string;year:number;x:number[];y:number}
 export type LearningMetrics={mae:number;rmse:number;r2:number|null}
+export type LearningValidation='holdout'|'rolling'|'subbasin'
+export type LearningGroup={id:string;name:string;kind:'subbasin';stationIds:string[]}
+export type LearningOptions={validation?:LearningValidation;groups?:LearningGroup[]}
+export type LearningPrediction={station:string;year:number;x:number[];inputYears:number[];actual:number;predicted:number;baseline:number;error:number;absoluteError:number;baselineError:number;baselineAbsoluteError:number;fold:string}
+export type LearningPartition={id:string;name:string;groupId?:string;train:LearningSample[];test:LearningSample[]}
+export type LearningFold={
+  id:string;name:string;groupId?:string;trainYears:number[];testYears:number[];trainStations:string[];testStations:string[];
+  trainCount:number;testCount:number;trainSamples:LearningSample[];predictions:LearningPrediction[];
+  metrics:LearningMetrics;baseline:LearningMetrics;loss:{epoch:number;mse:number}[];
+}
 export type LearningResult={
   version:string;model:LearningModel;seed:number;trainYears:number[];testYears:number[];trainCount:number;testCount:number;
   metrics:LearningMetrics;baseline:LearningMetrics;loss:{epoch:number;mse:number}[];
-  predictions:{station:string;year:number;actual:number;predicted:number;baseline:number}[];
+  predictions:LearningPrediction[];validation:LearningValidation;folds:LearningFold[];warnings:string[];
+  trainStations:string[];testStations:string[];worstFoldId:string;
 }
 const avg=(values:number[])=>values.reduce((sum,value)=>sum+value,0)/values.length
 function randomSequence(seed:number) {return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}}
@@ -89,17 +101,68 @@ function fitNetwork(train:LearningSample[],random:()=>number,loss:LearningResult
   return (x:number[])=>forward(x)[3][0]*targetScale+targetMean
 }
 
-export function runLearningExperiment(history:Record<string,Point[]>,model:LearningModel):LearningResult {
-  if(!['forest','mlp'].includes(model))throw new Error('请选择随机森林或双隐层神经网络')
+export function planLearningValidation(history:Record<string,Point[]>,options:LearningOptions={}) {
+  const validation=options.validation ?? 'holdout'
+  if(!['holdout','rolling','subbasin'].includes(validation))throw new Error('请选择有效的回测验证方式')
   const samples=buildLearningSamples(history),years=[...new Set(samples.map(row=>row.year))].sort((a,b)=>a-b)
   if(years.length<6 || samples.length<40)throw new Error('需要至少 6 个目标年份、40 条连续三年输入样本；请扩大研究范围。')
   const testYears=years.slice(-Math.max(1,Math.ceil(years.length*.2))),cutoff=testYears[0]
-  const train=samples.filter(row=>row.year<cutoff),test=samples.filter(row=>row.year>=cutoff)
-  if(train.length<24 || test.length<8)throw new Error('训练至少 24 条、测试至少 8 条有效样本；请扩大研究范围。')
-  const seed=20261202,random=randomSequence(seed),loss:LearningResult['loss']=[]
-  const predict=model==='forest'?fitForest(train,random):fitNetwork(train,random,loss)
-  const predictions=test.map(row=>({station:row.station,year:row.year,actual:row.y,predicted:predict(row.x),baseline:row.x[2]}))
+  let folds:LearningPartition[]
+  if(validation==='holdout')folds=[{id:'holdout',name:'末期年份留出',train:samples.filter(row=>row.year<cutoff),test:samples.filter(row=>row.year>=cutoff)}]
+  else if(validation==='rolling')folds=testYears.map(year=>({id:'year:'+year,name:String(year)+' 年滚动验证',train:samples.filter(row=>row.year<year),test:samples.filter(row=>row.year===year)}))
+  else {
+    const selected=new Set(samples.map(row=>row.station)),membership=new Map<string,string>()
+    const groups=(options.groups ?? []).filter(group=>group.stationIds.some(id=>selected.has(id)))
+    if(groups.some(group=>group.kind!=='subbasin' || !/^subbasin:\d+$/.test(group.id)))throw new Error('空间验证必须使用水文子流域几何归属，不能以生态分区替代。')
+    for(const group of groups)for(const id of new Set(group.stationIds.filter(id=>selected.has(id)))) {
+      if(membership.has(id))throw new Error('站点 '+id+' 属于多个子流域边界，需核实唯一归属后再做空间验证。')
+      membership.set(id,group.id)
+    }
+    const unassigned=[...selected].filter(id=>!membership.has(id))
+    if(unassigned.length)throw new Error('缺少水文子流域归属：'+unassigned.join('、')+'；无法验证整子流域留出。')
+    if(groups.length<2)throw new Error('整子流域留出至少需要两个有样本的水文子流域，请扩大研究范围。')
+    folds=groups.map(group=>({id:group.id,name:group.name,groupId:group.id,
+      train:samples.filter(row=>membership.get(row.station)!==group.id && row.year<cutoff),
+      test:samples.filter(row=>membership.get(row.station)===group.id && row.year>=cutoff)}))
+  }
+  for(const fold of folds)if(fold.train.length<24 || fold.test.length<(validation==='holdout'?8:1))throw new Error(fold.name+'：训练至少 24 条、测试至少 '+(validation==='holdout'?8:1)+' 条有效样本；请扩大研究范围。')
+  const unused=Object.keys(history).filter(id=>!samples.some(row=>row.station===id))
+  const warnings=[...(unused.length?['以下站点没有连续四年有效 NDVI，未纳入训练与测试：'+unused.join('、')+'。']:[]),
+    ...folds.filter(fold=>fold.test.length<8).map(fold=>fold.name+'仅 '+fold.test.length+' 条测试样本，误差不稳定，不能据此确认区域泛化。')]
+  return {validation,folds,warnings}
+}
+
+const sampleYears=(rows:{year:number}[])=>[...new Set(rows.map(row=>row.year))].sort((a,b)=>a-b)
+const sampleStations=(rows:{station:string}[])=>[...new Set(rows.map(row=>row.station))].sort()
+export function runLearningExperiment(history:Record<string,Point[]>,model:LearningModel,options:LearningOptions={}):LearningResult {
+  if(!['forest','mlp'].includes(model))throw new Error('请选择随机森林或双隐层神经网络')
+  const plan=planLearningValidation(history,options),seed=20261202
+  const folds:LearningFold[]=plan.folds.map(fold=>{
+    const random=randomSequence(seed),loss:LearningResult['loss']=[]
+    const predict=model==='forest'?fitForest(fold.train,random):fitNetwork(fold.train,random,loss)
+    const predictions=fold.test.map(row=>{
+      const predicted=predict(row.x),baseline=row.x[2],error=predicted-row.y,baselineError=baseline-row.y
+      return {station:row.station,year:row.year,x:[...row.x],inputYears:[row.year-3,row.year-2,row.year-1],actual:row.y,predicted,baseline,error,absoluteError:Math.abs(error),baselineError,baselineAbsoluteError:Math.abs(baselineError),fold:fold.id}
+    })
+    const actual=predictions.map(row=>row.actual)
+    return {id:fold.id,name:fold.name,...(fold.groupId?{groupId:fold.groupId}:{}),trainYears:sampleYears(fold.train),testYears:sampleYears(fold.test),
+      trainStations:sampleStations(fold.train),testStations:sampleStations(fold.test),trainCount:fold.train.length,testCount:fold.test.length,
+      trainSamples:fold.train.map(row=>({...row,x:[...row.x]})),predictions,metrics:learningMetrics(actual,predictions.map(row=>row.predicted)),baseline:learningMetrics(actual,predictions.map(row=>row.baseline)),loss}
+  })
+  const predictions=folds.flatMap(fold=>fold.predictions),train=[...new Map(plan.folds.flatMap(fold=>fold.train).map(row=>[row.station+'|'+row.year,row])).values()]
   const actual=predictions.map(row=>row.actual)
-  return {version:'jinsha-ndvi-backtest-v1',model,seed,trainYears:years.filter(year=>year<cutoff),testYears,trainCount:train.length,testCount:test.length,
-    metrics:learningMetrics(actual,predictions.map(row=>row.predicted)),baseline:learningMetrics(actual,predictions.map(row=>row.baseline)),loss,predictions}
+  return {version:'jinsha-ndvi-backtest-v2',model,seed,validation:plan.validation,folds,warnings:plan.warnings,
+    trainYears:sampleYears(train),testYears:sampleYears(predictions),trainCount:train.length,testCount:predictions.length,
+    trainStations:sampleStations(train),testStations:sampleStations(predictions),worstFoldId:[...folds].sort((a,b)=>b.metrics.mae-a.metrics.mae)[0].id,
+    metrics:learningMetrics(actual,predictions.map(row=>row.predicted)),baseline:learningMetrics(actual,predictions.map(row=>row.baseline)),loss:folds.length===1?folds[0].loss:[],predictions}
+}
+
+export function learningResultsCsv(result:LearningResult) {
+  const header=['validation','fold','group_id','role','station','target_year','input_year_1','input_year_2','input_year_3','ndvi_t_minus_3','ndvi_t_minus_2','ndvi_t_minus_1','actual_ndvi','predicted_ndvi','previous_year_baseline','error_predicted_minus_actual','absolute_error','baseline_error','baseline_absolute_error','train_stations','test_stations','train_target_years','test_target_years','fold_model_mae','fold_baseline_mae','model','seed','method_version']
+  const rows=result.folds.flatMap(fold=>{
+    const tail=[fold.trainStations.join('|'),fold.testStations.join('|'),fold.trainYears.join('|'),fold.testYears.join('|'),fold.metrics.mae,fold.baseline.mae,result.model,result.seed,result.version]
+    return [...fold.trainSamples.map(row=>[result.validation,fold.id,fold.groupId ?? '', 'train',row.station,row.year,row.year-3,row.year-2,row.year-1,...row.x,row.y,'','','','','','',...tail]),
+      ...fold.predictions.map(row=>[result.validation,fold.id,fold.groupId ?? '', 'test',row.station,row.year,...row.inputYears,...row.x,row.actual,row.predicted,row.baseline,row.error,row.absoluteError,row.baselineError,row.baselineAbsoluteError,...tail])]
+  })
+  return '\uFEFF'+[header,...rows].map(row=>row.map(csvField).join(',')).join('\r\n')
 }

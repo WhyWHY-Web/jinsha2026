@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { checkResearchQuality } from './check_research_quality_browser.mjs'
 
 const require=createRequire(import.meta.url)
 const {chromium}=require(process.env.JINSHA_PLAYWRIGHT_MODULE || 'playwright-core')
@@ -118,6 +119,8 @@ try {
   assert.equal(await page.getByRole('button',{name:'确认导入并留痕',exact:true}).isDisabled(),true)
   await page.screenshot({path:join(output,'field-invalid-calendar.png')})
   report.checks.push('manual input uses the CSV calendar validation; the original invalid date and row number remain visible and import is disabled')
+  await checkResearchQuality(page,origin,output)
+  report.checks.push('external reference comparison, async input locking, rejected-file invalidation, reproducible reference JSON, climate review history without changing inputs, and complete basin coverage export')
   await page.goto(new URL('?scene=ecology&online=0&year=2025',origin).href,{waitUntil:'domcontentloaded'})
   await page.locator('.maplibregl-canvas').waitFor()
   await page.waitForFunction(()=>[...document.querySelectorAll('.map-status')].every(node=>!node.getClientRects().length))

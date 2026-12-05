@@ -6,6 +6,7 @@ import { PanelHeader } from './PanelHeader'
 import { useEcology } from './ecology-state'
 import { assessmentComparisonCsv,assessmentComparisonNote,assessmentCsv,assessmentMeans } from './assessment-export'
 import { ClimateInputEvidence } from './ClimateInputEvidence'
+import { AssessmentCoverage } from './AssessmentCoverage'
 import { assessmentEvidence } from './saved-runs'
 import { DataTable } from './DataTable'
 import { dateTime } from './live-state'
@@ -183,6 +184,7 @@ function AssessmentResults({ report, onSelectStation }: { report:AssessmentRepor
         <p className="eco-note">有效 {report.summary.count}/{report.summary.eligible} 站 · 站点等权均值，非流域面积统计。{report.scope.kind==='basin' && `${report.summary.sampledBasins}/${report.summary.totalBasins} 个子流域有纳入站点。`}</p>
         <p className="eco-note">EEI 为经验分，无固定 100 分上限；项目经验等级未作国家标准认证。</p>
         <p className="eco-note">{assessmentComparisonNote(report)}</p>
+        <AssessmentCoverage report={report}/>
         {report.comparison && <p className="eco-note">本期全部有效站 EEI {valueText(report.summary.means.eei)} 分 · {report.summary.count} 站</p>}
         {leaveOne.length>0 && <details className="eco-details"><summary>本期 EEI 站点留一敏感性</summary><p className="eco-note">逐次移除 1 个有效站后，站点等权均值范围为 {valueText(Math.min(...leaveOne),2)}–{valueText(Math.max(...leaveOne),2)} 分。</p></details>}
         {report.scenario.id !== 'baseline' && changes.length > 0 && <details className="eco-details" open>

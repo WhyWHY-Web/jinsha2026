@@ -70,6 +70,7 @@ export interface AssessmentScope {
 
 export interface AssessmentRegion extends AssessmentScope {
   count: number
+  stationIds?:string[]
 }
 
 export interface AssessmentScenario {
@@ -165,6 +166,7 @@ export interface AssessmentReport {
     totalBasins:number
     sampledBasins:number
     sampledBasinIds?:string[]
+    basinCoverage?:{id:string;projectStationIds:string[];eligibleStationIds:string[];validStationIds:string[];status:string}[]
     count: number
     eligible: number
     eligibleStationIds?:string[]
@@ -195,6 +197,7 @@ export interface AssessmentReport {
     }[]
   }
   comparison: {
+    sampledBasinIds?:string[]
     year: number
     count: number
     means: MetricValues | null

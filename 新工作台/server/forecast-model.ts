@@ -1,8 +1,37 @@
-import type { ForecastHour, ForecastSnapshot, ForecastStation } from './live-types'
+import type { ForecastHour, ForecastSnapshot, ForecastStation, LiveStatus, SourceStatus } from './live-types'
 
 const hourMs=3_600_000
 const beijingDate=(time:number)=>new Date(time+8*hourMs).toISOString().slice(0,10)
 export const forecastWindowNote='北京时间。降水、ET₀ 按前一小时区间起点归日，纳入正在进行的整段小时，结束即移出。气温、VPD 使用尚未经过的采样时刻。'
+
+export type ForecastSummary={id:string;retrievedAt:string;validFrom:string;validTo:string;lastForecastHourAt:string|null;stationCount:number}
+export function forecastSummary(snapshot:ForecastSnapshot|null):ForecastSummary|null {
+  if(!snapshot)return null
+  const ends=snapshot.stations.map(station=>Date.parse(station.hours.at(-1)?.time ?? '')).filter(Number.isFinite)
+  return {id:snapshot.id,retrievedAt:snapshot.retrievedAt,validFrom:snapshot.validFrom,validTo:snapshot.validTo,
+    lastForecastHourAt:ends.length?new Date(Math.max(...ends)).toISOString():null,stationCount:snapshot.stations.length}
+}
+
+export function forecastFreshness(summary:ForecastSummary|null,now=Date.now()) {
+  if(!summary)return {usable:false,reason:'missing' as const}
+  const fetched=Date.parse(summary.retrievedAt),end=Date.parse(summary.validTo),last=Date.parse(summary.lastForecastHourAt ?? '')
+  if(![fetched,end,last,now].every(Number.isFinite) || fetched>now+300_000 || summary.stationCount<1)return {usable:false,reason:'invalid' as const}
+  if(end<=now || last<=now)return {usable:false,reason:'expired' as const}
+  if(now-fetched>12*hourMs)return {usable:false,reason:'stale' as const}
+  return {usable:true,reason:'current' as const}
+}
+
+export function snapshotLiveStatus(status:LiveStatus,summary:ForecastSummary|null,now=Date.now()):LiveStatus {
+  const freshness=forecastFreshness(summary,now)
+  const reasons={missing:'缺少预报批次摘要，无法核对时效。',invalid:'预报批次时间或覆盖无效。',expired:'预报有效期已结束。',stale:'预报抓取时间已超过 12 小时。',current:'预报批次在 12 小时更新门槛和有效期内。'}
+  return {...status,asOf:new Date(now).toISOString(),mode:'snapshot',collecting:false,sources:status.sources.map(source=>{
+    if(source.id!=='forecast')return {...source,nextCheckAt:null}
+    const state:SourceStatus['state']=['fresh','offline','delayed','missing'].includes(source.state)
+      ? freshness.usable?'offline':freshness.reason==='missing'?'missing':freshness.reason==='invalid'?'invalid':'delayed':source.state
+    return {...source,state,nextCheckAt:null,...(summary?{retrievedAt:summary.retrievedAt,validFrom:summary.validFrom,validTo:summary.validTo}:{}),
+      detail:reasons[freshness.reason]+' 公开站为发布时的只读资料快照；刷新网页不采集新资料。请在本机工作台检查来源并重新导出、发布后更新。'+source.detail}
+  })}
+}
 
 export function forecastViewable(snapshot:ForecastSnapshot, now=Date.now()) {
   return Date.parse(snapshot.validTo)>now
@@ -10,8 +39,7 @@ export function forecastViewable(snapshot:ForecastSnapshot, now=Date.now()) {
 }
 
 export function forecastUsable(snapshot:ForecastSnapshot, now=Date.now()) {
-  return Number.isFinite(Date.parse(snapshot.retrievedAt)) && Date.parse(snapshot.retrievedAt)<=now+300_000
-    && now-Date.parse(snapshot.retrievedAt)<=12*3_600_000 && forecastViewable(snapshot,now)
+  return forecastFreshness(forecastSummary(snapshot),now).usable
 }
 
 export function forecastDays(station:ForecastStation, now=Date.now()) {

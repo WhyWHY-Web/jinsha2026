@@ -20,6 +20,7 @@ import { createLiveService } from "./live.ts";
 import { forecastUsable } from "./forecast-model.ts";
 import { createRemoteSensingService,validateRemoteBounds } from "./remote-sensing.ts";
 import { createFieldDataStore } from './field-data.ts';
+import { createClimateReviewStore } from './climate-review.ts';
 import { serveModelTerrain,createTerrainReader } from './model-terrain.ts';
 import { verifySaved } from './evidence.ts';
 import type { SavedRun } from '../src/saved-runs.ts';
@@ -38,6 +39,7 @@ const workflow = createWorkflow(sourceData, statePath);
 const live = createLiveService(newData,sourceData,runtimeRoot);
 const remoteSensing=createRemoteSensingService(workbenchRoot,join(runtimeRoot,'remote-sensing'),join(newData,'remote-sensing'));
 const fieldData=createFieldDataStore(join(runtimeRoot,'field-data','imports.json'),join(newData,'field-data','imports.json'));
+const climateReviews=createClimateReviewStore(join(runtimeRoot,'climate-reviews.json'),async()=>(await climateReconciliation(sourceData)).records);
 const bounds = [97.6, 25.9, 105.4, 32.5];
 const regionalBounds = [88,20,112,39];
 
@@ -374,6 +376,9 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
       } else throw new WorkflowError('成果操作无效');
       reply(request,response,200,{ok:true});return;
     }
+    if(path==='/api/ecology/climate-reviews') {
+      reply(request,response,201,await climateReviews.append(await readJsonBody(request)));return;
+    }
     if (path === "/api/live/refresh") {
       void live.refresh(true).catch(error=>console.error(error.message));
       reply(request,response,202,{accepted:true,message:"后台检查资料，可在数据与方法查看进度"});return;
@@ -482,6 +487,9 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
   }
   if (path === "/api/ecology/climate-reconciliation") {
     reply(request,response,200,await climateReconciliation(sourceData));return;
+  }
+  if(path==='/api/ecology/climate-reviews') {
+    reply(request,response,200,await climateReviews.list());return;
   }
   if (path === "/api/ecology/assess") {
     const overrideFor = (key: string) => {

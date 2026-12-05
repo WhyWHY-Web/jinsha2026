@@ -1,14 +1,14 @@
-import { useEffect,useRef,useState } from 'react'
+import { useEffect,useMemo,useRef,useState } from 'react'
 import { ArrowDown,BrainCircuit,CheckCircle2,Download,Layers3,Play,Satellite,Workflow } from 'lucide-react'
-import type { Dashboard } from './data'
-import type { AgentAction } from './ecology-types'
-import type { LearningModel,LearningResult } from './learning'
+import type { Dashboard,Point } from './data'
+import type { AgentAction,EcologyOptions } from './ecology-types'
+import { learningResultsCsv,planLearningValidation,type LearningGroup,type LearningModel,type LearningResult,type LearningValidation } from './learning'
 import { downloadText } from './assessment-export'
 import './algorithms.css'
 
 const methods=[
-  {name:'随机森林 RF',family:'机器学习',state:'可运行回测',purpose:'从连续三年 NDVI 学习下一年的非线性关系，与保持基线比较。',input:'年度站点 NDVI；实验使用 24 棵树、最大深度 5。',validation:'按目标年份隔离训练 / 测试；MAE、RMSE、R²。',url:'https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestRegressor.html'},
-  {name:'双隐层神经网络 MLP',family:'深度学习',state:'可运行回测',purpose:'使用 3 → 12 → 6 → 1 网络拟合 NDVI 时序，展示真实训练损失。',input:'连续三年 NDVI；标准化参数只在训练集拟合。',validation:'固定种子、240 轮训练；测试集全程不参与调参。',url:'https://scikit-learn.org/stable/modules/neural_networks_supervised.html'},
+  {name:'随机森林 RF',family:'机器学习',state:'可运行回测',purpose:'从连续三年 NDVI 学习下一年的非线性关系，与保持基线比较。',input:'年度站点 NDVI；实验使用 24 棵树、最大深度 5。',validation:'末期留出、滚动年份及整水文子流域留出；MAE、RMSE、R² 与保持基线。',url:'https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestRegressor.html'},
+  {name:'双隐层神经网络 MLP',family:'深度学习',state:'可运行回测',purpose:'使用 3 → 12 → 6 → 1 网络拟合 NDVI 时序，展示真实训练损失。',input:'连续三年 NDVI；标准化参数只在训练集拟合。',validation:'固定种子、240 轮训练；各折独立标准化，支持年份与整子流域隔离。',url:'https://scikit-learn.org/stable/modules/neural_networks_supervised.html'},
   {name:'支持向量机 SVM / SVR',family:'机器学习',state:'待训练验证',purpose:'小样本站点分类或连续生态指标回归。',input:'气候、地形、覆盖特征与独立实测标签。',validation:'空间分块验证、类别平衡与参数搜索。',url:'https://scikit-learn.org/stable/modules/svm.html'},
   {name:'梯度提升 XGBoost',family:'机器学习',state:'待训练验证',purpose:'多因子非线性回归与变量贡献研究。',input:'对齐时空尺度的站点特征及目标标签。',validation:'时间外推 / 空间外推评估，防止标签泄漏。',url:'https://xgboost.readthedocs.io/en/stable/'},
   {name:'CNN / U-Net',family:'深度学习',state:'待标注影像',purpose:'森林覆盖、退化斑块与遥感地物语义分割。',input:'已校准多光谱影像、云掩膜与像元标注。',validation:'按区域隔离影像块，以 IoU / F1 核查分割。',url:'https://arxiv.org/abs/1505.04597'},
@@ -17,23 +17,50 @@ const methods=[
 ]
 const processModels=[['SWAT / SCS-CN','水文响应与产流','降水、土壤、土地利用、流域划分及径流校准'],['InVEST','碳储量与生态系统服务','覆盖类别、碳库参数、地面样本与目标服务模型'],['RUSLE','土壤侵蚀 / 保持','降雨侵蚀力、土壤可蚀性、坡长坡度与管理因子'],['Biome-BGC / Diffusion','生态过程 / 扩散机制研究','物种、生理、边界条件与过程观测；须明确方程和参数']]
 const num=(value:number|null|undefined)=>value==null?'—':value.toLocaleString('zh-CN',{maximumFractionDigits:4})
+const validationNames={holdout:'末期年份留出',rolling:'滚动年份验证',subbasin:'整子流域与末期年份留出'}
+function baselineComparison(mae:number,baseline:number) {
+  const difference=baseline-mae
+  return difference===0?'MAE 与上一年保持基线相同':`MAE 比上一年保持${difference>0?'降低':'增加'} ${num(Math.abs(difference))}${baseline>0?'（'+num(Math.abs(difference)/baseline*100)+'%）':'；基线误差为零，不计算相对百分比'}`
+}
 
 export function AlgorithmCenter({data,onData,onAssess}:{data:Dashboard|null;onData:(tab:NonNullable<AgentAction['tab']>)=>void;onAssess:()=>void}) {
   const [tab,setTab]=useState<'architecture'|'catalog'|'experiment'>('architecture')
   const [family,setFamily]=useState('全部'),[zone,setZone]=useState('all'),[model,setModel]=useState<LearningModel>('forest')
   const [result,setResult]=useState<LearningResult|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('')
+  const [validation,setValidation]=useState<LearningValidation>('holdout'),[groups,setGroups]=useState<LearningGroup[]|null>(null)
+  const [groupError,setGroupError]=useState(''),[groupRetry,setGroupRetry]=useState(0),[runInputs,setRunInputs]=useState<Record<string,Point[]>>({})
   const worker=useRef<Worker|null>(null)
   useEffect(()=>()=>worker.current?.terminate(),[])
-  const stations=data?.stations.filter(station=>zone==='all' || station.zone===zone) ?? []
-  const history=Object.fromEntries(stations.map(station=>[station.id,data?.ndviHistory?.[station.id] ?? []]))
+  useEffect(()=>{
+    if(tab!=='experiment' || validation!=='subbasin' || groups)return
+    const controller=new AbortController();setGroupError('')
+    fetch('/api/ecology/options',{signal:controller.signal}).then(response=>{
+      if(!response.ok)throw new Error('水文子流域归属读取失败，请重试。')
+      return response.json() as Promise<EcologyOptions>
+    }).then(value=>{
+      if(!Array.isArray(value.regions))throw new Error('水文子流域归属格式无效。')
+      setGroups(value.regions.filter(region=>region.kind==='subbasin').map(region=>({id:region.id,name:region.name,kind:'subbasin',stationIds:region.stationIds ?? []})))
+    }).catch(error=>{if(!controller.signal.aborted)setGroupError(error.message)})
+    return ()=>controller.abort()
+  },[tab,validation,groups,groupRetry])
+  const stations=useMemo(()=>data?.stations.filter(station=>zone==='all' || station.zone===zone) ?? [],[data,zone])
+  const history=useMemo(()=>Object.fromEntries(stations.map(station=>[station.id,data?.ndviHistory?.[station.id] ?? []])),[data,stations])
+  const preflight=useMemo(()=>{
+    if(validation==='subbasin' && !groups)return {plan:null,error:groupError || '正在读取真实水文子流域归属…'}
+    try{return {plan:planLearningValidation(history,{validation,groups:groups ?? []}),error:''}}
+    catch(error){return {plan:null,error:(error as Error).message}}
+  },[history,validation,groups,groupError])
   function reset(){worker.current?.terminate();worker.current=null;setBusy(false);setResult(null);setError('')}
   function run() {
+    if(!preflight.plan || busy)return
     reset();setBusy(true)
+    const inputs=structuredClone(history);setRunInputs(inputs)
     const current=new Worker(new URL('./learning.worker.ts',import.meta.url),{type:'module'});worker.current=current
     current.onmessage=(event:MessageEvent<{result?:LearningResult;error?:string}>)=>{if(current!==worker.current)return;setResult(event.data.result ?? null);setError(event.data.error ?? '');setBusy(false);current.terminate();worker.current=null}
     current.onerror=()=>{if(current!==worker.current)return;setError('研究计算未完成，请重试。');setBusy(false);current.terminate();worker.current=null}
-    current.postMessage({history,model})
+    current.postMessage({history:inputs,model,options:{validation,groups:groups ?? []}})
   }
+  const worstFold=result?.folds.find(fold=>fold.id===result.worstFoldId)
   return <section className="algorithm-center" aria-label="算法与模型中心">
     <header className="algorithm-heading"><div><span className="eyebrow">ECOLOGICAL MODEL LAB</span><h3><BrainCircuit size={24}/>算法与生态模型</h3><p>让多源资料、生态过程和学习算法共同服务于可复核的研究。</p></div><span className="algorithm-badge">正式评估与研究实验分区展示</span></header>
     <nav className="algorithm-tabs" aria-label="算法中心内容">{([['architecture','数据—模型—应用'],['catalog','机器学习 / 深度学习'],['experiment','真实 NDVI 回测']] as const).map(([id,name])=><button type="button" aria-pressed={tab===id} key={id} onClick={()=>setTab(id)}>{name}</button>)}</nav>
@@ -52,10 +79,36 @@ export function AlgorithmCenter({data,onData,onAssess}:{data:Dashboard|null;onDa
       <div className="algorithm-grid">{methods.filter(method=>family==='全部' || method.family===family).map(method=><article className="sheet-card algorithm-model-card" key={method.name}><header><span>{method.family}</span><b data-ready={method.state==='可运行回测'}>{method.state}</b></header><h4>{method.name}</h4><p>{method.purpose}</p><dl><div><dt>输入</dt><dd>{method.input}</dd></div><div><dt>验证</dt><dd>{method.validation}</dd></div></dl><a href={method.url} target="_blank" rel="noreferrer">原始论文 / 官方方法说明 ↗</a>{method.state==='可运行回测' && <button type="button" onClick={()=>{reset();setModel(method.name.startsWith('随机')?'forest':'mlp');setTab('experiment')}}>使用真实样本回测</button>}</article>)}</div>
       <article className="sheet-card"><h3>生态过程模型的后续耦合</h3><div className="research-table"><table aria-label="生态过程模型输入条件"><thead><tr><th>模型</th><th>研究用途</th><th>所需数据与校准</th><th>当前状态</th></tr></thead><tbody>{processModels.map(([name,purpose,input])=><tr key={name}><th scope="row">{name}</th><td>{purpose}</td><td>{input}</td><td>未接入运行</td></tr>)}</tbody></table></div><p>当前水源涵养、碳密度与土壤保持是既有经验代理。正式接入过程模型后再提供独立版本和验证结果。<a href="https://naturalcapitalalliance.stanford.edu/software/invest" target="_blank" rel="noreferrer">InVEST 官方说明 ↗</a></p></article>
     </>}
-    {tab==='experiment' && <section className="sheet-card learning-experiment"><h3>以真实年度 NDVI 运行研究回测</h3><p>用前三年 NDVI 预测下一年；最后约 20% 的目标年份整体留作测试，早期年份训练。模型重新训练后展示实际误差，未用经验 EEI 生成训练标签。</p><div className="learning-controls"><label>研究范围<select aria-label="算法研究范围" value={zone} onChange={event=>{reset();setZone(event.target.value)}}><option value="all">全部项目站</option>{[...new Set(data?.stations.map(station=>station.zone))].map(zone=><option key={zone}>{zone}</option>)}</select></label><label>算法<select aria-label="回测算法" value={model} onChange={event=>{reset();setModel(event.target.value as LearningModel)}}><option value="forest">随机森林 · 24 棵树</option><option value="mlp">双隐层神经网络 · 3→12→6→1</option></select></label><button type="button" disabled={busy || !data?.ndviHistory} onClick={run}><Play size={15}/>{busy?'正在训练与回测…':'运行训练与回测'}</button></div><p className="management-footnote">当前 {stations.length} 个站点。仅连续四年有效 NDVI 构成样本；缺测不填零。固定种子 20261202，模型切换和范围变化会清除旧结果。</p>
+    {tab==='experiment' && <section className="sheet-card learning-experiment"><h3>以真实年度 NDVI 运行研究回测</h3>
+      <p>用前三年 NDVI 预测下一年。末期留出使用最后约 20% 的目标年份；滚动验证在这些年份逐年重训；空间验证将整个水文子流域的站点留作测试，训练只用其他子流域的更早年份。各折独立拟合模型及标准化，不用经验 EEI 生成标签。</p>
+      <div className="learning-controls">
+        <label>研究范围<select aria-label="算法研究范围" value={zone} onChange={event=>{reset();setZone(event.target.value)}}><option value="all">全部项目站</option>{[...new Set(data?.stations.map(station=>station.zone))].map(zone=><option key={zone}>{zone}</option>)}</select></label>
+        <label>算法<select aria-label="回测算法" value={model} onChange={event=>{reset();setModel(event.target.value as LearningModel)}}><option value="forest">随机森林 · 24 棵树</option><option value="mlp">双隐层神经网络 · 3→12→6→1</option></select></label>
+        <label>验证方式<select aria-label="回测验证方式" value={validation} onChange={event=>{reset();setValidation(event.target.value as LearningValidation)}}>{Object.entries(validationNames).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+        <button type="button" disabled={busy || !data?.ndviHistory || !preflight.plan} onClick={run}><Play size={15}/>{busy?'正在训练与回测…':'运行训练与回测'}</button>
+      </div>
+      <p className="management-footnote">当前 {stations.length} 个站点。仅连续四年有效 NDVI 构成样本；缺测不填零。固定种子 20261202，模型、范围或验证方式变化会清除旧结果。空间归属读取自水文边界，不以生态分区名称替代。</p>
+      <div className="learning-preflight" role="status" aria-label="回测运行前检查">{preflight.error || `可运行 ${preflight.plan!.folds.length} 折；每折至少 ${Math.min(...preflight.plan!.folds.map(fold=>fold.train.length))} 条训练、${Math.min(...preflight.plan!.folds.map(fold=>fold.test.length))} 条测试样本。`}
+        {groupError && <button type="button" onClick={()=>setGroupRetry(n=>n+1)}>重读子流域归属</button>}
+        {preflight.plan?.warnings.map(warning=><p key={warning}>{warning}</p>)}
+      </div>
       {busy && <progress aria-label="模型训练与回测进行中"/>}{error && <p className="research-error" role="alert">{error}</p>}
-      {!result && !busy && <div className="learning-empty"><BrainCircuit size={34}/><p>选择算法并运行，结果来自本次真实计算。</p></div>}
-      {result && <><div className="learning-run-meta"><CheckCircle2 size={17}/><b>本次回测已完成</b><span>训练 {result.trainYears[0]}–{result.trainYears.at(-1)} · {result.trainCount} 条</span><span>测试 {result.testYears[0]}–{result.testYears.at(-1)} · {result.testCount} 条</span></div><div className="learning-scores">{(['mae','rmse','r2'] as const).map(key=><article key={key}><span>{key==='r2'?'R²':key.toUpperCase()}</span><strong>{num(result.metrics[key])}</strong><small>上一年保持基线 {num(result.baseline[key])}</small></article>)}</div><p>MAE / RMSE 越小越好，R² 越大越好；R² 可为负，目标方差为零时留空。测试仍包含已见站点，结果不能代表新区域的泛化能力。</p><div className="learning-plots"><PredictionPlot result={result}/>{result.loss.length>0 && <LossPlot result={result}/>}</div><details><summary>测试集逐站逐年结果 · {result.predictions.length} 条</summary><div className="research-table"><table><thead><tr><th>站点</th><th>测试年</th><th>档案 NDVI</th><th>模型输出</th><th>保持基线</th></tr></thead><tbody>{result.predictions.map(row=><tr key={row.station+row.year}><td>{data?.stations.find(station=>station.id===row.station)?.name ?? row.station}</td><td>{row.year}</td><td>{num(row.actual)}</td><td>{num(row.predicted)}</td><td>{num(row.baseline)}</td></tr>)}</tbody></table></div></details><button type="button" onClick={()=>downloadText('金沙江-NDVI-研究回测-'+result.model+'.json',JSON.stringify({kind:'research-backtest',scope:zone,source:'MODIS 站点年度 NDVI 档案',note:'独立研究实验，不进入 EEI，不是已校准生态预测。',inputs:history,...result},null,2))}><Download size={15}/>导出输入、参数和回测结果</button></>}
+      {!result && !busy && <div className="learning-empty"><BrainCircuit size={34}/><p>选择算法与验证方式，核对样本条件后运行。</p></div>}
+      {result && <>
+        <div className="learning-run-meta"><CheckCircle2 size={17}/><b>{validationNames[result.validation]} · {result.folds.length} 折完成</b><span>训练 {result.trainCount} 条（跨折去重）· {result.trainStations.length} 站</span><span>测试 {result.testCount} 条 · {result.testStations.length} 站 · {result.testYears[0]}–{result.testYears.at(-1)}</span></div>
+        <div className="learning-scores">{(['mae','rmse','r2'] as const).map(key=><article key={key}><span>{key==='r2'?'R²':key.toUpperCase()} · 全部测试记录</span><strong>{num(result.metrics[key])}</strong><small>上一年保持基线 {num(result.baseline[key])}</small></article>)}</div>
+        <p className="learning-baseline-summary" data-better={result.metrics.mae<=result.baseline.mae}>{baselineComparison(result.metrics.mae,result.baseline.mae)}。测试 {result.testStations.length} 站、{result.testCount} 条记录。</p>
+        <p>MAE / RMSE 越小越好，R² 越大越好；R² 可为负，目标方差为零时留空。{result.validation==='subbasin'?'此处按已有水文子流域做空间与时间留出；测试输入仍使用留出站点已知的前三年观测，尚无独立地面校准。':'年份验证仍包含已见站点，不能据此确认新区域的泛化能力。'} 各折先后使用新出现的历史记录，不将后期标签提前用于训练。</p>
+        {worstFold && <p className="learning-worst">按模型 MAE 最差：{worstFold.name} · MAE {num(worstFold.metrics.mae)} · {baselineComparison(worstFold.metrics.mae,worstFold.baseline.mae)} · 测试 {worstFold.testStations.length} 站 / {worstFold.testCount} 条。</p>}
+        <div className="research-table"><table aria-label="逐折模型验证"><thead><tr><th>验证折 / 留出子流域</th><th>训练目标年份 / 站数 / 样本</th><th>测试目标年份 / 站数 / 样本</th><th>模型 MAE</th><th>上一年保持 MAE / 差异</th></tr></thead><tbody>{result.folds.map(fold=><tr key={fold.id} data-worst={fold.id===result.worstFoldId}>
+          <th scope="row">{fold.name}{fold.id===result.worstFoldId && <small>最差折（模型 MAE）</small>}</th><td>{fold.trainYears[0]}–{fold.trainYears.at(-1)} · {fold.trainStations.length} 站 / {fold.trainCount} 条<details><summary>训练站点</summary>{fold.trainStations.map(id=>data?.stations.find(station=>station.id===id)?.name ?? id).join('、')}</details></td>
+          <td>{fold.testYears.join('、')} · {fold.testStations.length} 站 / {fold.testCount} 条<details><summary>测试站点</summary>{fold.testStations.map(id=>data?.stations.find(station=>station.id===id)?.name ?? id).join('、')}</details></td><td>{num(fold.metrics.mae)}</td><td>{num(fold.baseline.mae)}<small>{baselineComparison(fold.metrics.mae,fold.baseline.mae)}</small></td>
+        </tr>)}</tbody></table></div>
+        <div className="learning-plots"><PredictionPlot result={result}/>{worstFold && worstFold.loss.length>0 && <LossPlot loss={worstFold.loss} label={worstFold.name}/>}</div>
+        <details><summary>测试集逐站逐年结果 · {result.predictions.length} 条</summary><div className="research-table"><table><thead><tr><th>验证折 / 站点</th><th>输入年份</th><th>测试年</th><th>档案 NDVI</th><th>模型输出 / 误差</th><th>保持基线 / 误差</th></tr></thead><tbody>{result.predictions.map(row=><tr key={row.fold+row.station+row.year}><td>{row.fold} · {data?.stations.find(station=>station.id===row.station)?.name ?? row.station}</td><td>{row.inputYears.join('、')}</td><td>{row.year}</td><td>{num(row.actual)}</td><td>{num(row.predicted)} / {num(row.error)}</td><td>{num(row.baseline)} / {num(row.baselineError)}</td></tr>)}</tbody></table></div></details>
+        <div className="learning-exports"><button type="button" onClick={()=>downloadText('金沙江-NDVI-研究回测-'+result.model+'-'+result.validation+'.json',JSON.stringify({kind:'research-backtest',scope:zone,source:'MODIS 站点年度 NDVI 档案',groupSource:result.validation==='subbasin'?'/api/ecology/options 水文边界几何归属':null,note:'独立研究实验；每折保留训练与测试输入；未完成地面校准，不进入 EEI。',inputs:runInputs,...result},null,2))}><Download size={15}/>导出输入、参数和全部折 JSON</button>
+        <button type="button" onClick={()=>downloadText('金沙江-NDVI-逐折样本-'+result.model+'-'+result.validation+'.csv',learningResultsCsv(result),'text/csv;charset=UTF-8')}><Download size={15}/>导出逐折训练与测试 CSV</button></div>
+      </>}
       <p className="research-notice">研究实验独立于正式评估。不输出未来灾害概率，不改变现有生态指标；CNN、LSTM 等需要新的影像标注或时序样本后才能训练。</p>
     </section>}
   </section>
@@ -64,9 +117,9 @@ export function AlgorithmCenter({data,onData,onAssess}:{data:Dashboard|null;onDa
 function PredictionPlot({result}:{result:LearningResult}) {
   const all=result.predictions.flatMap(row=>[row.actual,row.predicted]),min=Math.min(...all),max=Math.max(...all),span=max-min || 1
   const x=(value:number)=>42+(value-min)/span*280,y=(value:number)=>190-(value-min)/span*150
-  return <figure className="learning-plot"><figcaption>测试集 · 档案值与模型输出</figcaption><svg viewBox="0 0 370 235" role="img" aria-label="测试集实际 NDVI 与预测 NDVI 散点图，虚线为一致线"><path d="M42 25V190H330" fill="none" stroke="#71949f"/><path d="M42 190L322 40" stroke="#d6b581" strokeDasharray="5 5"/>{result.predictions.map(row=><circle key={row.station+row.year} cx={x(row.actual)} cy={y(row.predicted)} r="3.5" fill="#84d9c4" opacity=".7"><title>{row.station} · {row.year} · 档案 {num(row.actual)} · 输出 {num(row.predicted)}</title></circle>)}<text x="42" y="208">{num(min)}</text><text x="294" y="208">{num(max)}</text><text x="140" y="228">档案 NDVI →</text><text x="43" y="16">模型 NDVI</text></svg></figure>
+  return <figure className="learning-plot"><figcaption>测试集 · 档案值与模型输出</figcaption><svg viewBox="0 0 370 235" role="img" aria-label="测试集实际 NDVI 与预测 NDVI 散点图，虚线为一致线"><path d="M42 25V190H330" fill="none" stroke="#71949f"/><path d="M42 190L322 40" stroke="#d6b581" strokeDasharray="5 5"/>{result.predictions.map(row=><circle key={row.fold+row.station+row.year} cx={x(row.actual)} cy={y(row.predicted)} r="3.5" fill="#84d9c4" opacity=".7"><title>{row.station} · {row.year} · 档案 {num(row.actual)} · 输出 {num(row.predicted)}</title></circle>)}<text x="42" y="208">{num(min)}</text><text x="294" y="208">{num(max)}</text><text x="140" y="228">档案 NDVI →</text><text x="43" y="16">模型 NDVI</text></svg></figure>
 }
-function LossPlot({result}:{result:LearningResult}) {
-  const max=Math.max(...result.loss.map(point=>point.mse),1e-10),path=result.loss.map((point,index)=>(index?'L':'M')+(42+point.epoch/240*280)+','+(190-point.mse/max*150)).join(' ')
-  return <figure className="learning-plot"><figcaption>神经网络 · 训练集均方误差</figcaption><svg viewBox="0 0 370 235" role="img" aria-label="240轮训练的实际均方误差曲线"><path d="M42 25V190H330" fill="none" stroke="#71949f"/><path d={path} fill="none" stroke="#90b9ff" strokeWidth="2.5"/><text x="42" y="16">MSE · {num(result.loss[0]?.mse)} → {num(result.loss.at(-1)?.mse)}</text><text x="42" y="208">1</text><text x="302" y="208">240</text><text x="145" y="228">训练轮次 →</text></svg><small>测试集未参与权重更新。</small></figure>
+function LossPlot({loss,label}:{loss:LearningResult['loss'];label:string}) {
+  const max=Math.max(...loss.map(point=>point.mse),1e-10),path=loss.map((point,index)=>(index?'L':'M')+(42+point.epoch/240*280)+','+(190-point.mse/max*150)).join(' ')
+  return <figure className="learning-plot"><figcaption>神经网络训练损失 · {label}</figcaption><svg viewBox="0 0 370 235" role="img" aria-label="240轮训练的实际均方误差曲线"><path d="M42 25V190H330" fill="none" stroke="#71949f"/><path d={path} fill="none" stroke="#90b9ff" strokeWidth="2.5"/><text x="42" y="16">MSE · {num(loss[0]?.mse)} → {num(loss.at(-1)?.mse)}</text><text x="42" y="208">1</text><text x="302" y="208">240</text><text x="145" y="228">训练轮次 →</text></svg><small>仅此折训练集的损失；测试集未参与权重更新。</small></figure>
 }

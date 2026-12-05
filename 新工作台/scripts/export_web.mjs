@@ -6,6 +6,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { agentSourceFiles } from '../server/agent-sources.ts'
+import { forecastSummary } from '../server/forecast-model.ts'
 
 const workbench = fileURLToPath(new URL('../',import.meta.url))
 const { values } = parseArgs({options:{output:{type:'string'},origin:{type:'string'},source:{type:'string'}}})
@@ -141,7 +142,9 @@ await Promise.all([
   (async()=>saveJson('api/agent-sources.json',await Promise.all(agentSourceFiles.map(async file=>({file,text:(await readFile(join(workbench,file),'utf8')).slice(0,120000)})))))(),
   bundleSeries(dashboard.stations),
   ...['engineering','water-quality','flood/replay'].map(async route=>saveJson('api/'+route+'.json',await endpoint(route))),
-  ...['live/forecast','live/observations'].map(async route=>saveJson('api/'+route+'.json',await endpoint(route))),
+  (async()=>{const forecast=await endpoint('live/forecast');await Promise.all([
+    saveJson('api/live/forecast.json',forecast),saveJson('api/live/forecast-summary.json',forecastSummary(forecast.snapshot))])})(),
+  saveJson('api/live/observations.json',await endpoint('live/observations')),
   (async()=>{const status=await endpoint('live/status');await saveJson('api/live/status.json',{...status,mode:'snapshot',collecting:false,
     sources:status.sources.filter(source=>['forecast','ghcn'].includes(source.id))
       .map(source=>({...source,nextCheckAt:null,state:source.state==='fresh'?'offline':source.state}))})})(),

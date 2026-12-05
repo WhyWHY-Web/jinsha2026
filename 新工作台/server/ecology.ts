@@ -200,7 +200,7 @@ const listYears = (rows:ClimateYear[]) => Array.from(new Set(rows.map(row=>row.y
 
 export async function ecologyOptions(dataDir:string) {
   const {stations,annual,basins} = await loadEcology(dataDir)
-  const publicRegions = definitions(stations,basins).map(({id,name,kind,count})=>({id,name,kind,count}))
+  const publicRegions = definitions(stations,basins).map(({id,name,kind,count,includes})=>({id,name,kind,count,stationIds:stations.filter(includes).map(row=>row.id)}))
   return {regions:publicRegions,years:listYears(annual),scenarios,metricDefinitions,method:formulaVersion,modelCard:ecologyModelCard}
 }
 
@@ -455,11 +455,18 @@ export async function evaluateEcology(
   const currentMeans = metricMeans(pairs.map(row=>row.current))
   const comparison = compareYear===null ? null : {
     year:compareYear,count:pairs.length,means:comparisonMeans,currentMeans,stations:pairs,
+    sampledBasinIds:basins.filter(basin=>pairs.some(pair=>{const station=selected.find(row=>row.id===pair.id)!;return covers(basin.geometry,[station.lon,station.lat])})).map(basin=>String(basin.properties.HYBAS_ID)),
     failureReason:pairs.length ? null : '所选范围内两期均有有效评估输入的站点为 0。',
     delta:comparisonMeans && currentMeans ? roundMetrics(metricDifferences(currentMeans,comparisonMeans)) : null
   }
   const sampledBasinIds = basins.filter(basin=>rows.some(row=>covers(basin.geometry,[row.lon,row.lat])))
     .map(basin=>String(basin.properties?.HYBAS_ID ?? ''))
+  const basinCoverage=basins.map(basin=>{
+    const projectStationIds=stations.filter(station=>covers(basin.geometry,[station.lon,station.lat])).map(station=>station.id)
+    const eligibleStationIds=projectStationIds.filter(id=>ids.has(id)),validStationIds=projectStationIds.filter(id=>present.has(id))
+    return {id:String(basin.properties.HYBAS_ID),projectStationIds,eligibleStationIds,validStationIds,
+      status:!projectStationIds.length?'no-project-station':!eligibleStationIds.length?'outside-selection':!validStationIds.length?'missing-inputs':'covered'}
+  })
   const scenarioMatrix = scenarios.map(scenario=>{
     const outcomes = supported.map(({input})=>{
       const base = stationEcology(input)
@@ -472,7 +479,7 @@ export async function evaluateEcology(
     ok:true,method:formulaVersion,modelCard:ecologyModelCard,scope,year,scenario:selectedScenario,
     metricDefinitions:metricDefinitions.map(item=>({...item,inputRole:['eei','ei','risk','slide','deg','carbon','wri','water'].includes(item.id) ? '年度气候 + 固定背景' : '固定背景'})),stations:rows,
     summary:{count:rows.length,eligible:selected.length,eligibleStationIds:selected.map(station=>station.id),means:aggregates,grades,riskLevels,
-      spatialSupport:'有效站点等权均值',totalBasins:basins.length,sampledBasins:sampledBasinIds.length,sampledBasinIds},comparison,scenarioMatrix,
+      spatialSupport:'有效站点等权均值',totalBasins:basins.length,sampledBasins:sampledBasinIds.length,sampledBasinIds,basinCoverage},comparison,scenarioMatrix,
     quality:{
       missingStations,anomalies:qualityScreen(allInputs,ids),
       notes:[

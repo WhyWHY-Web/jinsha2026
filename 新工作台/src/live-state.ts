@@ -17,8 +17,10 @@ export function useLiveStatus() {
       }catch(error){if(!controller.signal.aborted)setError(String((error as Error).message))}
       finally {if(!controller.signal.aborted)setCheckedAt(Date.now())}
     }
+    const visible=()=>{if(!document.hidden)void load()}
     void load();const timer=window.setInterval(()=>void load(),30_000)
-    return ()=>{controller.abort();window.clearInterval(timer)}
+    document.addEventListener('visibilitychange',visible)
+    return ()=>{controller.abort();window.clearInterval(timer);document.removeEventListener('visibilitychange',visible)}
   },[version])
   return {status,error,checkedAt,refresh:()=>setVersion(v=>v+1)}
 }

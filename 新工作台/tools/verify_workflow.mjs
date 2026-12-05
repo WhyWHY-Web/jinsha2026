@@ -50,6 +50,18 @@ try {
     finish()
   })
   const originalHash = await climateHash()
+  const audit=await request('/api/ecology/climate-reconciliation')
+  const {climateReviewSignature}=await import('../server/climate-review-types.ts')
+  const pair=audit.data.records[0]
+  const annotations=await request('/api/ecology/climate-reviews')
+  assert.equal(annotations.status,200);assert.equal(annotations.data.revision,0)
+  const baseReport=await request('/api/ecology/assess?scope=basin&year=2025')
+  const annotation={revision:0,stationId:pair.stationId,year:pair.year,recordSignature:climateReviewSignature(pair),status:'explained',reviewer:'workflow-fixture',source:'fixture document',reason:'临时服务端点回归，不代表真实材料已核实'}
+  assert.equal((await request('/api/ecology/climate-reviews',{...annotation,source:''})).status,400)
+  const posted=await request('/api/ecology/climate-reviews',annotation)
+  assert.equal(posted.status,201);assert.equal(posted.data.entries[0].status,'explained')
+  assert.equal((await request('/api/ecology/climate-reviews',annotation)).status,409)
+  assert.equal((await request('/api/ecology/assess?scope=basin&year=2025')).data.run.sha256,baseReport.data.run.sha256)
   const downstreamIds = ['baihetan','qiaojia','suijiang','wudongde','xiangjiaba','xiluodu']
   const downstreamReport = await request('/api/ecology/assess?'+new URLSearchParams({
     scope:'stations',region:'zone:下游库区',stationIds:downstreamIds.join(','),bbox:'99,24,105,31',year:'2025'

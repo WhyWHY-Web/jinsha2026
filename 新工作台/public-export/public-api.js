@@ -2,7 +2,7 @@ import { climateReconciliation, ecologyOptions, ecologyRsei, ecologyRseiSeries, 
 import { agentCapabilities,runEcologyAgent } from './agent.js'
 import { searchProductSources } from './agent-knowledge.js'
 import { readFile } from './snapshot-io.js'
-import { forecastUsable } from './forecast-model.js'
+import { forecastUsable, snapshotLiveStatus } from './forecast-model.js'
 
 const address = new URL('../', import.meta.url)
 const dataRoot = new URL('snapshot/', address)
@@ -27,6 +27,13 @@ const read = async path => JSON.parse(await readFile(path))
 const dashboard = () => read('api/dashboard.json')
 const apiFile = (path, signal) => originalFetch(new URL(path+'.json',apiRoot),{signal})
 const publicFile = path => new URL(path,address).href
+async function publicStatus() {
+  const [status,summary]=await Promise.all([read('api/live/status.json'),read('api/live/forecast-summary.json').catch(error=>{
+    if(error?.code==='ENOENT')return null
+    throw error
+  })])
+  return snapshotLiveStatus(status,summary)
+}
 
 function replaceMapPaths(value) {
   if (typeof value === 'string') {
@@ -110,7 +117,7 @@ async function readScience(basin) {
 async function browserAgent(body,signal) {
   if (typeof body?.prompt!=='string' || !body.prompt.trim() || body.prompt.length>700) return error('请使用 1–700 个字符输入问题',400)
   const { stations } = await dashboard()
-  const reply = await runEcologyAgent(body,{sourceData,newData,stations,signal,overrides:emptyOverrides,readStatus:()=>read('api/live/status.json'),readKnowledge:async prompt=>searchProductSources(prompt,await read('api/agent-sources.json'))})
+  const reply = await runEcologyAgent(body,{sourceData,newData,stations,signal,overrides:emptyOverrides,readStatus:publicStatus,readKnowledge:async prompt=>searchProductSources(prompt,await read('api/agent-sources.json'))})
   if(['draftAmendment','openCorrection','refreshData'].includes(reply.action?.type))return json({mode:'local',answer:'公开版提供查询和评估。数据写入与更新需要打开本机工作台，再预览、核查来源并确认提交。',evidence:reply.evidence})
   const evidence = reply.evidence.map(item=>{
     if (item.url==='/api/catalog') return {...item,url:publicFile('snapshot/api/catalog.json')}
@@ -134,18 +141,13 @@ async function route(url, method, body, signal) {
     return json({...data,map:replaceMapPaths(data.map)})
   }
   if(key==='live/status') {
-    const [status,forecast]=await Promise.all([read('api/live/status.json'),read('api/live/forecast.json')])
-    return json({...status,mode:'snapshot',collecting:false,sources:status.sources.map(source=>({
-      ...source,state:source.id==='forecast' && forecast.snapshot && !forecastUsable(forecast.snapshot) && ['fresh','offline'].includes(source.state)?'delayed':source.state,
-    }))})
+    return json(await publicStatus())
   }
   if(key==='live/forecast') {
     const value=await read('api/live/forecast.json')
     const snapshot=params.get('batch') && params.get('batch')!==value.snapshot?.id ? null : value.snapshot
     const usable=!!snapshot && forecastUsable(snapshot)
-    const sourceStatus=value.sourceStatus ? {...value.sourceStatus,nextCheckAt:null,
-      state:['fresh','offline'].includes(value.sourceStatus.state)?usable?'offline':'delayed':value.sourceStatus.state,
-      detail:'发布时资料快照；更新需要重新导出。'+value.sourceStatus.detail} : undefined
+    const sourceStatus=(await publicStatus()).sources.find(source=>source.id==='forecast')
     return json({...value,snapshot,usable,sourceStatus})
   }
   if (staticApis.has(key)) return apiFile(key,signal)
@@ -153,6 +155,7 @@ async function route(url, method, body, signal) {
   if (Object.hasOwn(geography,url.pathname)) return originalFetch(new URL('map/'+geography[url.pathname],dataRoot),{signal})
   if (key==='ecology/options') return json(await ecologyOptions(sourceData))
   if (key==='ecology/climate-reconciliation') return json(await climateReconciliation(sourceData))
+  if (key==='ecology/climate-reviews') return json({revision:0,entries:[],readOnly:true})
   if (key==='ecology/assess') return json(await evaluateEcology(sourceData,params))
   if (key==='ecology/rsei') return json(await ecologyRsei(sourceData,newData,params.get('scope') ?? 'basin'))
   if (key==='layers/rsei') return json(await ecologyRseiLayer(newData,Number(params.get('year')),params.get('mask') ?? 'common'))

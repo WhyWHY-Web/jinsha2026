@@ -10,7 +10,7 @@ export const backendTopics = [
     text:'当前 EEI 使用 jinsha-legacy-ecology-v1 八项经验加权公式。固定地形与土地覆盖条件下，EEI 的年度变化仅由水源涵养项随年降水改变，年均气温不直接改变当前 EEI，但会影响退化与风险敏感性。EEI 没有固定 100 分上限，NDVI 未进入 EEI。区域结果为有效站点等权均值。风险敏感性 ≥58 高、45–58 中、<45 低；不是灾害发生概率。两期变化只使用共同有效站点。',
     routes:'/api/ecology/options · /api/ecology/assess',source:'server/ecology.ts'},
   {id:'algorithms',title:'机器学习、深度学习与过程模型',match:/学习|算法|随机森林|SVM|XGBoost|CNN|U-Net|LSTM|Transformer|SWAT|InVEST|SCS|RUSLE|Biome|Diffusion|训练/iu,
-    text:'算法中心提供真实年度 NDVI 的随机森林与双隐层神经网络回测，按年份隔离训练/测试，展示 MAE、RMSE、R² 与上一年保持基线。这是浏览器内研究实验，不进入正式 EEI。SVM、XGBoost、CNN/U-Net、LSTM/ConvLSTM、Transformer 展示任务、输入和验证要求，尚未训练上线。SWAT、SCS-CN、InVEST、RUSLE、Biome-BGC 和 Diffusion 属后续过程耦合路线，不能把当前经验代理称为这些模型的计算结果。',
+    text:'算法中心提供真实年度 NDVI 的随机森林与双隐层神经网络回测，支持时间留出、滚动年份与整水文子流域留出，展示 MAE、RMSE、R²、上一年保持基线及最差折，每折导出训练与测试站点、年份、输入和预测。外部参照工具可比较同站同年同方法的 EEI、NDVI、气温与降水；参照由用户提供并确认空间支持，不自动证明来源独立性或 EEI 已校准。这是浏览器内研究实验，不进入正式 EEI。SVM、XGBoost、CNN/U-Net、LSTM/ConvLSTM、Transformer 展示任务、输入和验证要求，尚未训练上线。SWAT、SCS-CN、InVEST、RUSLE、Biome-BGC 和 Diffusion 属后续过程耦合路线，不能把当前经验代理称为这些模型的计算结果。',
     routes:'数据管理 → 算法与模型',source:'src/AlgorithmCenter.tsx · src/learning.ts'},
   {id:'amend',title:'区域异常修正与补充',match:/修正|更正|异常|修改|手动|编辑|补录|撤销|回滚|版本|区域.*数据/iu,
     text:'先指定区域、框选或站点，再选择档案年份、年均气温或年降水，填写新值、来源、理由。preview 返回受影响站点和旧值，commit 必须携带该预览的 revision；冲突返回 409。修正会重算评估和站点时序，不覆盖原档案。revert 带当前 revision 撤销。新增现场数据走独立 CSV 预览导入，不能将瞬时传感器值直接当作年均输入。',
