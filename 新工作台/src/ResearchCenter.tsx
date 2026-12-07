@@ -1,5 +1,6 @@
 import { lazy,Suspense,useEffect,useRef,useState,type ReactNode } from 'react'
 import { BrainCircuit,Database,Download,FileCheck2,FolderOpen,History,Layers3,RefreshCw,Satellite,SlidersHorizontal,Upload } from 'lucide-react'
+import type { LearningPrediction } from './learning'
 import type { AssessmentReport } from './ecology-types'
 import type { Dashboard,MapConfig, Scene } from './data'
 import type { AgentAction } from './ecology-types'
@@ -28,7 +29,9 @@ const observationFreshness=(date:string|undefined)=>{
   const age=Date.now()-Date.parse(date)
   return !Number.isFinite(age) || age< -86_400_000?'时间待核查':age<72*3_600_000?'近三日有资料':'源端延迟'
 }
-export function ResearchCenter({mode,status,error,report,map,mapView,onNavigate,onRefresh,onCorrection,selectedTab,onTab,data}: {
+export function ResearchCenter({mode,status,error,report,map,mapView,onNavigate,onRefresh,onCorrection,selectedTab,onTab,data,onRemote,onBacktest,onAssessment,onBacktestPreview,onTestSelect,selectedStation}: {
+  onBacktestPreview:(rows:LearningPrediction[])=>void;onTestSelect:(id:string)=>void;selectedStation:string|null;
+  onAssessment:(task?:'current'|'change')=>void;onRemote:(id:string)=>void;onBacktest:(station:string,year:number)=>void;
   mode:'methods'|'results';status:LiveStatus|null;error:string;report:AssessmentReport|null;
   map?:MapConfig;mapView?:ReactNode;
   onNavigate:(scene:Scene)=>void;onRefresh:()=>Promise<void>;onCorrection?:()=>void
@@ -135,9 +138,9 @@ export function ResearchCenter({mode,status,error,report,map,mapView,onNavigate,
       <DataFreshnessNotice status={status} version={productVersion} error={error ?? undefined} onRefresh={()=>void refresh()}/>
       <nav className="management-tabs" aria-label="数据管理内容">{managementTabs.map(tab=><button key={tab.id} type="button" aria-pressed={managementTab===tab.id} onClick={()=>setManagementTab(tab.id)}><tab.icon size={17}/>{tab.name}{tab.id==='history' && <span>{status?.history.length ?? 0}</span>}</button>)}</nav>
       <p className="management-tab-description">{managementTabs.find(tab=>tab.id===managementTab)?.description}</p>
-      {managementTab==='remote' && <Suspense fallback={<p role="status">正在读取遥感处理工具…</p>}><ConnectionWorkspace/></Suspense>}
+      {managementTab==='remote' && <Suspense fallback={<p role="status">正在读取遥感处理工具…</p>}><ConnectionWorkspace onLocate={onRemote}/></Suspense>}
       {managementTab==='field' && <Suspense fallback={<p role="status">正在读取现场资料工具…</p>}><FieldDataPanel map={map} stations={data?.stations}/></Suspense>}
-      {managementTab==='algorithms' && <Suspense fallback={<p role="status">正在加载算法与模型…</p>}><AlgorithmCenter data={data ?? null} onData={setManagementTab} onAssess={()=>onNavigate('ecology')}/></Suspense>}
+      {managementTab==='algorithms' && <Suspense fallback={<p role="status">正在加载算法与模型…</p>}><AlgorithmCenter data={data ?? null} onData={setManagementTab} onAssess={onAssessment} onLocate={onBacktest} onPreview={onBacktestPreview} onTestSelect={onTestSelect} selectedStation={selectedStation}/></Suspense>}
       {managementTab==='sources' && <>
       <article className="sheet-card algorithm-entry"><div><h3><BrainCircuit size={20}/>机器学习 · 深度学习 · 生态过程</h3><p>查看多源资料如何进入模型，运行真实 NDVI 回测，核对每种算法的训练与接入状态。</p></div><button type="button" onClick={()=>setManagementTab('algorithms')}>进入算法与模型 →</button></article>
       <div className="management-summary"><article><span>已登记数据源</span><strong>{status?.sources.length ?? '—'}<small> 类</small></strong><p>按来源能力分别管理</p></article><article><span>需核查的来源</span><strong>{status?status.sources.filter(source=>['delayed','failed','invalid','missing'].includes(source.state)).length:'—'}<small> 类</small></strong><p>延迟、失败、质检或缺测</p></article><article><span>运行方式</span><strong className="summary-mode">{status?.mode==='snapshot'?'发布快照':status?.mode==='service'?'本机服务':'读取中'}</strong><p>{status?.collecting?'正在后台检查来源':'各源按实际更新周期检查'}</p></article></div>

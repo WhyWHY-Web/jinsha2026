@@ -187,6 +187,7 @@ await browserModule('agent',[
 await save(join(output,'.nojekyll'),'')
 const sourceFiles=['package.json','package-lock.json','server/ecology.ts','server/assessment-integrity.ts','server/agent.ts','server/agent-knowledge.ts','server/agent-sources.ts','server/forecast-model.ts',
   ...(await readdir(join(workbench,'src'),{withFileTypes:true})).filter(entry=>entry.isFile()).map(entry=>'src/'+entry.name)]
+sourceFiles.push('public/remote-sensing/manifest.json')
 sourceFiles.push(...(await readdir(join(workbench,'public','nearby','v1'))).map(file=>'public/nearby/v1/'+file))
 const sourceHashes=Object.fromEntries(await Promise.all(sourceFiles.map(async file=>[file,createHash('sha256').update(await readFile(join(workbench,file))).digest('hex')])))
 const commit=spawnSync('git',['rev-parse','HEAD'],{cwd:workbench,encoding:'utf8'})

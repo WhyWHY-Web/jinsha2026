@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { checkImprovements } from './check_improvement_browser.mjs'
 import { checkResearchQuality } from './check_research_quality_browser.mjs'
 
 const require=createRequire(import.meta.url)
@@ -31,7 +32,7 @@ async function startServer() {
 const report={origin,renderer:'headless Chromium, software WebGL; not a physical GPU FPS test',nearby:[],checks:[]}
 try {
   if(!process.env.JINSHA_BROWSER_ORIGIN)await startServer()
-  browser=await chromium.launch({headless:true,...(process.env.JINSHA_CHROME?{executablePath:process.env.JINSHA_CHROME}:{}),args:['--use-angle=swiftshader','--enable-webgl','--ignore-gpu-blocklist']})
+  browser=await chromium.launch({headless:true,...(process.env.JINSHA_CHROME?{executablePath:process.env.JINSHA_CHROME}:{}),args:['--no-proxy-server','--use-angle=swiftshader','--enable-webgl','--ignore-gpu-blocklist']})
   const context=await browser.newContext({viewport:{width:1424,height:900},hasTouch:true})
   const errors=[]
   await context.route('https://**/*',route=>route.abort())
@@ -237,6 +238,7 @@ try {
   assert.equal(await page.locator('.global-agent').isVisible(),false,'Touch dragging must not open the assistant')
   const touched=await bot.boundingBox();assert.ok(touched.x>=0 && touched.x+touched.width<=390 && touched.y>=0)
   report.checks.push('390 px bottom panel, input and minimize control stay accessible')
+  report.improvements=await checkImprovements(page,origin,output)
   assert.deepEqual(errors,[],'No browser runtime exceptions')
   await context.close()
   await writeFile(join(output,'browser-report.json'),JSON.stringify(report,null,2)+'\n')

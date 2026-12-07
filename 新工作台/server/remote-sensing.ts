@@ -57,6 +57,26 @@ export function createRemoteSensingService(root:string,runtime:string,legacyRunt
         catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error}
       }
     }
+    const seedRoot=join(root,'public','remote-sensing')
+    let seed:RemoteStatus|undefined
+    try {seed=JSON.parse(await readFile(join(seedRoot,'manifest.json'),'utf8'))}
+    catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error}
+    for(const area of seed?.areas ?? []) {
+      const result=area.result
+      if(!result || !usable(result) || !artifactId.test(result.artifactId))continue
+      // Published samples also work on a fresh offline installation.
+      for(const name of artifactNames) {
+        const target=join(runtime,result.artifactId,name)
+        try{await stat(target)}catch(error){
+          if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error
+          await mkdir(join(runtime,result.artifactId),{recursive:true})
+          await cp(join(seedRoot,result.artifactId,name),target)
+        }
+      }
+      const existing=state.areas.find(entry=>entry.id===area.id)
+      if(!existing)state.areas.push({...area,automatic:false})
+      else if(!usable(existing.result))existing.result=result
+    }
     for(const area of state.areas){
       const completed=state.jobs.filter(job=>job.areaId===area.id && ['succeeded','failed'].includes(job.status))
       const latest=completed.at(-1)

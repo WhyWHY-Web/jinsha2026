@@ -1,0 +1,423 @@
+{
+  "automaticUpdates": false,
+  "processor": {
+    "available": false,
+    "detail": "随版本发布的真实 AOI 成果；新增处理可通过本机服务执行。"
+  },
+  "areas": [
+    {
+      "id": "af29d22c24fb4fc8",
+      "name": "石鼓周边",
+      "bbox": [
+        99.92,
+        26.82,
+        99.99,
+        26.91
+      ],
+      "automatic": false,
+      "result": {
+        "artifactId": "3d5c25ad-8071-4d75-acc3-1519e158fd7e",
+        "itemId": "S2B_T47RNK_20261127T040838_L2A",
+        "collection": "sentinel-2-c1-l2a",
+        "observedAt": "2026-11-27T04:10:59.328000Z",
+        "processedAt": "2026-11-28T14:10:31.723429+00:00",
+        "bbox": [
+          99.92,
+          26.82,
+          99.99,
+          26.91
+        ],
+        "method": "sentinel2-c1-ndvi-scl-v1",
+        "sourceFingerprint": "c78bb87feb1cb486fd5cf47b0f4208ebeaa98f03d9044ed02509ef128e42a484",
+        "source": "Sentinel-2 L2A · Element 84 Earth Search",
+        "sourceUrl": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-c1-l2a/items/S2B_T47RNK_20261127T040838_L2A",
+        "resolutionM": 20,
+        "sourceBandResolutionM": 10,
+        "crs": "EPSG:32647",
+        "statistics": {
+          "mean": 0.6446858048439026,
+          "minimum": -0.8845555186271667,
+          "maximum": 0.9993777871131897,
+          "validPixels": 155324,
+          "aoiPixels": 173350,
+          "coverage": 0.8960138448226133,
+          "validAreaKm2": 62.1296,
+          "aoiAreaKm2": 69.34,
+          "cloudShadowPixels": 0,
+          "snowPixels": 0
+        },
+        "candidates": [
+          {
+            "itemId": "S2B_T47RNK_20261127T040838_L2A",
+            "observedAt": "2026-11-27T04:10:59.328000Z",
+            "coverage": 0.8960138448226133
+          }
+        ],
+        "quality": "valid",
+        "mask": {
+          "acceptedScl": [
+            4,
+            5,
+            6
+          ],
+          "excludedScl": [
+            0,
+            1,
+            2,
+            3,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
+          "note": "仅保留植被、非植被和水体；云、阴影、雪及未分类均排除；无效像元不补零。"
+        },
+        "assets": {
+          "red": {
+            "href": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/47/R/NK/2026/11/S2B_T47RNK_20261127T040838_L2A/B04.tif",
+            "upstreamChecksum": "1220af2884ebe6b561386048187da489acf09987c18b24bfc373f473902014f3f0e3",
+            "calibration": [
+              {
+                "nodata": 0,
+                "data_type": "uint16",
+                "spatial_resolution": 10,
+                "scale": 0.0001,
+                "offset": -0.1
+              }
+            ],
+            "checksumScope": "源端声明的整文件校验和；本任务仅按区域读取，未声称完成整文件校验"
+          },
+          "nir": {
+            "href": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/47/R/NK/2026/11/S2B_T47RNK_20261127T040838_L2A/B08.tif",
+            "upstreamChecksum": "1220bf206a1fe1686d48ce6c5634df4dc06d544f234e82053fbb924cbdd292c678fb",
+            "calibration": [
+              {
+                "nodata": 0,
+                "data_type": "uint16",
+                "spatial_resolution": 10,
+                "scale": 0.0001,
+                "offset": -0.1
+              }
+            ],
+            "checksumScope": "源端声明的整文件校验和；本任务仅按区域读取，未声称完成整文件校验"
+          },
+          "scl": {
+            "href": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/47/R/NK/2026/11/S2B_T47RNK_20261127T040838_L2A/SCL.tif",
+            "upstreamChecksum": "1220d9644ce16135dbbb462f0cf75853f1d969dd9ab5d9d357caa2b1ee830645ac6d",
+            "calibration": [
+              {
+                "nodata": 0,
+                "data_type": "uint8",
+                "spatial_resolution": 20
+              }
+            ],
+            "checksumScope": "源端声明的整文件校验和；本任务仅按区域读取，未声称完成整文件校验"
+          }
+        },
+        "files": {
+          "ndvi.tif": {
+            "sha256": "7317cd8362a17a8ba840177b6d87915331f4550e559b0c395a949e8b7403dce3",
+            "bytes": 556239
+          },
+          "preview.png": {
+            "sha256": "210cadc9f5afff77ae77a6c416fc4ef93acbcab243e23412eb93537dc7ee075b",
+            "bytes": 361584
+          },
+          "item.json": {
+            "sha256": "e8b82273e29e6143f17229f65ed61ac2fb56bbf41e02c16119366ebb7fa46a90",
+            "bytes": 18742
+          }
+        },
+        "notes": [
+          "20 m 为本次处理网格，B04/B08 原始采样 10 m；最近有效影像不是实时画面。",
+          "NDVI 为独立遥感证据，不自动改变年度 EEI；跨 MODIS 年度产品不可直接作同口径变化。",
+          "仅核验指定 AOI；不能据此宣称全流域无云覆盖。"
+        ]
+      },
+      "lastCheckedAt": "2026-12-01T02:28:24.930Z",
+      "lastCheck": {
+        "at": "2026-12-01T02:28:24.930Z",
+        "status": "failed",
+        "detail": "HTTPSConnectionPool(host='earth-search.aws.element84.com', port=443): Max retries exceeded with url: /v1/search (Caused by SSLError(SSLEOFError(8, '[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1032)')))"
+      }
+    },
+    {
+      "id": "c32f4ed6e97c44c3",
+      "name": "绥江周边",
+      "bbox": [
+        103.918751,
+        28.545,
+        104.021249,
+        28.635
+      ],
+      "automatic": false,
+      "result": {
+        "artifactId": "53bb5d0d-f5e7-471e-b32c-923cc5479bb0",
+        "itemId": "S2A_T48RUS_20261128T034147_L2A",
+        "collection": "sentinel-2-c1-l2a",
+        "observedAt": "2026-11-28T03:50:27.678000Z",
+        "processedAt": "2026-11-28T15:02:42.563714+00:00",
+        "bbox": [
+          103.918751,
+          28.545,
+          104.021249,
+          28.635
+        ],
+        "method": "sentinel2-c1-ndvi-scl-v1",
+        "sourceFingerprint": "30ada57c3d10af8616994b94851e4a5bf1c87cec008c44439b2146a8d8c6da00",
+        "source": "Sentinel-2 L2A · Element 84 Earth Search",
+        "sourceUrl": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-c1-l2a/items/S2A_T48RUS_20261128T034147_L2A",
+        "resolutionM": 20,
+        "sourceBandResolutionM": 10,
+        "crs": "EPSG:32648",
+        "statistics": {
+          "mean": 0.5158101916313171,
+          "minimum": -0.2697547674179077,
+          "maximum": 0.8843850493431091,
+          "validPixels": 158976,
+          "aoiPixels": 249915,
+          "coverage": 0.6361202808955044,
+          "validAreaKm2": 63.5904,
+          "aoiAreaKm2": 99.966,
+          "cloudShadowPixels": 44631,
+          "snowPixels": 0
+        },
+        "candidates": [
+          {
+            "itemId": "S2A_T48RUS_20261128T034147_L2A",
+            "observedAt": "2026-11-28T03:50:27.678000Z",
+            "coverage": 0.6361202808955044
+          }
+        ],
+        "quality": "valid",
+        "mask": {
+          "acceptedScl": [
+            4,
+            5,
+            6
+          ],
+          "excludedScl": [
+            0,
+            1,
+            2,
+            3,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
+          "note": "仅保留植被、非植被和水体；云、阴影、雪及未分类均排除；无效像元不补零。"
+        },
+        "assets": {
+          "red": {
+            "href": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/48/R/US/2026/11/S2A_T48RUS_20261128T034147_L2A/B04.tif",
+            "upstreamChecksum": "1220afc5aadda49d8ecbfd1d31e78ef7e1de7bc342ef441d3a7fdb4b68e6d3506635",
+            "calibration": [
+              {
+                "nodata": 0,
+                "data_type": "uint16",
+                "spatial_resolution": 10,
+                "scale": 0.0001,
+                "offset": -0.1
+              }
+            ],
+            "checksumScope": "源端声明的整文件校验和；本任务仅按区域读取，未声称完成整文件校验"
+          },
+          "nir": {
+            "href": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/48/R/US/2026/11/S2A_T48RUS_20261128T034147_L2A/B08.tif",
+            "upstreamChecksum": "12207caf19167aa29bce9d05863698f0cdb47e2b06a09409124eab32d97117717ca6",
+            "calibration": [
+              {
+                "nodata": 0,
+                "data_type": "uint16",
+                "spatial_resolution": 10,
+                "scale": 0.0001,
+                "offset": -0.1
+              }
+            ],
+            "checksumScope": "源端声明的整文件校验和；本任务仅按区域读取，未声称完成整文件校验"
+          },
+          "scl": {
+            "href": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/48/R/US/2026/11/S2A_T48RUS_20261128T034147_L2A/SCL.tif",
+            "upstreamChecksum": "1220fc25405358c1f7bc9b4d07ddadc75bf5ee8c96b47a55baf5921dabf40a3d9751",
+            "calibration": [
+              {
+                "nodata": 0,
+                "data_type": "uint8",
+                "spatial_resolution": 20
+              }
+            ],
+            "checksumScope": "源端声明的整文件校验和；本任务仅按区域读取，未声称完成整文件校验"
+          }
+        },
+        "files": {
+          "ndvi.tif": {
+            "sha256": "58e799c6a919e3d94909a4df44c2b1dbdc3c86bff0cff138ccbcc972e56e5a51",
+            "bytes": 587347
+          },
+          "preview.png": {
+            "sha256": "d5b28dacc721f8158b633c45b56e0169b29647a31ca432bdb8203480410b4354",
+            "bytes": 355507
+          },
+          "item.json": {
+            "sha256": "1a9fe756fcf15849a459c671a5ca587c8379bd00c583e49021b6f09dd681687d",
+            "bytes": 18821
+          }
+        },
+        "notes": [
+          "20 m 为本次处理网格，B04/B08 原始采样 10 m；最近有效影像不是实时画面。",
+          "NDVI 为独立遥感证据，不自动改变年度 EEI；跨 MODIS 年度产品不可直接作同口径变化。",
+          "仅核验指定 AOI；不能据此宣称全流域无云覆盖。"
+        ]
+      },
+      "lastCheckedAt": "2026-12-01T02:28:27.860Z",
+      "lastCheck": {
+        "at": "2026-12-01T02:28:27.860Z",
+        "status": "failed",
+        "detail": "HTTPSConnectionPool(host='earth-search.aws.element84.com', port=443): Max retries exceeded with url: /v1/search (Caused by SSLError(SSLEOFError(8, '[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1032)')))"
+      }
+    },
+    {
+      "id": "6a792a80ec270f8a",
+      "name": "溪洛渡周边",
+      "bbox": [
+        103.60892,
+        28.195,
+        103.71108,
+        28.285
+      ],
+      "automatic": false,
+      "result": {
+        "artifactId": "58d4fee4-c0b4-49ee-9365-2ea401b93e5b",
+        "itemId": "S2C_T48RUS_20261206T034820_L2A",
+        "collection": "sentinel-2-c1-l2a",
+        "observedAt": "2026-12-06T03:50:22.297000Z",
+        "processedAt": "2026-12-07T11:53:46.170474+00:00",
+        "bbox": [
+          103.60892,
+          28.195,
+          103.71108,
+          28.285
+        ],
+        "method": "sentinel2-c1-ndvi-scl-v1",
+        "sourceFingerprint": "d6bed2c5938b4e4147a5720523edcda382d6398627503c073458c7eedb117a73",
+        "source": "Sentinel-2 L2A · Element 84 Earth Search",
+        "sourceUrl": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-c1-l2a/items/S2C_T48RUS_20261206T034820_L2A",
+        "resolutionM": 20,
+        "sourceBandResolutionM": 10,
+        "crs": "EPSG:32648",
+        "statistics": {
+          "mean": 0.42440393567085266,
+          "minimum": -0.14132103323936462,
+          "maximum": 0.8298137187957764,
+          "validPixels": 216043,
+          "aoiPixels": 249936,
+          "coverage": 0.8643932846808783,
+          "validAreaKm2": 86.4172,
+          "aoiAreaKm2": 99.9744,
+          "cloudShadowPixels": 3,
+          "snowPixels": 0
+        },
+        "candidates": [
+          {
+            "itemId": "S2C_T48RUS_20261206T034820_L2A",
+            "observedAt": "2026-12-06T03:50:22.297000Z",
+            "coverage": 0.8643932846808783
+          }
+        ],
+        "quality": "valid",
+        "mask": {
+          "acceptedScl": [
+            4,
+            5,
+            6
+          ],
+          "excludedScl": [
+            0,
+            1,
+            2,
+            3,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
+          "note": "仅保留植被、非植被和水体；云、阴影、雪及未分类均排除；无效像元不补零。"
+        },
+        "assets": {
+          "red": {
+            "href": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/48/R/US/2026/12/S2C_T48RUS_20261206T034820_L2A/B04.tif",
+            "upstreamChecksum": "12206a0711e22d512cb095a2ac83a916271acf07cce104ac431dfc0b2bbc3967b844",
+            "calibration": [
+              {
+                "nodata": 0,
+                "data_type": "uint16",
+                "spatial_resolution": 10,
+                "scale": 0.0001,
+                "offset": -0.1
+              }
+            ],
+            "checksumScope": "源端声明的整文件校验和；本任务仅按区域读取，未声称完成整文件校验"
+          },
+          "nir": {
+            "href": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/48/R/US/2026/12/S2C_T48RUS_20261206T034820_L2A/B08.tif",
+            "upstreamChecksum": "12204181621aff29faa9b1e07536ef6af38a5bf5212f918816624369b1ceacdd8b2d",
+            "calibration": [
+              {
+                "nodata": 0,
+                "data_type": "uint16",
+                "spatial_resolution": 10,
+                "scale": 0.0001,
+                "offset": -0.1
+              }
+            ],
+            "checksumScope": "源端声明的整文件校验和；本任务仅按区域读取，未声称完成整文件校验"
+          },
+          "scl": {
+            "href": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/48/R/US/2026/12/S2C_T48RUS_20261206T034820_L2A/SCL.tif",
+            "upstreamChecksum": "12203a8d1acd7ec98e302d13d0f63a1dc9b4e4a0b98f53dac26990f29174a174eb34",
+            "calibration": [
+              {
+                "nodata": 0,
+                "data_type": "uint8",
+                "spatial_resolution": 20
+              }
+            ],
+            "checksumScope": "源端声明的整文件校验和；本任务仅按区域读取，未声称完成整文件校验"
+          }
+        },
+        "files": {
+          "ndvi.tif": {
+            "sha256": "92520a85d47d0ef9f8996e1cb33452f5f8134a6dad91e37b2e0970635819e5bd",
+            "bytes": 786149
+          },
+          "preview.png": {
+            "sha256": "c3e84365a65276f525d60ca31b402d436f9bc684e06f000d6fc050f4ef33ee74",
+            "bytes": 452589
+          },
+          "item.json": {
+            "sha256": "c9ed239ea97b5802b36111776d1fd60dfc93eb3d74c0d2b97ae9a79a3d21afa9",
+            "bytes": 18812
+          }
+        },
+        "notes": [
+          "20 m 为本次处理网格，B04/B08 原始采样 10 m；最近有效影像不是实时画面。",
+          "NDVI 为独立遥感证据，不自动改变年度 EEI；跨 MODIS 年度产品不可直接作同口径变化。",
+          "仅核验指定 AOI；不能据此宣称全流域无云覆盖。"
+        ]
+      },
+      "lastCheckedAt": "2026-12-07T11:53:46.261Z",
+      "lastCheck": {
+        "at": "2026-12-07T11:53:46.261Z",
+        "status": "published",
+        "detail": "真实影像处理完成，成果已发布",
+        "coverage": 0.8643932846808783,
+        "observedAt": "2026-12-06T03:50:22.297000Z"
+      }
+    }
+  ],
+  "jobs": []
+}

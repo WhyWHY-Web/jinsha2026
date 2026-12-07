@@ -151,6 +151,7 @@ async function route(url, method, body, signal) {
     return json({...value,snapshot,usable,sourceStatus})
   }
   if (staticApis.has(key)) return apiFile(key,signal)
+  if (key==='remote-sensing') return originalFetch(new URL('remote-sensing/manifest.json',address),{signal})
   if (key==='health') return json({ok:true,service:'jinsha-workbench',engine:'browser',mode:'public'})
   if (Object.hasOwn(geography,url.pathname)) return originalFetch(new URL('map/'+geography[url.pathname],dataRoot),{signal})
   if (key==='ecology/options') return json(await ecologyOptions(sourceData))

@@ -1,7 +1,7 @@
 import type { Metric, Scene } from './data'
 
 export type CameraView = { lon:number; lat:number; zoom:number }
-export type DashboardView = { view:'charts'|'map'; metric:'risk'|'ndvi'; level:string; ndvi?:'station'|'history'|'annual' }
+export type DashboardView = { view:'charts'|'map'; metric:'risk'|'ndvi'|'eei'|'coverage'|'rsei'; level:string; ndvi?:'station'|'history'|'annual'; remote?:string; opacity?:number }
 export const dashboardLevels = ['全部','高','中','低','无法评估']
 export type ViewQuery = {
   scene:Scene; station:string | null; year:number | null; metric:Metric;
@@ -52,7 +52,8 @@ export function readViewQuery(search = window.location.search, onlineDefault = t
     rseiMask:q.get('mask')==='annual'?'annual':'common',
     rseiCompareYear:/^\d{4}$/.test(q.get('rseiCompareYear') ?? '') ? q.get('rseiCompareYear')! : '',
     stationIds:q.get('stationIds') ?? '', region:q.get('region') ?? '',
-    dashboard:{view:q.get('board')==='charts'?'charts':'map',metric:q.get('boardMetric')==='ndvi'?'ndvi':'risk',
+    dashboard:{view:q.get('board')==='charts'?'charts':'map',metric:(['ndvi','eei','coverage','rsei'] as const).find(value=>value===q.get('boardMetric')) ?? 'risk',
+      ...(/^[a-f0-9-]{36}$/.test(q.get('remote') ?? '')?{remote:q.get('remote')!}:{}),...(validNumber(q.get('opacity'),0,1)!==null?{opacity:Number(q.get('opacity'))}:{}),
       level:dashboardLevels.find(level=>level===q.get('boardLevel')) ?? '全部',
       ...(q.get('boardNdvi')==='history'?{ndvi:'history'}:q.get('boardNdvi')==='annual'?{ndvi:'annual'}:{})},
     stationEvidence:q.get('evidence')==='1',
@@ -78,6 +79,8 @@ export function writeViewQuery(view:ViewQuery, url = new URL(window.location.hre
   q.set('mask',view.rseiMask)
   q.set('view',view.workspaceView)
   if (view.dashboard) {
+    if(view.dashboard.remote)q.set('remote',view.dashboard.remote);else q.delete('remote')
+    if(view.dashboard.opacity!==undefined)q.set('opacity',String(view.dashboard.opacity));else q.delete('opacity')
     q.set('board',view.dashboard.view);q.set('boardMetric',view.dashboard.metric);q.set('boardLevel',view.dashboard.level)
     if(view.dashboard.ndvi && view.dashboard.ndvi!=='station')q.set('boardNdvi',view.dashboard.ndvi)
     else q.delete('boardNdvi')

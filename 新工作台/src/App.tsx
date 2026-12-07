@@ -1,3 +1,4 @@
+import type { LearningPrediction } from './learning'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, ChartNoAxesCombined, ChevronRight, Copy, Database, Download, FileText, FolderOpen as FolderIcon, HelpCircle, LayoutDashboard, Layers3, Leaf, MapPin, MountainSnow, Pause, Play, Search, Waves, X } from 'lucide-react'
 import { AgentAvatar } from './AgentAvatar'
@@ -171,7 +172,6 @@ export default function App() {
   const [selectedId,setSelectedId] = useState<string | null>(initialQuery.station ?? (initialQuery.scope.startsWith('station:')?initialQuery.scope.slice(8):null))
   const selected = data?.stations.find(station=>station.id===selectedId) ?? null
   const setSelected = (station:Station | null) => setSelectedId(station?.id ?? null)
-  const dashboardStationInitialized=useRef(false)
   const [archive,setArchive] = useState<Dataset | null>(null)
   const [search,setSearch] = useState('')
   const [yearOverride,setYear] = useState<number | null>(initialQuery.year)
@@ -193,20 +193,8 @@ export default function App() {
   const [drawer,setDrawer] = useState<'left' | 'right' | null>(null)
   const [compact,setCompact] = useState(() => window.innerWidth < 1100)
   const [mapIndicator,setMapIndicator] = useState<WarningIndicator>(initialQuery.mapIndicator)
+  const [backtestPredictions,setBacktestPredictions]=useState<LearningPrediction[]>([])
   const [focusTick,setFocusTick] = useState(0)
-  const dashboardMapOpen = dashboard && boardView.view === 'map'
-  useEffect(()=>{
-    if (!dashboardMapOpen) {
-      dashboardStationInitialized.current = false
-      return
-    }
-    if (dashboardStationInitialized.current || !data?.stations.length) return
-    dashboardStationInitialized.current = true
-    if (!selected) {
-      const station = data.stations.find(row => row.id === 'shigu') ?? data.stations[0]
-      setSelectedId(station.id)
-    }
-  },[dashboardMapOpen,data,selected])
   const [exporting,setExporting] = useState(false)
   const [exportMessage,setExportMessage] = useState('')
   useEffect(()=>{
@@ -577,7 +565,7 @@ export default function App() {
   }
   const mapCanvas=data && <Suspense fallback={<p className="stage-message" role="status">正在加载地图</p>}><TerrainMap config={data.map} stations={data.stations} selected={future?forecastDetail:selected} scene={scene} relief={relief} rivers={rivers}
     border={border} expanded={expanded} entire={entire} onSelect={future?station=>setForecastStation(station.id):focusStation} vegetation={comparison ? undefined : ndviColorData?.data?.values}
-    marks={marks} metricMarks={analysisWorkspace?undefined:metricMarks} stationIds={stationIds} location={location} basinId={regionalId} onBasin={eco ? selectBasin : undefined} focusTick={focusTick}
+    marks={sheet && managementTab==='algorithms' && backtestPredictions.length?Object.fromEntries(backtestPredictions.map(row=>[row.station,{color:row.error<0?'#f0c76c':'#84d9c4',reading:`${row.year} NDVI 预测 ${format(row.predicted,4)} · 实际 ${format(row.actual,4)} · 误差 ${format(row.error,4)}`}])):marks} metricMarks={analysisWorkspace?undefined:metricMarks} stationIds={sheet && managementTab==='algorithms' && backtestPredictions.length?backtestPredictions.map(row=>row.station):stationIds} location={location} basinId={regionalId} onBasin={eco ? selectBasin : undefined} focusTick={focusTick}
     rsei={ecologicalLayer?.data ?? undefined} compare={mapComparison}
     initialView={mapView} onViewChange={setMapView} initialModel={basinModel} onModelChange={setBasinModel} online={onlineImagery} flat={flatMap} onFlatChange={setFlatMap}
     drawing={drawing} bbox={['bbox','stations'].includes(ecology.activeScope)?ecology.bbox:undefined} onBounds={value=>{ecology.setBbox(value);ecology.setScope('bbox');setSelected(null);setDrawing(false)}}/></Suspense>
@@ -604,7 +592,7 @@ export default function App() {
   return <div className="screen-frame research-workbench">
   <main className={'workbench workbench-status'+(special && !flood && !warning ? ' workbench-topic' : '')+(warning ? ' workbench-warning' : '')+(comparison && !special ? ' workbench-compare' : '')} data-scene={scene} inert={helpOpen || agentOpen && agentTool==='correction'}>
     <header className="masthead">
-      <div className="mast-brand"><MountainSnow size={27}/><div><h1>金沙江生态监测与智能评估</h1><small>JINSHA · ECOLOGICAL INTELLIGENCE</small></div></div>
+      <div className="mast-brand"><MountainSnow size={27}/><div><h1>金沙江流域森林生态智能评估</h1><small>JINSHA · ECOLOGICAL INTELLIGENCE</small></div></div>
     <nav className="scene-nav primary-navigation" aria-label="主导航">{navScenes.map(({id,name,purpose,icon:Icon},index)=><button type="button" key={id}
       aria-pressed={sceneGroup(scene)===name} onClick={()=>changeScene(id)} title={`${index+1} · ${purpose}`}><Icon size={19}/><span>{name}</span><kbd>{index+1}</kbd></button>)}</nav>
       <div className="mast-right">
@@ -627,7 +615,10 @@ export default function App() {
       <div className="stage-shade" aria-hidden="true" hidden={analysisWorkspace || sheet || overview || dashboard}/>
       {dashboard && data && <Suspense fallback={<p className="stage-message" role="status">正在准备生态态势大屏</p>}><EcologicalDashboard data={data} live={live} year={year} onYear={setYear} selected={selected} onSelect={setSelected}
         board={boardView} onBoard={setBoardView} online={onlineImagery} onOnline={setOnlineImagery} dataVersion={dataRetry}
-        onAssess={(id,selectedYear)=>annualAssessment(id,selectedYear,undefined,Boolean(id))}
+        scope={ecology.scope} onScope={ecology.setScope} compareYear={ecology.compareYear} onCompareYear={ecology.setCompareYear} bbox={ecology.bbox} onBbox={ecology.setBbox}
+        camera={mapView} onCamera={setMapView} flat={flatMap} onFlat={setFlatMap} model={basinModel} onModel={setBasinModel}
+        stationIds={ecology.stationIds} regionId={ecology.region} expectedRun={expectedRun} onRun={setExpectedRun}
+        onAssess={(id,selectedYear)=>{if(id){const compare=ecology.compareYear;annualAssessment(id,selectedYear,undefined,true);ecology.setCompareYear(compare);if(compare)setAnalysis('change')}else {ecology.setYear(String(selectedYear));ecology.setScenario('baseline');setAnalysis(ecology.compareYear?'change':'current');changeScene('ecology');setWorkspaceView('results')}}}
         onMonitor={openMonitoring} onManage={()=>changeScene('methods')} onResults={()=>changeScene('results')}/></Suspense>}
       {overview && data && <Suspense fallback={<p className="stage-message">正在准备监测总览</p>}><MonitoringOverview data={data} live={live} onContext={monitorContext}
         onAssess={annualAssessment} online={onlineImagery} onOnline={setOnlineImagery}
@@ -673,6 +664,10 @@ export default function App() {
           <details className="workspace-layers"><summary>图层</summary><div>{([['地形影像',relief,setRelief],['河网',rivers,setRivers],['子流域边界',border,setBorder],['扩展河网',expanded,setExpanded]] as const).map(([label,checked,control])=><label key={label}><input type="checkbox" checked={checked} onChange={event=>control(event.target.checked)}/>{label}</label>)}</div></details>
           {drawing && <span>在地图按住并拖动，或在分析条件中输入范围坐标</span>}</>}/></Suspense>}
       {sheet && <Suspense fallback={<p className="stage-message">正在读取研究工作区</p>}><ResearchCenter key={scene} mode={scene} status={live.status} error={live.error} report={ecology.report} map={data?.map} mapView={mapCanvas}
+        selectedStation={selectedId} onBacktestPreview={setBacktestPredictions} onTestSelect={focusById}
+        onAssessment={task=>{ecology.setScenario('baseline');if(!ecology.year)ecology.setYear('2025');ecology.setCompareYear(task==='change'?(ecology.compareYear || '2020'):'');setAnalysis(task==='change'?'change':'current');changeScene('ecology');setWorkspaceView('results')}}
+        onRemote={id=>{setBoardView({...boardView,view:'map',remote:id});setSelected(null);changeScene('dashboard')}}
+        onBacktest={(id,testYear)=>{setYear(testYear);setSelectedId(id);setBoardView({...boardView,view:'map',metric:'ndvi',remote:undefined});changeScene('dashboard')}}
         selectedTab={managementTab} onTab={setManagementTab} data={data ?? null} onNavigate={changeScene} onRefresh={refreshLive} onCorrection={()=>{setAgentTool('correction');setAgentOpen(true)}}/></Suspense>}
       {scene==='data' && archive && <Suspense fallback={<p className="stage-message">正在加载档案</p>}><ArchivePane key={archive.id} dataset={archive} onClose={()=>setArchive(null)}/></Suspense>}
       {!data && <div className="stage-message data-connection-message" role={response?.error?'alert':'status'}><b>{response?.error ? '未能读取研究资料' : '正在加载流域档案'}</b>{response?.error && <><p>{response.detail}</p><button type="button" onClick={()=>{setDataRetry(value=>value+1);live.refresh()}}>重新连接</button></>}</div>}

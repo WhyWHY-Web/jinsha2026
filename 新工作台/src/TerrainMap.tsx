@@ -64,7 +64,7 @@ function fitBasinModel(instance:MapLibreMap, boundary:Awaited<ReturnType<typeof 
 
 export function TerrainMap({ config:mapConfig, stations, selected, scene, relief, rivers, border, expanded, onSelect, vegetation, entire, marks, metricMarks, stationIds, location,
   basinId, onBasin, rsei, sampledBasinIds, focusTick, compare, initialView, onViewChange,
-  online,flat,onFlatChange,drawing,bbox,onBounds,raster,initialModel=true,onModelChange }: {
+  online,flat,onFlatChange,drawing,bbox,onBounds,raster,focusBounds,resetTick,initialModel=true,onModelChange }: {
   config: MapConfig, stations: Station[], selected: Station | null, scene: Scene, relief: boolean,
   rivers: boolean, border: boolean, expanded: boolean, onSelect: (station: Station) => void, vegetation?: Record<string,number>, entire: boolean,
   marks?: Record<string,StationMark>, metricMarks?: Record<string,StationMark>, stationIds?: readonly string[], location?: MapLocation | null,
@@ -72,9 +72,12 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
   compare?: {a:Record<string,number>;b:Record<string,number>;blend:number} | null,
   initialView?:CameraView | null, onViewChange?:(view:CameraView)=>void
   online:boolean;flat:boolean;onFlatChange:(value:boolean)=>void;drawing:boolean;bbox?:string;onBounds:(value:string)=>void
-  raster?:{url:string;bounds:number[]}
+  raster?:{url:string;bounds:number[];opacity?:number;visible?:boolean}
+  focusBounds?:{bounds:number[];tick:number}
+  resetTick?:number
   initialModel?:boolean;onModelChange?:(value:boolean)=>void
 }) {
+  const [rasterStatus,setRasterStatus]=useState<'loading'|'ready'|'failed'>('loading')
   const configKey=JSON.stringify(mapConfig)
   const config=useMemo(()=>mapConfig,[configKey])
   const ref = useRef<HTMLDivElement>(null)
@@ -566,10 +569,28 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     const instance=map.current
     if(!raster || !instance || status!=='ready' || readyMap.current!==instance)return
     const [w,s,e,n]=raster.bounds
+    setRasterStatus('loading')
+    const loaded=()=>{if(instance.getSource('remote-result') && instance.isSourceLoaded('remote-result'))setRasterStatus('ready')}
+    const failed=(event:unknown)=>{if(event && typeof event==='object' && 'sourceId' in event && event.sourceId==='remote-result')setRasterStatus('failed')}
+    instance.on('sourcedata',loaded);instance.on('error',failed)
     instance.addSource('remote-result',{type:'image',url:raster.url,coordinates:[[w,n],[e,n],[e,s],[w,s]]})
     instance.addLayer({id:'remote-result',type:'raster',source:'remote-result',paint:{'raster-opacity':.85,'raster-resampling':'nearest'}},'river-background')
-    return ()=>{if(map.current===instance && readyMap.current===instance){if(instance.getLayer('remote-result'))instance.removeLayer('remote-result');if(instance.getSource('remote-result'))instance.removeSource('remote-result')}}
+    return ()=>{instance.off('sourcedata',loaded);instance.off('error',failed);if(map.current===instance && readyMap.current===instance){if(instance.getLayer('remote-result'))instance.removeLayer('remote-result');if(instance.getSource('remote-result'))instance.removeSource('remote-result')}}
   },[status,raster?.url,raster?.bounds[0],raster?.bounds[1],raster?.bounds[2],raster?.bounds[3]])
+
+  useEffect(()=>{
+    const instance=map.current
+    if(status!=='ready' || !instance?.getLayer('remote-result'))return
+    instance.setPaintProperty('remote-result','raster-opacity',raster?.visible===false?0:raster?.opacity ?? .85)
+  },[status,raster?.url,raster?.opacity,raster?.visible])
+
+  useEffect(()=>{
+    const instance=map.current
+    if(!focusBounds || !instance || status!=='ready' || model && !modelReady)return
+    const [w,s,e,n]=focusBounds.bounds
+    prepareView((w+e)/2,(s+n)/2,11)
+    instance.fitBounds([[w,s],[e,n]],{padding:50,pitch:flat?0:45,duration:0,maxZoom:12})
+  },[status,model,modelReady,flat,focusBounds?.tick,focusBounds?.bounds.join(',')])
 
   const dashboardModel = scene === 'dashboard' && model
   const waitingForStationModel = model && !modelReady
@@ -683,6 +704,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     if(model && modelData.current && map.current){fitBasinModel(map.current,modelData.current);setModelTopDown(false)}
     else map.current?.easeTo({ ...sceneCamera, pitch:flat?0:sceneCamera.pitch,duration:950 })
   }
+  useEffect(()=>{if(resetTick && status==='ready' && (!model || modelReady))reframe()},[resetTick,status,modelReady])
   function toggleFullscreen() {
     const root = ref.current?.closest('main')?.parentElement
     if (!root?.requestFullscreen) {
@@ -715,7 +737,8 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     onFlatChange(nextFlat)
   }
   return <div className={'map-surface'+(model?' basin-model-view':'')} data-map-status={status==='ready' && model && !modelReady?'loading':status} data-model-ready={modelReady}
-    data-map-view={model?'model':flat?'2d':'3d'} data-terrain-source={model?modelElevationSource ?? 'none':flat?'none':'map-dem'}>
+    data-raster-status={raster?rasterStatus:undefined} data-raster-url={raster?.url} data-map-view={model?'model':flat?'2d':'3d'} data-terrain-source={model?modelElevationSource ?? 'none':flat?'none':'map-dem'}>
+    {raster && raster.visible!==false && rasterStatus!=='ready' && <p className="remote-map-status" role="status">{rasterStatus==='loading'?'正在加载本次遥感成果…':'遥感图层读取失败，可重新选择成果重试。'}</p>}
     <div ref={ref} className="terrain" aria-label={model?'金沙江流域三维模型':flat?'金沙江二维地图':'金沙江三维地形地图'}/>
     <div className="terrain-view-switch" role="group" aria-label="地形展示方式">
       <button type="button" aria-pressed={!model && flat} onClick={()=>switchView(false,true)}>二维地图</button>

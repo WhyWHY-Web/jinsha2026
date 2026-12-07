@@ -32,3 +32,7 @@ assert.equal(inspected.station,'shigu')
 assert.equal(inspected.dashboard.ndvi,'history')
 assert.deepEqual(readViewQuery(writeViewQuery(inspected,new URL('https://example.org/')).search),inspected)
 console.log('view query roundtrip passed')
+
+const remote=readViewQuery('?scene=dashboard&remote=58d4fee4-c0b4-49ee-9365-2ea401b93e5b&opacity=0.4&boardMetric=coverage&scope=zone:下游库区&compareYear=2020')
+assert.deepEqual(readViewQuery(writeViewQuery(remote,new URL('https://example.org/')).search),remote)
+assert.equal(readViewQuery('?opacity=4&remote=invalid').dashboard.opacity,undefined)

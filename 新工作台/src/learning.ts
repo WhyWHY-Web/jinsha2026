@@ -134,10 +134,11 @@ export function planLearningValidation(history:Record<string,Point[]>,options:Le
 
 const sampleYears=(rows:{year:number}[])=>[...new Set(rows.map(row=>row.year))].sort((a,b)=>a-b)
 const sampleStations=(rows:{station:string}[])=>[...new Set(rows.map(row=>row.station))].sort()
-export function runLearningExperiment(history:Record<string,Point[]>,model:LearningModel,options:LearningOptions={}):LearningResult {
+export function runLearningExperiment(history:Record<string,Point[]>,model:LearningModel,options:LearningOptions={},onProgress?:(stage:string)=>void):LearningResult {
   if(!['forest','mlp'].includes(model))throw new Error('请选择随机森林或双隐层神经网络')
   const plan=planLearningValidation(history,options),seed=20261202
-  const folds:LearningFold[]=plan.folds.map(fold=>{
+  const folds:LearningFold[]=plan.folds.map((fold,index)=>{
+    onProgress?.(`训练与验证 ${index+1}/${plan.folds.length} · ${fold.name}`)
     const random=randomSequence(seed),loss:LearningResult['loss']=[]
     const predict=model==='forest'?fitForest(fold.train,random):fitNetwork(fold.train,random,loss)
     const predictions=fold.test.map(row=>{

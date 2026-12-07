@@ -54,7 +54,7 @@ export function dashboardCharts(data:Dashboard,report:AssessmentReport|null,sele
   const runoffMonthlyCompareRows=runoffMonths.map(month=>({month,values:runoffStations.map(station=>runoffMonthlyRows.find(row=>row.station===station && row.year===year && row.month===month)?.mean ?? null)}))
   const risk:EChartsOption={...base,legend:{bottom:2,itemWidth:8,itemHeight:8,textStyle:{color:'#a3c3db',fontSize:10}},
     title:{text:report?String(valid.length):'—',subtext:'可评估站点',left:'center',top:'31%',textStyle:{color:'#8ae8ff',fontSize:27,fontWeight:600},subtextStyle:{color:'#89abc8',fontSize:10}},
-    series:[{type:'pie',radius:['54%','76%'],center:['50%','44%'],avoidLabelOverlap:true,label:{show:false},emphasis:{label:{show:true,formatter:'{b}\n{c} 站',color:'#e2f5ff',fontSize:12}},data:distribution}]}
+    series:[{type:'pie',radius:['54%','76%'],center:['50%','44%'],avoidLabelOverlap:true,label:{show:false},emphasis:{label:{show:true,formatter:'{b}\n{c} 站',color:'#e2f5ff',fontSize:12}},data:report?distribution:[]}]}
   const zone:EChartsOption={...base,grid:{left:78,right:32,top:8,bottom:25},xAxis:{...axis,type:'value',name:'EEI 分',nameTextStyle:{color:'#89abc8'},nameLocation:'middle',nameGap:18},
     yAxis:{...axis,type:'category',inverse:true,data:zones.map(row=>row.zone),splitLine:{show:false}},series:[{type:'bar',barMaxWidth:10,data:zones.map(row=>row.value),itemStyle:{color:'#42b8f3',borderRadius:[0,4,4,0]},label:{show:true,position:'right',color:'#a2dfff',fontSize:10,valueAnimation:false,formatter:params=>finite(params.value)?params.value.toFixed(1):'—'}}]}
   const radarSeries=[...(basinRadar && (!selected || selectedRadar)?[{name:'站点等权均值',value:basinRadar}]:[]),...(selectedRadar && selected?[{name:selected.name,value:selectedRadar}]:[])]
@@ -71,7 +71,7 @@ export function dashboardCharts(data:Dashboard,report:AssessmentReport|null,sele
     series:[{name:'年降水 mm',type:'bar',barMaxWidth:8,itemStyle:{color:'#328bda'},data:data.climate.map(row=>row.precip)},{name:'年均温 °C',type:'line',yAxisIndex:1,symbol:'none',connectNulls:false,lineStyle:{color:'#f3c972',width:2},data:data.climate.map(row=>row.temp)}]}
   const land:EChartsOption={...base,color:['#37bb86','#9ac765','#31a9db','#c4b26e','#987fd7','#df9d6c','#708ca4'],legend:{orient:'vertical',right:1,top:'center',itemWidth:7,itemHeight:7,textStyle:{fontSize:10,color:'#a9cce1'}},
     series:[{type:'pie',radius:['27%','70%'],center:['35%','48%'],label:{show:false},emphasis:{label:{show:true,color:'#d8f4ff',fontSize:11,formatter:'{b}\n{d}%'}},data:cover}]}
-  const stationNdvi:EChartsOption={...base,grid:{left:37,right:12,top:15,bottom:42},xAxis:{...axis,type:'category',data:data.stations.map(row=>row.name),axisLabel:{...axis.axisLabel,interval:0,rotate:45}},yAxis:{...axis,type:'value',min:0,max:1},
+  const stationNdvi:EChartsOption={...base,grid:{left:37,right:12,top:15,bottom:42},xAxis:{...axis,type:'category',data:data.stations.map(row=>row.name),axisLabel:{...axis.axisLabel,interval:0,rotate:45}},yAxis:{...axis,type:'value',min:-1,max:1},
     series:[{name:year+' 年 NDVI',type:'bar',barMaxWidth:18,data:data.stations.map(row=>({value:ndviValues[row.id] ?? null,itemStyle:{color:row.id===selected?.id?'#f880e9':'#27cdf5'}}))}]}
   const driverNames=[['slide','滑坡敏感性'],['deg','退化压力'],['lsi','土地胁迫']] as const
   const driverValues=driverNames.map(([id,name])=>({name,value:means?.[id] ?? null}))

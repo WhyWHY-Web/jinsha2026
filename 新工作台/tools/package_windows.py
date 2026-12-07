@@ -166,6 +166,11 @@ def add_data(archive):
         add(archive, manifest_path, f"app/data/{folder}/manifest.json", data)
         add(archive, data / folder / filename, f"app/data/{folder}/{filename}", data)
     add(archive, data / "scientific/profiles.json", "app/data/scientific/profiles.json", data)
+    remote = WORKBENCH / "public/remote-sensing"
+    for path in sorted(remote.rglob("*")):
+        if path.is_file():
+            add(archive, path, "app/public/remote-sensing/" + path.relative_to(remote).as_posix(), remote)
+
 
     for folder, zooms in (("terrain", range(5, 10)), ("regional-dem", range(5, 8))):
         for zoom in zooms:

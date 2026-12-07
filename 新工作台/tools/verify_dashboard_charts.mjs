@@ -45,3 +45,5 @@ assert.deepEqual(missingCharts.radarSeries,[])
   } finally {chart.dispose()}
 }
   console.log('Verified 13 ECharts options via SSR: original metric scales, missing/zero data, cover proportions, selected-station radar, ranking filters, annual runoff comparisons and monthly seasonality.')
+
+assert.equal(dashboardCharts(data,report,null,2025,'全部',{}).stationNdvi.yAxis.min,-1)
