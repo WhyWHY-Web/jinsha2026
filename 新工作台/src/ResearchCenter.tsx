@@ -1,6 +1,7 @@
 import { lazy,Suspense,useEffect,useRef,useState,type ReactNode } from 'react'
 import { BrainCircuit,Database,Download,FileCheck2,FolderOpen,History,Layers3,RefreshCw,Satellite,SlidersHorizontal,Upload } from 'lucide-react'
 import type { LearningPrediction } from './learning'
+import type { RemoteResult } from '../server/remote-types'
 import type { AssessmentReport } from './ecology-types'
 import type { Dashboard,MapConfig, Scene } from './data'
 import type { AgentAction } from './ecology-types'
@@ -29,11 +30,11 @@ const observationFreshness=(date:string|undefined)=>{
   const age=Date.now()-Date.parse(date)
   return !Number.isFinite(age) || age< -86_400_000?'时间待核查':age<72*3_600_000?'近三日有资料':'源端延迟'
 }
-export function ResearchCenter({mode,status,error,report,map,mapView,onNavigate,onRefresh,onCorrection,selectedTab,onTab,data,onRemote,onBacktest,onAssessment,onBacktestPreview,onTestSelect,selectedStation}: {
+export function ResearchCenter({mode,status,error,report,map,mapView,mapControls,onNavigate,onRefresh,onCorrection,selectedTab,onTab,data,onRemote,onBacktest,onAssessment,onBacktestPreview,onTestSelect,selectedStation}: {
   onBacktestPreview:(rows:LearningPrediction[])=>void;onTestSelect:(id:string)=>void;selectedStation:string|null;
-  onAssessment:(task?:'current'|'change')=>void;onRemote:(id:string)=>void;onBacktest:(station:string,year:number)=>void;
+  onAssessment:(task?:'current'|'change')=>void;onRemote:(id:string,result:RemoteResult)=>void;onBacktest:(station:string,year:number)=>void;
   mode:'methods'|'results';status:LiveStatus|null;error:string;report:AssessmentReport|null;
-  map?:MapConfig;mapView?:ReactNode;
+  map?:MapConfig;mapView?:ReactNode;mapControls?:ReactNode;
   onNavigate:(scene:Scene)=>void;onRefresh:()=>Promise<void>;onCorrection?:()=>void
   selectedTab?:AgentAction['tab'];onTab?:(tab:AgentAction['tab'])=>void;data?:Dashboard|null
 }) {
@@ -125,6 +126,7 @@ export function ResearchCenter({mode,status,error,report,map,mapView,onNavigate,
     {mapView && <aside className="research-model-context" aria-label="当前三维模型上下文">
       <header><div><span className="eyebrow">SPATIAL CONTEXT</span><h2>当前三维模型</h2></div><span>{mode==='methods'?'资料与图层':'成果与证据'}</span></header>
       <div className="research-model-canvas">{mapView}</div>
+      {mapControls}
       <p>当前选区、研究站点和图层与其他工作区同步。点选模型中的站点后，可返回态势、监测或生态评估继续分析。</p>
     </aside>}
     <section className={'workspace-sheet'+(mode==='methods'?' data-management':'')}>
@@ -138,7 +140,7 @@ export function ResearchCenter({mode,status,error,report,map,mapView,onNavigate,
       <DataFreshnessNotice status={status} version={productVersion} error={error ?? undefined} onRefresh={()=>void refresh()}/>
       <nav className="management-tabs" aria-label="数据管理内容">{managementTabs.map(tab=><button key={tab.id} type="button" aria-pressed={managementTab===tab.id} onClick={()=>setManagementTab(tab.id)}><tab.icon size={17}/>{tab.name}{tab.id==='history' && <span>{status?.history.length ?? 0}</span>}</button>)}</nav>
       <p className="management-tab-description">{managementTabs.find(tab=>tab.id===managementTab)?.description}</p>
-      {managementTab==='remote' && <Suspense fallback={<p role="status">正在读取遥感处理工具…</p>}><ConnectionWorkspace onLocate={onRemote}/></Suspense>}
+      {managementTab==='remote' && <Suspense fallback={<p role="status">正在读取遥感处理工具…</p>}><ConnectionWorkspace onLocate={onRemote} dashboard={data}/></Suspense>}
       {managementTab==='field' && <Suspense fallback={<p role="status">正在读取现场资料工具…</p>}><FieldDataPanel map={map} stations={data?.stations}/></Suspense>}
       {managementTab==='algorithms' && <Suspense fallback={<p role="status">正在加载算法与模型…</p>}><AlgorithmCenter data={data ?? null} onData={setManagementTab} onAssess={onAssessment} onLocate={onBacktest} onPreview={onBacktestPreview} onTestSelect={onTestSelect} selectedStation={selectedStation}/></Suspense>}
       {managementTab==='sources' && <>

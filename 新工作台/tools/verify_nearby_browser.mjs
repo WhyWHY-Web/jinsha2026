@@ -9,6 +9,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { checkImprovements } from './check_improvement_browser.mjs'
 import { checkResearchQuality } from './check_research_quality_browser.mjs'
+import { checkRemoteContext } from './check_remote_context_browser.mjs'
 
 const require=createRequire(import.meta.url)
 const {chromium}=require(process.env.JINSHA_PLAYWRIGHT_MODULE || 'playwright-core')
@@ -239,6 +240,7 @@ try {
   const touched=await bot.boundingBox();assert.ok(touched.x>=0 && touched.x+touched.width<=390 && touched.y>=0)
   report.checks.push('390 px bottom panel, input and minimize control stay accessible')
   report.improvements=await checkImprovements(page,origin,output)
+  report.remoteContext=await checkRemoteContext(page,origin,output)
   assert.deepEqual(errors,[],'No browser runtime exceptions')
   await context.close()
   await writeFile(join(output,'browser-report.json'),JSON.stringify(report,null,2)+'\n')

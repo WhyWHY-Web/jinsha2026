@@ -1,7 +1,15 @@
 import type { Point } from './data'
 import { csvField } from './assessment-export.ts'
 
-export type LearningModel='forest'|'mlp'
+export type LearningModel='forest'|'mlp'|'svr'|'boost'|'lstm'
+export const learningModelNames:Record<LearningModel,string>={forest:'随机森林 RF',mlp:'双隐层神经网络 MLP',svr:'线性 ε-SVR',boost:'梯度提升回归树',lstm:'年度序列 LSTM'}
+const learningParameters:Record<LearningModel,Record<string,unknown>>={
+  forest:{trees:24,maxDepth:5,minLeaf:3,maxCandidateSplits:12,bootstrap:true},
+  mlp:{layers:[3,12,6,1],activation:'tanh',epochs:240,learningRate:.008,gradientClip:5},
+  svr:{kernel:'linear',objective:'0.5*lambda*||w||² + mean(max(0,|prediction-target|-epsilon))',epsilon:.05,lambda:.002,epochs:600,learningRate:'0.08/sqrt(epoch)',scaling:'training pooled input mean/std and training target mean/std'},
+  boost:{trees:60,maxDepth:2,minLeaf:3,maxCandidateSplits:12,learningRate:.08,loss:'squared error'},
+  lstm:{timesteps:3,inputSize:1,hiddenSize:6,epochs:180,learningRate:.01,gradientClip:2,forgetBias:1,scaling:'training pooled input mean/std and training target mean/std'},
+}
 export type LearningSample={station:string;year:number;x:number[];y:number}
 export type LearningMetrics={mae:number;rmse:number;r2:number|null}
 export type LearningValidation='holdout'|'rolling'|'subbasin'
@@ -15,7 +23,7 @@ export type LearningFold={
   metrics:LearningMetrics;baseline:LearningMetrics;loss:{epoch:number;mse:number}[];
 }
 export type LearningResult={
-  version:string;model:LearningModel;seed:number;trainYears:number[];testYears:number[];trainCount:number;testCount:number;
+  version:string;model:LearningModel;parameters:Record<string,unknown>;seed:number;trainYears:number[];testYears:number[];trainCount:number;testCount:number;
   metrics:LearningMetrics;baseline:LearningMetrics;loss:{epoch:number;mse:number}[];
   predictions:LearningPrediction[];validation:LearningValidation;folds:LearningFold[];warnings:string[];
   trainStations:string[];testStations:string[];worstFoldId:string;
@@ -101,6 +109,99 @@ function fitNetwork(train:LearningSample[],random:()=>number,loss:LearningResult
   return (x:number[])=>forward(x)[3][0]*targetScale+targetMean
 }
 
+function trainingScale(train:LearningSample[]) {
+  const mean=avg(train.flatMap(row=>row.x)),scale=Math.sqrt(avg(train.flatMap(row=>row.x.map(value=>(value-mean)**2)))) || 1
+  const target=avg(train.map(row=>row.y)),targetScale=Math.sqrt(avg(train.map(row=>(row.y-target)**2))) || 1
+  return {normalize:(x:number[])=>x.map(value=>(value-mean)/scale),target,targetScale}
+}
+
+function fitSvr(train:LearningSample[],loss:LearningResult['loss']) {
+  const {normalize,target,targetScale}=trainingScale(train),rows=train.map(row=>({x:normalize(row.x),y:(row.y-target)/targetScale})),weights=[0,0,0,0]
+  // Linear epsilon-insensitive SVR in the primal; fixed full-batch subgradient steps.
+  for(let epoch=1;epoch<=600;epoch++) {
+    const gradient=weights.map((weight,index)=>index===3?0:.002*weight)
+    for(const row of rows) {
+      const error=weights[3]+row.x.reduce((sum,value,index)=>sum+value*weights[index],0)-row.y
+      if(Math.abs(error)<=.05)continue
+      const direction=Math.sign(error)/rows.length
+      for(let index=0;index<3;index++)gradient[index]+=direction*row.x[index]
+      gradient[3]+=direction
+    }
+    const rate=.08/Math.sqrt(epoch)
+    weights.forEach((_,index)=>{weights[index]-=rate*gradient[index]})
+    if(epoch===1 || epoch%40===0)loss.push({epoch,mse:avg(rows.map(row=>((weights[3]+row.x.reduce((sum,value,index)=>sum+value*weights[index],0)-row.y)*targetScale)**2))})
+  }
+  return (x:number[])=>target+targetScale*(weights[3]+normalize(x).reduce((sum,value,index)=>sum+value*weights[index],0))
+}
+
+function fitBoost(train:LearningSample[],loss:LearningResult['loss']) {
+  const initial=avg(train.map(row=>row.y)),trees:Tree[]=[],values=train.map(()=>initial)
+  const predict=(tree:Tree,x:number[]):number=>tree.feature===undefined?tree.value:predict(x[tree.feature]<=tree.threshold!?tree.left!:tree.right!,x)
+  function build(rows:LearningSample[],depth:number):Tree {
+    const value=avg(rows.map(row=>row.y)),node:Tree={value}
+    if(depth===2 || rows.length<8)return node
+    let best:{feature:number;threshold:number;left:LearningSample[];right:LearningSample[];score:number}|undefined
+    for(let feature=0;feature<3;feature++) {
+      const sorted=[...new Set(rows.map(row=>row.x[feature]))].sort((a,b)=>a-b)
+      for(let step=1;step<=Math.min(12,sorted.length-1);step++) {
+        const at=Math.floor(step*sorted.length/(Math.min(12,sorted.length-1)+1)),threshold=(sorted[at-1]+sorted[at])/2
+        const left=rows.filter(row=>row.x[feature]<=threshold),right=rows.filter(row=>row.x[feature]>threshold)
+        if(left.length<3 || right.length<3)continue
+        const score=[left,right].reduce((sum,part)=>{const mean=avg(part.map(row=>row.y));return sum+part.reduce((s,row)=>s+(row.y-mean)**2,0)},0)
+        if(!best || score<best.score)best={feature,threshold,left,right,score}
+      }
+    }
+    return best?{...node,feature:best.feature,threshold:best.threshold,left:build(best.left,depth+1),right:build(best.right,depth+1)}:node
+  }
+  for(let epoch=1;epoch<=60;epoch++) {
+    const tree=build(train.map((row,index)=>({...row,y:row.y-values[index]})),0);trees.push(tree)
+    values.forEach((_,index)=>{values[index]+=.08*predict(tree,train[index].x)})
+    if(epoch===1 || epoch%5===0)loss.push({epoch,mse:avg(train.map((row,index)=>(row.y-values[index])**2))})
+  }
+  return (x:number[])=>initial+.08*trees.reduce((sum,tree)=>sum+predict(tree,x),0)
+}
+
+function fitLstm(train:LearningSample[],random:()=>number,loss:LearningResult['loss']) {
+  const {normalize,target,targetScale}=trainingScale(train),size=6
+  const weights=Array.from({length:4},(_,gate)=>Array.from({length:size},()=>Array.from({length:size+2},(_,index)=>index===size+1?(gate===1?1:0):(random()-.5)*.4)))
+  const output=Array.from({length:size+1},()=> (random()-.5)*.2),sigmoid=(value:number)=>1/(1+Math.exp(-value))
+  function forward(x:number[]) {
+    let h=Array(size).fill(0) as number[],c=Array(size).fill(0) as number[]
+    const steps=normalize(x).map(value=>{
+      const z=[value,...h,1],gates=weights.map((gate,g)=>gate.map(row=>{const sum=row.reduce((s,w,index)=>s+w*z[index],0);return g===3?Math.tanh(sum):sigmoid(sum)}))
+      const nextC=c.map((cell,index)=>gates[1][index]*cell+gates[0][index]*gates[3][index]),nextH=nextC.map((cell,index)=>gates[2][index]*Math.tanh(cell))
+      const step={z,gates,previousC:c,c:nextC,h:nextH};h=nextH;c=nextC;return step
+    })
+    return {steps,value:h.reduce((sum,value,index)=>sum+value*output[index],output[size])}
+  }
+  const order=train.map((_,index)=>index)
+  for(let epoch=1;epoch<=180;epoch++) {
+    for(let at=order.length-1;at>0;at--){const swap=Math.floor(random()*(at+1));[order[at],order[swap]]=[order[swap],order[at]]}
+    for(const index of order) {
+      const row=train[index],{steps,value}=forward(row.x),error=value-(row.y-target)/targetScale
+      let dh=output.slice(0,size).map(weight=>weight*error),dc=Array(size).fill(0) as number[]
+      const gradient=weights.map(gate=>gate.map(neuron=>neuron.map(()=>0)))
+      for(let time=steps.length-1;time>=0;time--) {
+        const step=steps[time],nextDh=Array(size).fill(0) as number[],nextDc=Array(size).fill(0) as number[]
+        for(let neuron=0;neuron<size;neuron++) {
+          const [i,f,o,g]=step.gates.map(gate=>gate[neuron]),tanh=Math.tanh(step.c[neuron]),cell=dc[neuron]+dh[neuron]*o*(1-tanh*tanh)
+          const deltas=[cell*g*i*(1-i),cell*step.previousC[neuron]*f*(1-f),dh[neuron]*tanh*o*(1-o),cell*i*(1-g*g)]
+          nextDc[neuron]=cell*f
+          for(let gate=0;gate<4;gate++)for(let feature=0;feature<size+2;feature++) {
+            gradient[gate][neuron][feature]+=deltas[gate]*step.z[feature]
+            if(feature>0 && feature<=size)nextDh[feature-1]+=weights[gate][neuron][feature]*deltas[gate]
+          }
+        }
+        dh=nextDh;dc=nextDc
+      }
+      for(let gate=0;gate<4;gate++)for(let neuron=0;neuron<size;neuron++)for(let feature=0;feature<size+2;feature++)weights[gate][neuron][feature]-=.01*Math.max(-2,Math.min(2,gradient[gate][neuron][feature]))
+      output.forEach((_,feature)=>{output[feature]-=.01*Math.max(-2,Math.min(2,error*(feature===size?1:steps.at(-1)!.h[feature])))})
+    }
+    if(epoch===1 || epoch%15===0)loss.push({epoch,mse:avg(train.map(row=>((forward(row.x).value*targetScale+target)-row.y)**2))})
+  }
+  return (x:number[])=>forward(x).value*targetScale+target
+}
+
 export function planLearningValidation(history:Record<string,Point[]>,options:LearningOptions={}) {
   const validation=options.validation ?? 'holdout'
   if(!['holdout','rolling','subbasin'].includes(validation))throw new Error('请选择有效的回测验证方式')
@@ -135,12 +236,12 @@ export function planLearningValidation(history:Record<string,Point[]>,options:Le
 const sampleYears=(rows:{year:number}[])=>[...new Set(rows.map(row=>row.year))].sort((a,b)=>a-b)
 const sampleStations=(rows:{station:string}[])=>[...new Set(rows.map(row=>row.station))].sort()
 export function runLearningExperiment(history:Record<string,Point[]>,model:LearningModel,options:LearningOptions={},onProgress?:(stage:string)=>void):LearningResult {
-  if(!['forest','mlp'].includes(model))throw new Error('请选择随机森林或双隐层神经网络')
+  if(!Object.hasOwn(learningModelNames,model))throw new Error('请选择有效的研究算法')
   const plan=planLearningValidation(history,options),seed=20261202
   const folds:LearningFold[]=plan.folds.map((fold,index)=>{
     onProgress?.(`训练与验证 ${index+1}/${plan.folds.length} · ${fold.name}`)
     const random=randomSequence(seed),loss:LearningResult['loss']=[]
-    const predict=model==='forest'?fitForest(fold.train,random):fitNetwork(fold.train,random,loss)
+    const predict=model==='forest'?fitForest(fold.train,random):model==='mlp'?fitNetwork(fold.train,random,loss):model==='svr'?fitSvr(fold.train,loss):model==='boost'?fitBoost(fold.train,loss):fitLstm(fold.train,random,loss)
     const predictions=fold.test.map(row=>{
       const predicted=predict(row.x),baseline=row.x[2],error=predicted-row.y,baselineError=baseline-row.y
       return {station:row.station,year:row.year,x:[...row.x],inputYears:[row.year-3,row.year-2,row.year-1],actual:row.y,predicted,baseline,error,absoluteError:Math.abs(error),baselineError,baselineAbsoluteError:Math.abs(baselineError),fold:fold.id}
@@ -152,7 +253,7 @@ export function runLearningExperiment(history:Record<string,Point[]>,model:Learn
   })
   const predictions=folds.flatMap(fold=>fold.predictions),train=[...new Map(plan.folds.flatMap(fold=>fold.train).map(row=>[row.station+'|'+row.year,row])).values()]
   const actual=predictions.map(row=>row.actual)
-  return {version:'jinsha-ndvi-backtest-v2',model,seed,validation:plan.validation,folds,warnings:plan.warnings,
+  return {version:'jinsha-ndvi-backtest-v3',model,parameters:structuredClone(learningParameters[model]),seed,validation:plan.validation,folds,warnings:plan.warnings,
     trainYears:sampleYears(train),testYears:sampleYears(predictions),trainCount:train.length,testCount:predictions.length,
     trainStations:sampleStations(train),testStations:sampleStations(predictions),worstFoldId:[...folds].sort((a,b)=>b.metrics.mae-a.metrics.mae)[0].id,
     metrics:learningMetrics(actual,predictions.map(row=>row.predicted)),baseline:learningMetrics(actual,predictions.map(row=>row.baseline)),loss:folds.length===1?folds[0].loss:[],predictions}

@@ -1,4 +1,6 @@
 import type { LearningPrediction } from './learning'
+import type { RemoteResult, RemoteStatus } from '../server/remote-types'
+import { remoteArtifact } from './remote-results'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, ChartNoAxesCombined, ChevronRight, Copy, Database, Download, FileText, FolderOpen as FolderIcon, HelpCircle, LayoutDashboard, Layers3, Leaf, MapPin, MountainSnow, Pause, Play, Search, Waves, X } from 'lucide-react'
 import { AgentAvatar } from './AgentAvatar'
@@ -194,6 +196,13 @@ export default function App() {
   const [compact,setCompact] = useState(() => window.innerWidth < 1100)
   const [mapIndicator,setMapIndicator] = useState<WarningIndicator>(initialQuery.mapIndicator)
   const [backtestPredictions,setBacktestPredictions]=useState<LearningPrediction[]>([])
+  const [contextRemote,setContextRemote]=useState<RemoteResult|null>(null)
+  const [contextRemoteVisible,setContextRemoteVisible]=useState(true)
+  const [contextRemoteTick,setContextRemoteTick]=useState(0)
+  const selectedContextRemote=contextRemote?.artifactId===boardView.remote?contextRemote:null
+  const remoteResponse=useJson<RemoteStatus>(sheet && managementTab==='remote' && boardView.remote && !selectedContextRemote?'/api/remote-sensing':null)
+  const contextResult=selectedContextRemote ?? remoteResponse?.data?.areas.find(area=>area.result?.artifactId===boardView.remote)?.result
+    ?? remoteResponse?.data?.jobs.find(job=>job.result?.artifactId===boardView.remote)?.result
   const [focusTick,setFocusTick] = useState(0)
   const [exporting,setExporting] = useState(false)
   const [exportMessage,setExportMessage] = useState('')
@@ -209,7 +218,7 @@ export default function App() {
   const eco = scene === 'ecology'
   const future=scene==='forecast'
   const analysisWorkspace=eco || future
-  const ecology = useEcology(eco || future || sheet || agentOpen, selected?.id,initialQuery)
+  const ecology = useEcology(eco || future || sheet && managementTab==='methods' || agentOpen, selected?.id,initialQuery)
   const monitorContext=useCallback((id:string|null,selectedYear:number,bounds:string,needsStation:boolean)=>{
     setSelectedId(id);setYear(selectedYear);ecology.setYear(String(selectedYear));ecology.setBbox(bounds);ecology.setScope(bounds?'bbox':'basin');setMonitorNeedsStation(needsStation)
   },[ecology.setYear,ecology.setBbox,ecology.setScope])
@@ -565,8 +574,10 @@ export default function App() {
   }
   const mapCanvas=data && <Suspense fallback={<p className="stage-message" role="status">正在加载地图</p>}><TerrainMap config={data.map} stations={data.stations} selected={future?forecastDetail:selected} scene={scene} relief={relief} rivers={rivers}
     border={border} expanded={expanded} entire={entire} onSelect={future?station=>setForecastStation(station.id):focusStation} vegetation={comparison ? undefined : ndviColorData?.data?.values}
-    marks={sheet && managementTab==='algorithms' && backtestPredictions.length?Object.fromEntries(backtestPredictions.map(row=>[row.station,{color:row.error<0?'#f0c76c':'#84d9c4',reading:`${row.year} NDVI 预测 ${format(row.predicted,4)} · 实际 ${format(row.actual,4)} · 误差 ${format(row.error,4)}`}])):marks} metricMarks={analysisWorkspace?undefined:metricMarks} stationIds={sheet && managementTab==='algorithms' && backtestPredictions.length?backtestPredictions.map(row=>row.station):stationIds} location={location} basinId={regionalId} onBasin={eco ? selectBasin : undefined} focusTick={focusTick}
+    marks={sheet && managementTab==='algorithms' && backtestPredictions.length?Object.fromEntries(backtestPredictions.map(row=>[row.station,{color:row.error<0?'#f0c76c':'#84d9c4',reading:`${row.year} NDVI 预测 ${format(row.predicted,4)} · 实际 ${format(row.actual,4)} · 误差 ${format(row.error,4)}`}])):marks} metricMarks={analysisWorkspace || sheet?undefined:metricMarks} stationIds={sheet && managementTab==='algorithms' && backtestPredictions.length?backtestPredictions.map(row=>row.station):stationIds} location={location} basinId={regionalId} onBasin={eco ? selectBasin : undefined} focusTick={focusTick}
     rsei={ecologicalLayer?.data ?? undefined} compare={mapComparison}
+    raster={sheet && managementTab==='remote' && contextResult?{url:remoteArtifact(contextResult,'preview.png'),bounds:contextResult.bbox,opacity:boardView.opacity ?? .85,visible:contextRemoteVisible}:undefined}
+    focusBounds={sheet && managementTab==='remote' && contextResult?{bounds:contextResult.bbox,tick:contextRemoteTick}:undefined}
     initialView={mapView} onViewChange={setMapView} initialModel={basinModel} onModelChange={setBasinModel} online={onlineImagery} flat={flatMap} onFlatChange={setFlatMap}
     drawing={drawing} bbox={['bbox','stations'].includes(ecology.activeScope)?ecology.bbox:undefined} onBounds={value=>{ecology.setBbox(value);ecology.setScope('bbox');setSelected(null);setDrawing(false)}}/></Suspense>
   const ecologyPane=(side:'setup'|'results'|'right'|'summary'|'station-evidence'|'assistant'|'correction')=><EcologyPane key={side} side={side} ecology={ecology} stations={data?.stations}
@@ -627,10 +638,12 @@ export default function App() {
         context={<>
           {returnToDashboard && <button type="button" onClick={()=>window.history.back()}>返回态势大屏</button>}
           <label>范围<select aria-label="工作区分析范围" value={ecology.activeScope} onChange={event=>{const value=event.target.value;ecology.setScope(value);if(value.startsWith('station:'))focusById(value.slice(8));else setSelected(null)}}>
-            {(ecology.options?.regions ?? [{id:'basin',name:'全流域研究站点',count:0}]).filter(region=>!region.id.startsWith('station:') && region.id!=='bbox').map(region=><option key={region.id} value={region.id}>{region.name}</option>)}
+            <option value="basin">全流域研究站点</option>
+            <optgroup label="项目研究站">{data?.stations.map(station=><option key={station.id} value={'station:'+station.id}>{station.name} · {station.zone}</option>)}</optgroup>
+            <optgroup label="项目分区">{ecology.options?.regions.filter(region=>region.kind==='zone' || region.kind==='section').map(region=><option key={region.id} value={region.id}>{region.name}（{region.count}站）</option>)}</optgroup>
+            <optgroup label="水文子流域">{ecology.options?.regions.filter(region=>region.kind==='subbasin').map(region=><option key={region.id} value={region.id}>{region.name}（{region.count}站）</option>)}</optgroup>
             {ecology.activeScope==='bbox' && <option value="bbox">当前框选范围</option>}
             {ecology.activeScope==='stations' && <option value="stations">{ecology.report?.scope.name ?? (ecology.region.replace(/^zone:/,'') || '监测筛选')} · {ecology.stationIds.split(',').filter(Boolean).length} 站</option>}
-            <optgroup label="单站分析">{data?.stations.map(station=><option key={station.id} value={'station:'+station.id}>{station.name}</option>)}</optgroup>
           </select></label>
           {!future ? <label>年份<select aria-label="工作区分析年份" value={ecology.year} onChange={event=>{ecology.setYear(event.target.value);setYear(event.target.value?Number(event.target.value):null)}}><option value="">台账基准</option>{ecology.options?.years.slice().reverse().map(value=><option key={value} value={value}>{value}</option>)}</select></label>:
             <span className="context-provenance">模型预报 · {forecastDay || '未来七天'} · {forecastBatch?'锁定批次':'跟随最新'}</span>}
@@ -664,10 +677,11 @@ export default function App() {
           <details className="workspace-layers"><summary>图层</summary><div>{([['地形影像',relief,setRelief],['河网',rivers,setRivers],['子流域边界',border,setBorder],['扩展河网',expanded,setExpanded]] as const).map(([label,checked,control])=><label key={label}><input type="checkbox" checked={checked} onChange={event=>control(event.target.checked)}/>{label}</label>)}</div></details>
           {drawing && <span>在地图按住并拖动，或在分析条件中输入范围坐标</span>}</>}/></Suspense>}
       {sheet && <Suspense fallback={<p className="stage-message">正在读取研究工作区</p>}><ResearchCenter key={scene} mode={scene} status={live.status} error={live.error} report={ecology.report} map={data?.map} mapView={mapCanvas}
+        mapControls={managementTab==='remote' && contextResult?<div className="context-remote-controls" aria-label="当前遥感成果图层"><b>Sentinel-2 NDVI · {contextResult.observedAt.slice(0,10)}</b><label><input type="checkbox" checked={contextRemoteVisible} onChange={event=>setContextRemoteVisible(event.target.checked)}/>显示成果</label><label>透明度<input aria-label="左侧遥感成果透明度" type="range" min="0" max="1" step="0.05" value={boardView.opacity ?? .85} onChange={event=>setBoardView({...boardView,opacity:Number(event.target.value)})}/><output>{Math.round((boardView.opacity ?? .85)*100)}%</output></label><button type="button" onClick={()=>setContextRemoteTick(tick=>tick+1)}>定位成果范围</button><span>低 NDVI <i/> 高 NDVI · 透明区域为缺测或掩膜</span></div>:undefined}
         selectedStation={selectedId} onBacktestPreview={setBacktestPredictions} onTestSelect={focusById}
         onAssessment={task=>{ecology.setScenario('baseline');if(!ecology.year)ecology.setYear('2025');ecology.setCompareYear(task==='change'?(ecology.compareYear || '2020'):'');setAnalysis(task==='change'?'change':'current');changeScene('ecology');setWorkspaceView('results')}}
-        onRemote={id=>{setBoardView({...boardView,view:'map',remote:id});setSelected(null);changeScene('dashboard')}}
-        onBacktest={(id,testYear)=>{setYear(testYear);setSelectedId(id);setBoardView({...boardView,view:'map',metric:'ndvi',remote:undefined});changeScene('dashboard')}}
+        onRemote={(id,result)=>{setContextRemote(result);setContextRemoteVisible(true);setContextRemoteTick(tick=>tick+1);setBoardView({...boardView,remote:id});setSelected(null)}}
+        onBacktest={(id,testYear)=>{setYear(testYear);ecology.setYear(String(testYear));focusById(id)}}
         selectedTab={managementTab} onTab={setManagementTab} data={data ?? null} onNavigate={changeScene} onRefresh={refreshLive} onCorrection={()=>{setAgentTool('correction');setAgentOpen(true)}}/></Suspense>}
       {scene==='data' && archive && <Suspense fallback={<p className="stage-message">正在加载档案</p>}><ArchivePane key={archive.id} dataset={archive} onClose={()=>setArchive(null)}/></Suspense>}
       {!data && <div className="stage-message data-connection-message" role={response?.error?'alert':'status'}><b>{response?.error ? '未能读取研究资料' : '正在加载流域档案'}</b>{response?.error && <><p>{response.detail}</p><button type="button" onClick={()=>{setDataRetry(value=>value+1);live.refresh()}}>重新连接</button></>}</div>}

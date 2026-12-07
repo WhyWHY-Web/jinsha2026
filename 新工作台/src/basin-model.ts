@@ -4,6 +4,11 @@ export type ModelPolygon = { rings: [number, number][][]; bounds: number[] }
 export const MODEL_FLOOR = -2000
 export const MODEL_DETAIL_ZOOM = 8
 
+// React only needs the zoom thresholds that change a layer; camera movement stays in MapLibre.
+export function terrainZoomLevel(zoom:number) {
+  return zoom>=12?12:zoom>=MODEL_DETAIL_ZOOM?MODEL_DETAIL_ZOOM:zoom>=7?7:0
+}
+
 export function mercator(lon:number, lat:number):[number,number] {
   return [(lon+180)/360, (1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2]
 }

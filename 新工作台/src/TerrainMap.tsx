@@ -8,7 +8,7 @@ import type { MapConfig, MapLocation, RseiLayer, Scene, Station, StationMark } f
 import { compactLabel } from './map-labels'
 import type { CameraView } from './view-query'
 import { basinProtocol } from './basin-protocol'
-import { MODEL_DETAIL_ZOOM } from './basin-model'
+import { MODEL_DETAIL_ZOOM,terrainZoomLevel } from './basin-model'
 import { nearbyAt,nearbyAsset,nearbyPackages,nearbyProtocol,prefetchNearby } from './nearby'
 import './basin-model.css'
 
@@ -78,6 +78,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
   initialModel?:boolean;onModelChange?:(value:boolean)=>void
 }) {
   const [rasterStatus,setRasterStatus]=useState<'loading'|'ready'|'failed'>('loading')
+  const rasterFailed=useRef(false)
   const configKey=JSON.stringify(mapConfig)
   const config=useMemo(()=>mapConfig,[configKey])
   const ref = useRef<HTMLDivElement>(null)
@@ -103,7 +104,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
   const flatChange=useRef(onFlatChange);flatChange.current=onFlatChange
   const drawingNow=useRef(drawing);drawingNow.current=drawing
   const boundsChoice=useRef(onBounds);boundsChoice.current=onBounds
-  const [zoomLevel,setZoomLevel]=useState(initialView?.zoom ?? camera.zoom)
+  const [zoomLevel,setZoomLevel]=useState(()=>terrainZoomLevel(initialView?.zoom ?? camera.zoom))
   const [onlineFailed,setOnlineFailed]=useState(false)
   const [layerError,setLayerError]=useState('')
   const [retry,setRetry]=useState(0)
@@ -116,7 +117,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
   const [modelError,setModelError]=useState('')
   const [modelDemReady,setModelDemReady]=useState(false)
   const [imageReady,setImageReady]=useState(false)
-  const [tilesLoading,setTilesLoading]=useState(false)
+  const [tilesLoading,setTilesLoading]=useState(true)
   const [nearbyId,setNearbyId]=useState<string>()
   const [nearbyReady,setNearbyReady]=useState<string[]>([])
   const [nearbyDemReady,setNearbyDemReady]=useState<string[]>([])
@@ -139,7 +140,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
 
   useEffect(() => {
     if (!ref.current) return
-    setStatus('loading');setOnlineFailed(false);setLayerError('');setModelReady(false);setModelDemReady(false);setImageReady(false);setNearbyReady([]);setNearbyDemReady([])
+    setStatus('loading');setTilesLoading(true);setOnlineFailed(false);setLayerError('');setModelReady(false);setModelDemReady(false);setImageReady(false);setNearbyReady([]);setNearbyDemReady([])
     failedTiles.current.clear()
     nearbyProtocol()
     const [west,south,east,north] = config.bounds
@@ -236,6 +237,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     }
     instance.on('error',event=>{
       const sourceId=(event as typeof event & {sourceId?:string}).sourceId
+      if(sourceId==='remote-result')return
       const message=String(event.error?.message ?? '')
       const coord=(event as typeof event & {tile?:{tileID?:{canonical:{z:number;x:number;y:number}}}}).tile?.tileID?.canonical
       if(sourceId && (coord || instance.getSource(sourceId)?.type==='image')) {
@@ -296,9 +298,9 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     const updateMovement=()=>{
       movementFrame=0
       const center = instance.getCenter()
-      setZoomLevel(instance.getZoom())
+      setZoomLevel(terrainZoomLevel(instance.getZoom()))
       setNearbyId(nearbyAt(center.lng,center.lat)?.id)
-      setTilesLoading(!instance.areTilesLoaded())
+      setTilesLoading(instance.isMoving() || !instance.areTilesLoaded())
       if(ref.current){ref.current.dataset.zoom=instance.getZoom().toFixed(2);ref.current.dataset.pitch=instance.getPitch().toFixed(1)}
     }
     instance.on('move',()=>{if(!movementFrame)movementFrame=requestAnimationFrame(updateMovement)})
@@ -435,8 +437,6 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     const instance=map.current,result=modelData.current
     if(!instance || status!=='ready')return
     const active=model
-    for(const id of ['context-relief','relief','satellite'])if(instance.getLayer(id))instance.setLayoutProperty(id,'visibility',active?'none':'visible')
-    instance.setLayoutProperty('model-base','visibility',active?'visible':'none')
     if(active && result) {
       const center=instance.getCenter()
       previousMapView.current={center:[center.lng,center.lat],zoom:instance.getZoom(),pitch:instance.getPitch(),bearing:instance.getBearing(),padding:instance.getPadding()}
@@ -453,6 +453,14 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       if(active && map.current===instance && previousMapView.current){instance.setMinZoom(4);instance.easeTo({...previousMapView.current,duration:0})}
     }
   },[model,modelReady,status])
+
+  useEffect(()=>{
+    const instance=map.current
+    if(!instance || status!=='ready')return
+    const overview=model && !closeView
+    for(const id of ['context-relief','relief','satellite'])if(instance.getLayer(id))instance.setLayoutProperty(id,'visibility',overview?'none':'visible')
+    instance.setLayoutProperty('model-base','visibility',overview?'visible':'none')
+  },[status,model,closeView])
 
   useEffect(()=>{
     if(previousEntire.current===entire)return
@@ -567,15 +575,26 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
 
   useEffect(()=>{
     const instance=map.current
-    if(!raster || !instance || status!=='ready' || readyMap.current!==instance)return
+    if(!instance || status!=='ready' || readyMap.current!==instance)return
+    if(!raster) {
+      if(instance.getLayer('remote-result'))instance.removeLayer('remote-result')
+      if(instance.getSource('remote-result'))instance.removeSource('remote-result')
+      return
+    }
     const [w,s,e,n]=raster.bounds
+    rasterFailed.current=false
     setRasterStatus('loading')
-    const loaded=()=>{if(instance.getSource('remote-result') && instance.isSourceLoaded('remote-result'))setRasterStatus('ready')}
-    const failed=(event:unknown)=>{if(event && typeof event==='object' && 'sourceId' in event && event.sourceId==='remote-result')setRasterStatus('failed')}
+    const loaded=(event:{sourceId?:string})=>{if(!rasterFailed.current && event.sourceId==='remote-result' && instance.getSource('remote-result') && instance.isSourceLoaded('remote-result'))setRasterStatus('ready')}
+    const failed=(event:unknown)=>{if(event && typeof event==='object' && 'sourceId' in event && event.sourceId==='remote-result'){rasterFailed.current=true;setRasterStatus('failed')}}
     instance.on('sourcedata',loaded);instance.on('error',failed)
-    instance.addSource('remote-result',{type:'image',url:raster.url,coordinates:[[w,n],[e,n],[e,s],[w,s]]})
-    instance.addLayer({id:'remote-result',type:'raster',source:'remote-result',paint:{'raster-opacity':.85,'raster-resampling':'nearest'}},'river-background')
-    return ()=>{instance.off('sourcedata',loaded);instance.off('error',failed);if(map.current===instance && readyMap.current===instance){if(instance.getLayer('remote-result'))instance.removeLayer('remote-result');if(instance.getSource('remote-result'))instance.removeSource('remote-result')}}
+    const coordinates:[[number,number],[number,number],[number,number],[number,number]]=[[w,n],[e,n],[e,s],[w,s]]
+    const source=instance.getSource('remote-result') as ImageSource|undefined
+    if(source)source.updateImage({url:raster.url,coordinates})
+    else {
+      instance.addSource('remote-result',{type:'image',url:raster.url,coordinates})
+      instance.addLayer({id:'remote-result',type:'raster',source:'remote-result',paint:{'raster-opacity':raster.visible===false?0:raster.opacity ?? .85,'raster-resampling':'nearest','raster-fade-duration':0}},'river-background')
+    }
+    return ()=>{instance.off('sourcedata',loaded);instance.off('error',failed)}
   },[status,raster?.url,raster?.bounds[0],raster?.bounds[1],raster?.bounds[2],raster?.bounds[3]])
 
   useEffect(()=>{
@@ -737,8 +756,9 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     onFlatChange(nextFlat)
   }
   return <div className={'map-surface'+(model?' basin-model-view':'')} data-map-status={status==='ready' && model && !modelReady?'loading':status} data-model-ready={modelReady}
+    data-render-status={status==='ready' && (!model || modelReady) && !tilesLoading?'ready':'loading'}
     data-raster-status={raster?rasterStatus:undefined} data-raster-url={raster?.url} data-map-view={model?'model':flat?'2d':'3d'} data-terrain-source={model?modelElevationSource ?? 'none':flat?'none':'map-dem'}>
-    {raster && raster.visible!==false && rasterStatus!=='ready' && <p className="remote-map-status" role="status">{rasterStatus==='loading'?'正在加载本次遥感成果…':'遥感图层读取失败，可重新选择成果重试。'}</p>}
+    {raster && raster.visible!==false && rasterStatus!=='ready' && <p className="remote-map-status" role="status">{rasterStatus==='loading'?'正在加载本次遥感成果…':<>遥感图层读取失败。<button type="button" onClick={()=>{if(map.current){rasterFailed.current=false;setRasterStatus('loading');refreshSource(map.current,'remote-result')}}}>重试遥感图层</button></>}</p>}
     <div ref={ref} className="terrain" aria-label={model?'金沙江流域三维模型':flat?'金沙江二维地图':'金沙江三维地形地图'}/>
     <div className="terrain-view-switch" role="group" aria-label="地形展示方式">
       <button type="button" aria-pressed={!model && flat} onClick={()=>switchView(false,true)}>二维地图</button>
@@ -749,6 +769,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     {selected && <button type="button" className="nearby-enter" disabled={status!=='ready' || model && !modelReady} onClick={enterNearby}>进入{selected.name}近景</button>}
     {model && !modelReady && status==='ready' && <div className="map-status" role="status">{modelError || '正在按真实流域边界提取三维地形…'}{modelError && <button type="button" onClick={()=>setRetry(v=>v+1)}>重试模型</button>}</div>}
     {status !== 'ready' && <div className="map-status" role="status">{status === 'loading' ? '正在读取地形与河网' : '三维地图暂不可用'}</div>}
+    {status==='ready' && (!model || modelReady) && tilesLoading && <p className="map-loading-note" role="status">正在加载当前位置地形与图层…</p>}
     <div className="map-tools" aria-label="地图控制">
       <button type="button" onClick={() => map.current?.setBearing(0)} aria-label="恢复北向"><Compass ref={compass} size={19}/></button>
       <button type="button" onClick={reframe} aria-label="复位地图"><LocateFixed size={17}/></button>

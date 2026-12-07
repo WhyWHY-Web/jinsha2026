@@ -32,9 +32,10 @@ function ChartData({ready,chart,columns,rows}:{
   </>
 }
 type AnnualResult<T>={url:string;year:number;retry:number;value:T|null}
-function useAnnualResult<T>(url:string,year:number,retry:number) {
+function useAnnualResult<T>(url:string|null,year:number,retry:number) {
   const [result,setResult]=useState<AnnualResult<T>|null>(null)
   useEffect(()=>{
+    if(!url)return
     const controller=new AbortController()
     const deadline=window.setTimeout(()=>controller.abort(),10_000)
     let active=true
@@ -59,19 +60,21 @@ export function EcologicalDashboard({data:sourceData,live,year,onYear,selected,o
 }) {
   const options=useAnnualResult<EcologyOptions>('/api/ecology/options',0,dataVersion)
   const region=options?.value?.regions.find(region=>region.id===scope)
-  const bounds=bbox.split(',').map(Number)
-  const scopedStations=sourceData.stations.filter(station=>{
+  const scopedStations=useMemo(()=>{
+    const bounds=bbox.split(',').map(Number)
+    return sourceData.stations.filter(station=>{
     if(scope==='basin')return true
     if(scope==='stations')return stationIds.split(',').includes(station.id)
     if(scope==='bbox')return bounds.length===4 && bounds.every(Number.isFinite) && station.lon>=bounds[0] && station.lon<=bounds[2] && station.lat>=bounds[1] && station.lat<=bounds[3]
     if(scope.startsWith('station:'))return station.id===scope.slice(8)
     if(scope.startsWith('zone:'))return station.zone===scope.slice(5)
     return region?.stationIds?.includes(station.id) ?? false
-  })
+    })
+  },[sourceData.stations,scope,bbox,region,stationIds])
   const data=useMemo(()=>({...sourceData,stations:scopedStations,ndvi:sourceData.ndvi.map(row=>{
     const values=scopedStations.flatMap(station=>{const value=sourceData.ndviHistory?.[station.id]?.find(point=>point.year===row.year)?.value;return typeof value==='number' && Number.isFinite(value)?[value]:[]})
     return {...row,value:values.length?values.reduce((sum,value)=>sum+value,0)/values.length:null}
-  })}),[sourceData,scope,bbox,region,stationIds])
+  })}),[sourceData,scopedStations])
   useEffect(()=>{if(selected && !data.stations.some(station=>station.id===selected.id))onSelect(null)},[scope,bbox,region,stationIds])
   const years=[...new Set([...data.ndvi,...data.climate].map(row=>row.year))].sort((a,b)=>a-b),activeYear=years.includes(year)?year:years.at(-1)!
   const {view,metric:mapMetric,level}=board
@@ -83,15 +86,18 @@ export function EcologicalDashboard({data:sourceData,live,year,onYear,selected,o
   if(compareYear)query.set('compareYear',compareYear)
   if(scope==='bbox' || scope==='stations' && bbox)query.set('bbox',bbox)
   if(scope==='stations'){query.set('stationIds',stationIds);if(regionId)query.set('region',regionId)}
-  const assessment=useAnnualResult<AssessmentReport>('/api/ecology/assess?'+query,activeYear,reportRetry+dataVersion)
-  const remote=useAnnualResult<RemoteStatus>('/api/remote-sensing',0,reportRetry)
+  const needsBounds=scope==='bbox' && !bbox.trim()
+  const assessment=useAnnualResult<AssessmentReport>(needsBounds?null:'/api/ecology/assess?'+query,activeYear,reportRetry+dataVersion)
+  const remote=useAnnualResult<RemoteStatus>(view==='map'?'/api/remote-sensing':null,0,reportRetry)
   const remoteResults=[...new Map([...(remote?.value?.areas.flatMap(area=>area.result?[{name:area.name,result:area.result}]:[]) ?? []),...(remote?.value?.jobs.flatMap(job=>job.result?.quality==='valid'?[{name:job.name,result:job.result}]:[]) ?? [])].map(row=>[row.result.artifactId,row])).values()]
   const remoteSelection=remoteResults.find(row=>row.result.artifactId===board.remote)
   const [remoteVisible,setRemoteVisible]=useState(true),[remoteTick,setRemoteTick]=useState(0),[drawing,setDrawing]=useState(false),[resetTick,setResetTick]=useState(0)
-  const rsei=useAnnualResult<RseiLayer>('/api/layers/rsei?year='+activeYear+'&mask=common',activeYear,reportRetry)
+  const rsei=useAnnualResult<RseiLayer>(view==='map' && mapMetric==='rsei'?'/api/layers/rsei?year='+activeYear+'&mask=common':null,activeYear,reportRetry)
+  const [boundaryInput,setBoundaryInput]=useState(bbox)
+  useEffect(()=>setBoundaryInput(bbox),[bbox])
 
   const report=assessment?.value ?? null
-  const assessmentStatus=report?'年度评估已取得':assessment?'年度评估读取失败':'年度评估加载中'
+  const assessmentStatus=report?'年度评估已取得':needsBounds?'请在地图框选，或输入坐标后应用范围':assessment?'年度评估读取失败':'年度评估加载中'
   const [chartsReady,setChartsReady]=useState(false)
   const [full,setFull]=useState(false),[notice,setNotice]=useState(''),[focusTick,setFocusTick]=useState(0)
   const ndviMode=board.ndvi ?? 'station'
@@ -117,28 +123,38 @@ export function EcologicalDashboard({data:sourceData,live,year,onYear,selected,o
     return reasons.length && included?[{...row,reasons}]:[]
   }):[]
   const charts=useMemo(()=>dashboardCharts(data,report,selected,activeYear,level,current?.value?.values ?? {}),[data,report,selected,activeYear,level,current])
-  const marks=Object.fromEntries(data.stations.map(station=>{
+  const marks=useMemo(()=>Object.fromEntries(data.stations.map(station=>{
     const row=ranked.find(item=>item.station.id===station.id)
     const value=current?.value?.values[station.id]
     const eei=report?.stations.find(row=>row.id===station.id)?.metrics.eei
     const ndviColor=typeof value==='number'?`hsl(${30+(value+1)/2*125} 65% 60%)`:'#7290aa'
     const reading=mapMetric==='ndvi'?'NDVI '+fmt(value,3):mapMetric==='eei'?'EEI '+fmt(eei)+' 分':mapMetric==='coverage'?(eei==null?'评估输入缺失':'评估输入有效'):row?row.level+(row.score===null?'':' · '+fmt(row.score)+' 分'):assessmentStatus
     return [station.id,{color:mapMetric==='eei'?({A:'#28e0c2',B:'#38b6ed',C:'#e9ce67',D:'#ef879e'}[report?.stations.find(row=>row.id===station.id)?.grade ?? ''] ?? '#7290aa'):mapMetric==='ndvi'?ndviColor:mapMetric==='coverage'?(eei==null?'#7290aa':'#40d8b1'):row?riskPalette[row.level]:'#7290aa',reading}]
-  })) as Record<string,StationMark>
+  })) as Record<string,StationMark>,[data.stations,ranked,current,report,mapMetric,assessmentStatus])
   const setView=(value:DashboardView['view'])=>onBoard({...board,view:value})
   const setMapMetric=(metric:DashboardView['metric'])=>onBoard({...board,metric})
   const setLevel=(value:string)=>onBoard({...board,level:value})
-  function choose(station:Station) {onSelect(station);setFocusTick(value=>value+1)}
+  function choose(station:Station) {if(board.remote)onBoard({...board,remote:undefined});onSelect(station);setFocusTick(value=>value+1)}
   function chooseName(name:string) {const station=data.stations.find(row=>row.name===name);if(station)choose(station)}
-  function chooseZone(zone:string) {onSelect(null);onScope('zone:'+zone);onRun('')}
+  function chooseScope(value:string) {
+    onScope(value);onRun('')
+    const station=value.startsWith('station:')?sourceData.stations.find(row=>row.id===value.slice(8)):null
+    if(board.remote)onBoard({...board,remote:undefined})
+    onSelect(station ?? null)
+    setFocusTick(tick=>tick+1)
+  }
+  function chooseZone(zone:string) {chooseScope('zone:'+zone)}
   async function fullscreen() {try {if(document.fullscreenElement)await document.exitFullscreen();else await root.current?.requestFullscreen()}catch {setNotice('当前窗口不支持全屏，可使用浏览器全屏查看。')}}
   return <section ref={root} className="eco-dashboard" aria-label="生态态势大屏" style={{backgroundImage:'linear-gradient(rgba(7,21,31,.78),rgba(7,21,31,.88)),url("'+atmosphereUrl+'")',backgroundBlendMode:'normal'}}>
     <header className="board-heading"><div className="board-identity"><span>JINSHA RIVER BASIN</span><small>生态数据与模型指标中心</small></div><div className="board-title"><h2>金沙江流域森林生态智能评估</h2><span>ECOLOGICAL DATA &amp; ASSESSMENT CENTER</span></div><div className="board-actions"><label>年份<select value={activeYear} onChange={event=>{onYear(Number(event.target.value));onRun('')}}>{years.slice().reverse().map(value=><option key={value}>{value}</option>)}</select></label><button type="button" onClick={()=>void fullscreen()}><Expand size={14}/>{full?'退出全屏':'全屏'}</button></div></header>
     <div className="board-scope-controls">
-      <label>分析范围<select aria-label="大屏分析范围" value={scope} onChange={event=>{onSelect(null);onScope(event.target.value);onRun('')}}>
-        <option value="basin">全流域研究站</option>{scope==='stations' && <option value="stations">已选监测站点集合</option>}{scope.startsWith('station:') && <option value={scope}>单站分析</option>}{options?.value?.regions.filter(region=>region.id!=='basin' && region.kind!=='station' && region.id!=='bbox' && region.id!=='stations').map(region=><option value={region.id} key={region.id}>{region.kind==='subbasin'?'水文子流域 · ':'项目分区 · '}{region.name}（{region.count}站）</option>)}<option value="bbox">自定义矩形范围</option>
+      <label>分析范围<select aria-label="大屏分析范围" value={scope} onChange={event=>chooseScope(event.target.value)}>
+        <option value="basin">全流域研究站 · {sourceData.stations.length} 站</option>{scope==='stations' && <option value="stations">已选监测站点集合</option>}
+        <optgroup label={'项目研究站 · '+sourceData.stations.length+' 站'}>{sourceData.stations.map(station=><option value={'station:'+station.id} key={station.id}>{station.name} · {station.zone}</option>)}</optgroup>
+        <optgroup label="项目分区">{options?.value?.regions.filter(region=>region.kind==='section' || region.kind==='zone').map(region=><option value={region.id} key={region.id}>{region.name}（{region.count}站）</option>)}</optgroup>
+        <optgroup label="水文子流域">{options?.value?.regions.filter(region=>region.kind==='subbasin').map(region=><option value={region.id} key={region.id}>{region.name}（{region.count}站）</option>)}</optgroup><option value="bbox">自定义矩形范围</option>
       </select></label>
-      {scope==='bbox' && <label>西、南、东、北<input aria-label="大屏范围坐标" value={bbox} onChange={event=>onBbox(event.target.value)} placeholder="99,26,101,28"/></label>}
+      {scope==='bbox' && <form className="board-bounds-form" onSubmit={event=>{event.preventDefault();onBbox(boundaryInput);onRun('')}}><label>西、南、东、北<input aria-label="大屏范围坐标" value={boundaryInput} onChange={event=>setBoundaryInput(event.target.value)} placeholder="99,26,101,28" pattern="\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*" required/></label><button type="submit">应用范围</button></form>}
       <label>对照年份<select aria-label="大屏对照年份" value={compareYear} onChange={event=>{onCompareYear(event.target.value);onRun('')}}><option value="">上年 NDVI</option>{years.filter(value=>value!==activeYear).map(value=><option key={value}>{value}</option>)}</select></label>
       <span>{report?report.scope.name+' · '+report.summary.count+'/'+data.stations.length+' 有效站 · '+report.summary.sampledBasins+'/'+report.summary.totalBasins+' 有站子流域':assessmentStatus}</span>
       {report?.comparison && <span>共同有效 {report.comparison.count} 站 · EEI Δ {fmt(report.comparison.delta?.eei)} 分</span>}

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { cutElevation,mercator,modelBoundary,modelFitPoints,MODEL_DETAIL_ZOOM,MODEL_FLOOR,tilePolygons } from '../src/basin-model.ts'
+import { cutElevation,mercator,modelBoundary,modelFitPoints,MODEL_DETAIL_ZOOM,MODEL_FLOOR,tilePolygons,terrainZoomLevel } from '../src/basin-model.ts'
 import { modelTile } from '../server/model-terrain.ts'
 import { readViewQuery,writeViewQuery } from '../src/view-query.ts'
 import { createTileCache } from '../src/basin-tile-cache.ts'
@@ -11,6 +11,8 @@ const shape=modelBoundary({type:'FeatureCollection',features:[{type:'Feature',pr
 assert.deepEqual(shape.bounds,[97,26,100,30])
 assert.equal(shape.polygons[0].rings.length,2,'保留原始边界孔洞')
 assert.equal(MODEL_DETAIL_ZOOM,8,'全流域视角不请求在线细节')
+assert.deepEqual([6.9,7,7.99,8,11.99,12,15].map(terrainZoomLevel),[0,7,7,8,8,12,12],'缩放仅跨图层阈值时触发 React 更新')
+assert.equal(new Set(Array.from({length:601},(_,index)=>terrainZoomLevel(6+index/100))).size,4,'连续六百帧相机缩放只有四个显示阶段')
 const denseShape=modelBoundary({type:'FeatureCollection',features:[{type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[[
   ...Array.from({length:1000},(_,i)=>[97+3*i/1000,26]),[100,26],[100,30],[97,30],[97,26]
 ]]}}]})

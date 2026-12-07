@@ -101,12 +101,12 @@ function AssessmentFilters({ ecology, stations, onSelectStation,taskControls }: 
     {taskControls}
     <div className="eco-form">
       <label>评估区域<select aria-label="评估区域" value={ecology.activeScope} onChange={event=>chooseScope(event.target.value)}>
-        {ecology.options ? ecology.options.regions.filter(region=>!region.id.startsWith('station:') && region.id!=='bbox').map(region=>
-          <option key={region.id} value={region.id}>{region.name}{region.count > 0 ? ' · '+region.count+' 站' : ''}</option>
-        ) : <option value="basin">金沙江流域</option>}
+        <option value="basin">全流域研究站 · {stations?.length ?? 0} 站</option>
+        <optgroup label="项目研究站">{stations?.map(station => <option key={station.id} value={'station:'+station.id}>{station.name} · {station.zone}</option>)}</optgroup>
+        <optgroup label="项目分区">{ecology.options?.regions.filter(region=>region.kind==='section' || region.kind==='zone').map(region=><option key={region.id} value={region.id}>{region.name} · {region.count} 站</option>)}</optgroup>
+        <optgroup label="水文子流域">{ecology.options?.regions.filter(region=>region.kind==='subbasin').map(region=><option key={region.id} value={region.id}>{region.name} · {region.count} 站</option>)}</optgroup>
         <option value="bbox">自定义范围</option>
         {ecology.activeScope==='stations' && <option value="stations">{ecology.report?.scope.name ?? (ecology.region.replace(/^zone:/,'') || '监测筛选')} · {ecology.stationIds.split(',').filter(Boolean).length} 站</option>}
-        <optgroup label="单站评估">{stations?.map(station => <option key={station.id} value={'station:'+station.id}>{station.name}</option>)}</optgroup>
       </select></label>
       {ecology.activeScope === 'bbox' && <form className="eco-inline" onSubmit={event=>{event.preventDefault(); ecology.setBbox(boundaryInput)}}>
         <label>最小经度、最小纬度、最大经度、最大纬度<input value={boundaryInput}

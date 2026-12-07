@@ -1,14 +1,15 @@
 import { useEffect,useState } from 'react'
 import { Download,RefreshCw,Satellite } from 'lucide-react'
 import type { Dashboard } from './data'
-import type { RemoteArea,RemoteStatus } from '../server/remote-types'
+import type { RemoteArea,RemoteResult,RemoteStatus } from '../server/remote-types'
 import { dateTime } from './live-state'
 import { downloadText } from './assessment-export'
 import { remoteArtifact as artifact } from './remote-results'
 
 const fmt=(value:number|null|undefined,digits=3)=>value==null?'—':value.toLocaleString('zh-CN',{maximumFractionDigits:digits})
-export function ConnectionWorkspace({onLocate}:{onLocate:(id:string)=>void}) {
-  const [data,setData]=useState<Dashboard|null>(null),[state,setState]=useState<RemoteStatus|null>(null)
+export function ConnectionWorkspace({onLocate,dashboard}:{onLocate:(id:string,result:RemoteResult)=>void;dashboard?:Dashboard|null}) {
+  const [fetchedData,setData]=useState<Dashboard|null>(null),[state,setState]=useState<RemoteStatus|null>(null)
+  const data=dashboard ?? fetchedData
   const [stationId,setStationId]=useState('shigu'),[bounds,setBounds]=useState(''),[selectedId,setSelectedId]=useState('')
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[version,setVersion]=useState(0)
   const [sourceError,setSourceError]=useState('')
@@ -16,15 +17,27 @@ export function ConnectionWorkspace({onLocate}:{onLocate:(id:string)=>void}) {
   const [focusedJob,setFocusedJob]=useState('')
   const readOnly=document.documentElement.dataset.jinshaMode==='public'
   useEffect(()=>{
+    if(dashboard)return
     const controller=new AbortController()
     fetch('/api/dashboard',{signal:controller.signal}).then(response=>{if(!response.ok)throw new Error('站点台账暂不可用');return response.json()}).then(setData).catch(error=>{if(!controller.signal.aborted)setError(error.message)})
     return ()=>controller.abort()
-  },[])
+  },[dashboard])
   useEffect(()=>{
     const controller=new AbortController()
-    const load=()=>fetch('/api/remote-sensing',{signal:controller.signal,cache:'no-store'}).then(response=>{if(!response.ok)throw new Error('遥感处理服务暂不可用');return response.json()}).then(value=>{if(!controller.signal.aborted){setState(value);setSourceError('')}}).catch(error=>{if(!controller.signal.aborted)setSourceError(error.message)})
-    void load();const timer=readOnly?undefined:window.setInterval(()=>void load(),3000)
-    return ()=>{controller.abort();window.clearInterval(timer)}
+    let timer:number|undefined
+    const load=async()=>{
+      let delay=30_000
+      try {
+        const response=await fetch('/api/remote-sensing',{signal:controller.signal,cache:'no-store'})
+        if(!response.ok)throw new Error('遥感处理服务暂不可用')
+        const value=await response.json() as RemoteStatus
+        if(!controller.signal.aborted){setState(value);setSourceError('')}
+        if(value.jobs.some(job=>job.status==='queued' || job.status==='running'))delay=3000
+      } catch(error) {if(!controller.signal.aborted)setSourceError((error as Error).message);delay=10_000}
+      if(!readOnly && !controller.signal.aborted)timer=window.setTimeout(()=>void load(),delay)
+    }
+    void load()
+    return ()=>{controller.abort();window.clearTimeout(timer)}
   },[version,readOnly])
   const area=state?.areas.find(area=>area.id===selectedId) ?? state?.areas.at(-1)
   const check=area?.lastCheck
@@ -67,14 +80,14 @@ export function ConnectionWorkspace({onLocate}:{onLocate:(id:string)=>void}) {
     {state && !state.processor.available && <p className="research-notice" role="status">{state.processor.detail}</p>}
     {(error || sourceError) && <p className="research-error" role="alert">{error || sourceError}</p>}
     {Boolean(state?.areas.length) && <label className="source-filter">检索 AOI <input value={areaSearch} onChange={event=>setAreaSearch(event.target.value)} placeholder="区域、站点或任务范围"/></label>}
-    <div className="remote-area-tabs">{state?.areas.filter(area=>[area.name,area.bbox.join(',')].some(text=>text.toLowerCase().includes(areaSearch.trim().toLowerCase()))).map(item=><button type="button" key={item.id} aria-pressed={item.id===area?.id} onClick={()=>{setSelectedId(item.id);setFocusedJob('')}}>{item.name} · {item.result?.quality==='valid'?'有可核查成果':'待处理 / 覆盖不足'}</button>)}</div>
+    <div className="remote-area-tabs">{state?.areas.filter(area=>[area.name,area.bbox.join(',')].some(text=>text.toLowerCase().includes(areaSearch.trim().toLowerCase()))).map(item=><button type="button" key={item.id} data-area-id={item.id} title={'范围 '+item.bbox.map(value=>value.toFixed(5)).join('，')} aria-pressed={item.id===area?.id} onClick={()=>{setSelectedId(item.id);setFocusedJob('')}}>{item.name} · {item.result?.quality==='valid'?'有可核查成果':'待处理 / 覆盖不足'}</button>)}</div>
     {area && !readOnly && <p className="remote-schedule">{area.automatic && automaticEnabled?'自动检查已开启':'自动检查已关闭'} · 最近检查 {dateTime(check?.at ?? area.lastCheckedAt)} · 下次检查 {area.automatic && automaticEnabled?dateTime(area.nextCheckAt):'未安排'} <button type="button" onClick={()=>void automatic(area)}>{area.automatic?'暂停此区域':'开启此区域自动检查'}</button></p>}
     {check && <p className="research-notice">最近检查 · {check.detail}{check.coverage!=null && `（有效覆盖 ${fmt(check.coverage*100,1)}%，观测时间 ${dateTime(check.observedAt)}）`}{check.status==='failed' || check.status==='insufficient_coverage' ? result?'。当前显示上次发布影像。':'。当前没有达到发布阈值的影像。':''}</p>}
     {area && <p className="management-footnote">AOI 西、南、东、北 · {area.bbox.map(value=>value.toFixed(5)).join('，')}</p>}
     {result && area && <>
       <div className="remote-summary"><div><span>{historical?'所选历史影像':'最近可用影像'}</span><b>{dateTime(result.observedAt)}</b></div><div><span>区域 NDVI 均值</span><b>{fmt(result.statistics.mean)}</b></div><div><span>有效覆盖</span><b>{fmt(result.statistics.coverage*100,1)}%</b></div><div><span>有效 / AOI 面积</span><b>{fmt(result.statistics.validAreaKm2,2)} / {fmt(result.statistics.aoiAreaKm2,2)} km²</b></div></div>
       {historical && <button type="button" onClick={()=>setFocusedJob('')}>回到最近可用影像</button>}
-      <button type="button" onClick={()=>onLocate(result.artifactId)}>在主地图查看此成果</button>
+      <button type="button" onClick={()=>onLocate(result.artifactId,result)}>叠加到左侧三维地图</button>
       <div className="remote-result"><div className="remote-map"><img src={artifact(result,'preview.png')} alt={area.name+'真实 NDVI 栅格，透明区域为排除或缺测像元'}/></div>
         <div className="remote-evidence"><h4>来源与可复核成果</h4><p>{result.itemId}</p><p>空间参考 {result.crs} · 输出网格 {result.resolutionM} m</p><p>计算版本 {result.method}</p><p>云与阴影排除 {fmt(result.statistics.cloudShadowPixels,0)} 像元，雪排除 {fmt(result.statistics.snowPixels,0)} 像元。</p><div className="remote-links"><a href={artifact(result,'result.json')} download>完整计算依据 JSON</a><a href={artifact(result,'ndvi.tif')} download>NDVI GeoTIFF</a><a href={result.sourceUrl} target="_blank" rel="noreferrer">源影像 STAC 记录</a></div><p className="remote-color-key">低 NDVI <i/> 高 NDVI · 透明为缺测</p>{result.notes.map(note=><p key={note}>{note}</p>)}</div></div>
     </>}

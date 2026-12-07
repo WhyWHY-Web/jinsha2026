@@ -74,13 +74,12 @@
 
 .board-scope-controls,.board-remote-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 10px;background:#102f39;border:1px solid #2d5d65;font-size:14px}
 .board-scope-controls label,.board-remote-controls label{display:flex;align-items:center;gap:6px}
+.board-bounds-form{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .board-scope-controls select,.board-scope-controls input,.board-remote-controls select{max-width:100%;min-height:32px;background:#0b222d;color:#d5efff;border:1px solid #477b89;border-radius:4px;padding:4px}
 .board-remote-controls{border-width:0 0 1px;font-size:13px}.board-remote-controls input[type=range]{width:80px}
 .board-remote-evidence{padding:8px 12px;border-top:1px solid #2d5d65;font-size:13px;max-height:160px;overflow:auto}.board-remote-evidence a{display:inline-block;margin:6px 16px 6px 0;color:#9fdfd5}
 .board-filter-note{font-size:12px;padding:4px 10px;margin:0;color:#a8c9cb}.dashboard-map>header{flex-wrap:wrap}
 @media(max-width:700px){.board-scope-controls label,.board-remote-controls label{width:100%;min-width:0}.board-scope-controls select,.board-remote-controls select{min-width:0;flex:1}.board-scope-controls input{width:65%}.board-heading .board-title h2{font-size:18px}.board-footer{flex-wrap:wrap}.dashboard-map>header>div{flex-wrap:wrap}}
-
-.remote-map-status{position:absolute;bottom:55px;left:12px;z-index:5;background:#102f39e8;padding:8px;border:1px solid #477b89;font-size:13px}
 
 .board-footer{flex-wrap:wrap;flex:none;padding-right:100px}.board-footer button{min-height:28px;font-size:12px}
 .board-review-filter{display:flex;align-items:center;gap:8px;padding:6px 10px;font-size:13px}.board-review-filter select{background:#0b222d;color:#d5efff;min-height:30px}
