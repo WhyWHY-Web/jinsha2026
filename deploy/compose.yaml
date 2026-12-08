@@ -1,0 +1,44 @@
+name: jinsha-online
+services:
+  workbench:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        GIT_COMMIT: ${JINSHA_GIT_COMMIT:?Set the full release commit SHA}
+    restart: unless-stopped
+    init: true
+    environment:
+      JINSHA_WEB_ORIGIN: ${JINSHA_WEB_ORIGIN:?Set the fixed HTTPS origin}
+      JINSHA_WEB_PROXY_SECRET: ${JINSHA_WEB_PROXY_SECRET:?Generate a random 64-character hex secret}
+    volumes:
+      - workbench-state:/var/lib/jinsha
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 30s
+  web:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      workbench:
+        condition: service_healthy
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      JINSHA_WEB_ORIGIN: ${JINSHA_WEB_ORIGIN:?Set the fixed HTTPS origin}
+      JINSHA_WEB_PROXY_SECRET: ${JINSHA_WEB_PROXY_SECRET:?Generate a random 64-character hex secret}
+      JINSHA_BASIC_USER: ${JINSHA_BASIC_USER:?Set the project login name}
+      JINSHA_BASIC_PASSWORD_HASH: ${JINSHA_BASIC_PASSWORD_HASH:?Generate a Caddy bcrypt password hash}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    security_opt: [no-new-privileges:true]
+volumes:
+  workbench-state:
+  caddy-data:
+  caddy-config:

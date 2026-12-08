@@ -32,7 +32,7 @@ export const agentCapabilities = {
     { id: "amend", label: "修正后端数据", detail: "选择指定区域或站点，预览后写入气温 / 降水修正并保留历史。" },
     { id: "field", label: "添加现场资料", detail: "打开 CSV 预览与导入，支持传感器、无人机、土壤湿度、水位、NDVI 和树冠高度。" },
     { id: "remote", label: "运行遥感任务", detail: "提交小范围 Sentinel-2 B04 / B08 / SCL 取数与 NDVI 处理。" },
-    { id: "refresh", label: "刷新资料", detail: "触发本机后台检查，结果在数据管理显示。" },
+    { id: "refresh", label: "刷新资料", detail: "在已连接的后台检查资料，结果在数据管理显示。" },
     { id: "frontend", label: "管理前端工作区", detail: "打开方法、资料、评估、成果等页面并切换当前分析条件。" },
   ],
   algorithms: [
@@ -105,7 +105,7 @@ const matchStation=(stations:Station[],text:string|undefined)=>matchStations(sta
 
 async function backendAnswer(prompt:string, input:Record<string,unknown>, context:Context) {
   if(/接口|API|路由/iu.test(prompt) && /哪些|列表|全部|所有|清单|多少/u.test(prompt))return {mode:'local' as const,
-    answer:'后端接口按任务分为以下几组：\n\n'+backendTopics.map(topic=>topic.title+'\n'+topic.routes).join('\n\n')+'\n\n写入接口只在本机服务运行；区域修正与现场导入须先预览并校验版本或内容哈希。',
+    answer:'后端接口按任务分为以下几组：\n\n'+backendTopics.map(topic=>topic.title+'\n'+topic.routes).join('\n\n')+'\n\n区域修正、核查与现场导入可在网页完成，服务版持久保存在后台，Pages 版保存在当前浏览器；修正与导入须先预览并校验版本或内容哈希。采集与新增遥感处理需要在线服务。',
     evidence:[{label:'服务接口说明',detail:'server/README.md · server/index.ts'}],action:{type:'showData',tab:'methods'}};
   const prior=Array.isArray(input.history)?input.history.at(-1):null;
   const query=/^(?:那|那么|它|该|这个|还有)/u.test(prompt) && prior && typeof prior.prompt==='string'?prior.prompt.slice(0,700)+'\n'+prompt:prompt;

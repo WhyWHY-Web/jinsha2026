@@ -55,6 +55,7 @@ jobs:
           npm install --prefix "$browser_tools" --no-save --package-lock=false playwright-core@1.52.0
           node "$browser_tools/node_modules/playwright-core/cli.js" install --with-deps chromium
           JINSHA_PLAYWRIGHT_MODULE="$browser_tools/node_modules/playwright-core" npm run test:browser
+          JINSHA_PLAYWRIGHT_MODULE="$browser_tools/node_modules/playwright-core" npm run test:browser-public
       - uses: actions/upload-artifact@v4
         if: always()
         with:

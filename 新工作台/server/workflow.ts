@@ -2,41 +2,16 @@ import type { IncomingMessage } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { amendmentFrom,amendmentPreview,revisionFrom,workflowOverrides,WorkflowError } from './workflow-core.ts';
+import type { ClimateRow,Field,JournalEntry,WorkflowStation as Station,ClimateOverrides } from './workflow-core.ts';
+export { WorkflowError } from './workflow-core.ts';
+export type { ClimateOverrides } from './workflow-core.ts';
 
-type Field = "temperature" | "precipitation";
-type Amendment = {
-  stationIds: string[];
-  field: Field;
-  year: number;
-  value: number;
-  source: string;
-  reason: string;
-};
-type JournalEntry = Amendment & { id: number; createdAt: string; reverted: boolean; revertedAt:string|null };
 type JournalRow = {
   id: number; target_ids: string; field: Field; year: number; value: number;
   source: string; reason: string; created_at: string; reverted: number; reverted_at:string|null;
 };
-type ClimateRow = { station: string; year: number; temp_c: number | null; precip_mm: number | null };
-type Station = { id: string; name: string; en?: string; lon: number; lat: number; zone?: string };
 type Revision = { revision: number };
-type Correction = Pick<JournalEntry, 'id' | 'value' | 'source' | 'reason' | 'createdAt'>;
-export type ClimateOverrides = Record<string, {
-  temp?: number; precip?: number; records?: Partial<Record<'temp' | 'precip', Correction>>;
-}>;
-
-const fields = {
-  temperature: { climate: "temp_c", key: "temp", name: "年均气温", unit: "°C", low: -65, high: 60 },
-  precipitation: { climate: "precip_mm", key: "precip", name: "年降水量", unit: "mm", low: 0, high: 12000 },
-} as const;
-
-export class WorkflowError extends Error {
-  status: number;
-  constructor(message: string, status = 400) {
-    super(message);
-    this.status = status;
-  }
-}
 
 export async function readJsonBody(request: IncomingMessage, limit=16384): Promise<Record<string, unknown>> {
   if (!/^application\/json(?:\s*;|$)/i.test(request.headers["content-type"] ?? "")) {
@@ -58,47 +33,6 @@ export async function readJsonBody(request: IncomingMessage, limit=16384): Promi
   }
   if (typeof data !== "object" || data === null || Array.isArray(data)) throw new WorkflowError("需要一个 JSON 对象");
   return data as Record<string, unknown>;
-}
-
-function fieldFor(value: unknown): value is Field {
-  return value === "temperature" || value === "precipitation";
-}
-
-function checkedYear(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 1900 && value <= new Date().getUTCFullYear();
-}
-
-function requiredText(value: unknown, label: string, max: number) {
-  if (typeof value !== "string" || !value.trim() || value.trim().length > max) {
-    throw new WorkflowError(label + "须为 1–" + max + " 个字符");
-  }
-  return value.trim();
-}
-
-function amendmentFrom(input: Record<string, unknown>, stations: Station[], climate:ClimateRow[]): Amendment {
-  const { stationIds, field, year, value } = input;
-  if (!Array.isArray(stationIds) || !stationIds.length || stationIds.length > stations.length
-      || stationIds.some(id => typeof id !== "string" || !stations.some(station => station.id === id))) {
-    throw new WorkflowError("请在流域台账中选择有效站点");
-  }
-  if (!checkedYear(year)) throw new WorkflowError("请输入有效的历史年份");
-  if (!climate.some(row=>row.year===year)) throw new WorkflowError("该年份不在可评估的年度气候档案中");
-  if (!fieldFor(field)) throw new WorkflowError("可修正字段为年均气温和年降水量");
-  const { low, high, name, unit } = fields[field];
-  if (typeof value !== "number" || !Number.isFinite(value) || value < low || value > high) {
-    throw new WorkflowError(name + "应在 " + low + "–" + high + " " + unit + " 范围内");
-  }
-  return {
-    stationIds: [...new Set(stationIds as string[])], field, year, value,
-    source: requiredText(input.source, "资料来源", 300), reason: requiredText(input.reason, "修正说明", 600),
-  };
-}
-
-function revisionFrom(input: Record<string, unknown>): number {
-  if (typeof input.revision !== "number" || !Number.isSafeInteger(input.revision) || input.revision < 0) {
-    throw new WorkflowError("请先获取当前版本后提交");
-  }
-  return input.revision;
 }
 
 function fromRow(row: JournalRow): JournalEntry {
@@ -152,18 +86,7 @@ export function createWorkflow(root: string, databasePath: string) {
 
   function overrides(year: number): ClimateOverrides {
     const rows = database().prepare("SELECT * FROM amendments WHERE year=? AND reverted=0 ORDER BY id").all(year) as unknown as JournalRow[];
-    const output: ClimateOverrides = Object.create(null);
-    for (const row of rows.map(fromRow)) {
-      for (const id of row.stationIds) {
-        const entry = output[id] ?? (output[id] = {});
-        const key = fields[row.field].key;
-        entry[key] = row.value;
-        (entry.records ??= {})[key] = {
-          id:row.id, value:row.value, source:row.source, reason:row.reason, createdAt:row.createdAt,
-        };
-      }
-    }
-    return output;
+    return workflowOverrides(rows.map(fromRow),year);
   }
 
   function stationSeries(id: string, field: Field) {
@@ -190,14 +113,7 @@ export function createWorkflow(root: string, databasePath: string) {
   async function preview(input: Record<string, unknown>) {
     const { stations, climate } = await sources();
     const change = amendmentFrom(input, stations, climate);
-    const applied = overrides(change.year);
-    const meta = fields[change.field];
-    const previous = change.stationIds.map(id => {
-      const name = stations.find(station => station.id === id)!.name;
-      const original = climate.find(row => row.station === name && row.year === change.year)?.[meta.climate] ?? null;
-      return { stationId: id, name, original, value: applied[id]?.[meta.key] ?? original };
-    });
-    return { revision: revision(), previous, count: previous.length };
+    return amendmentPreview(change,stations,climate,overrides(change.year),revision());
   }
 
   async function commit(input: Record<string, unknown>) {

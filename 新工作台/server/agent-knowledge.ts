@@ -1,7 +1,7 @@
 // Shared with the public snapshot: descriptions reflect tools that really exist.
 export const backendTopics = [
   {id:'service',title:'本机服务与部署',match:/后端|Node|服务|启动|端口|部署|监听|健康|health|配置|环境变量/iu,
-    text:'后端是 Node.js 24 + TypeScript，默认只监听 127.0.0.1:8732；开发前端 5173 代理本机接口。桌面启动器会在 8732 忙时尝试 8733–8761。/api/health 检查服务和站点台账；/api/live/status 才是资料来源的更新状态。公开网页是只读快照，只有 main 发布后才更新。',
+    text:'后端是 Node.js 24 + TypeScript，默认只监听 127.0.0.1:8732；开发前端 5173 代理本机接口。桌面启动器会在 8732 忙时尝试 8733–8761。/api/health 检查服务和站点台账；/api/live/status 才是资料来源的更新状态。GitHub Pages 网页直接支持浏览器内修正、撤销、现场导入与核查，基础资料随 main 发布更新。全部后台功能可按 deploy 部署为经过认证的同源 HTTPS 服务，其他电脑直接打开网址；未部署在线后端前，Pages 不运行后台采集或新增遥感任务。',
     routes:'/api/health · /api/live/status',source:'server/index.ts · server/README.md'},
   {id:'data',title:'资料来源与数据流',match:/来源|数据流|数据层|目录|数据源|档案|外部|接入|卫星|Landsat|Meta/iu,
     text:'系统/data 是只读源档案；新工作台/data 保存公开研究资料。运行快照写入独立 live-data，修正写入用户 SQLite。当前支持 Landsat RSEI 档案、Sentinel-2 小范围真实 NDVI、NASA POWER 年度气候、NOAA 日观测、CHIRPS v2、WorldCover 2021 和 SoilGrids。Meta 1 m 树冠高度、设备协议直连和全流域增量影像处理尚未接入。',
@@ -16,7 +16,7 @@ export const backendTopics = [
     text:'先指定区域、框选或站点，再选择档案年份、年均气温或年降水，填写新值、来源、理由。preview 返回受影响站点和旧值，commit 必须携带该预览的 revision；冲突返回 409。修正会重算评估和站点时序，不覆盖原档案。revert 带当前 revision 撤销。新增现场数据走独立 CSV 预览导入，不能将瞬时传感器值直接当作年均输入。',
     routes:'POST /api/ecology/amendments/preview · POST /api/ecology/amendments · POST /api/ecology/amendments/{id}/revert',source:'server/workflow.ts · src/EcologyPane.tsx'},
   {id:'field',title:'人工 / 其他来源数据添加',match:/导入|添加|CSV|无人机|现场|传感器|土壤湿度|树冠|水位/iu,
-    text:'现场资料支持手动填写或 CSV 批量添加气温、降水、土壤湿度、水位、NDVI、树冠高度。sensor 必须有点坐标，uav 必须有 bbox，时间必须带时区。零值有效，缺测留空；逐行校验单位、范围与重复项。同源同记录不同值不覆盖。确认导入绑定内容哈希，原值与来源说明保留在用户运行目录，标为人工导入待核查。',
+    text:'现场资料支持手动填写或 CSV 批量添加气温、降水、土壤湿度、水位、NDVI、树冠高度。sensor 必须有点坐标，uav 必须有 bbox，时间必须带时区。零值有效，缺测留空；逐行校验单位、范围与重复项。同源同记录不同值不覆盖。确认导入绑定内容哈希，原值与来源说明在服务版保留于运行目录、Pages 版保留于当前浏览器，标为人工导入待核查。',
     routes:'/api/field-data · POST /api/field-data/preview · POST /api/field-data/imports',source:'server/field-data.ts · src/FieldDataPanel.tsx'},
   {id:'remote',title:'Sentinel-2 处理',match:/Sentinel|遥感处理|COG|STAC|SCL|掩膜|有效覆盖|波段|NDVI.*计算/iu,
     text:'处理 Earth Search sentinel-2-c1-l2a 的 B04/B08/SCL，应用反射率 scale/offset，计算 (NIR−Red)/(NIR+Red)，只保留 SCL 4/5/6。范围上限 0.3°×0.3°，输出网格 20 m。有效覆盖至少 5% 且成果齐备才发布；失败/低覆盖保留上次可用成果。每 6 小时检查、失败 1 小时重试，任务和 AOI 可恢复。5% 不是代表性保证。',
@@ -28,7 +28,7 @@ export const backendTopics = [
     text:'RSEI 档案默认八期共同有效掩膜，两期对照使用共同像元；可切换各期覆盖。RSEI 与 SoilGrids 面积统计支持全流域/指定水文子流域，站点或 bbox 不用全域统计替代。土壤为模型栅格样点统计，未直接驱动 EEI。跨传感器与各期独立 PCA 载荷会影响 RSEI 对照。',
     routes:'/api/ecology/rsei · /api/layers/rsei-pair · /api/scientific',source:'server/ecology.ts · server/scientific.ts'},
   {id:'storage',title:'存储、成果与完整性',match:/存储|保存|SQLite|数据库|状态库|哈希|证据|JSON|CSV|PDF|导出|备份/iu,
-    text:'本机修订和成果保存在用户 ecology-workflow.sqlite，采集/现场/遥感运行文件在独立 live-data。公开网页的成果保存在浏览器。成果 JSON 包含输入、条件、方法、结果与 SHA-256，重开时比较运行哈希；旧证据保留原数值。不要移动系统/data，不提交 SQLite、bin、tiles 或密钥。',
+    text:'服务版修订和成果保存在 ecology-workflow.sqlite，采集/现场/遥感运行文件在独立 live-data。Pages 网页的修正、现场导入、核查与成果保存在当前浏览器，刷新后保留，其他电脑各自独立；清除网站数据会移除这些记录。在线后端部署为受保护的共享项目，多台电脑登录同一实例可操作同一份资料。成果 JSON 包含输入、条件、方法、结果与 SHA-256，重开时比较运行哈希；旧证据保留原数值。不要移动系统/data，不提交 SQLite、bin、tiles 或密钥。',
     routes:'/api/evidence · /api/ecology/amendments',source:'server/workflow.ts · server/evidence.ts · src/saved-runs.ts'},
   {id:'frontend',title:'前后端联动管理',match:/前端|可视化|界面|交互|智能体|命令|权限|管理|改内容|源码/iu,
     text:'智能体可切换页面、定位站点、设置分析区域/年份/情景，调用真实评估，并准备后端数据修正草稿、打开现场导入、运行遥感和资料检查。写数据通过预览与版本校验留痕，前端收到成功响应后重取评估。运行中的智能体管理的是产品数据和视图；任意改写源码/执行 shell 未开放，代码改造应生成开发需求并通过构建测试后发布。',

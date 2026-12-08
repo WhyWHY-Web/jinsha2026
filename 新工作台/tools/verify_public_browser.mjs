@@ -1,0 +1,317 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { createReadStream } from 'node:fs'
+import { mkdir,mkdtemp,readFile,stat,writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { extname,join,resolve,sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { verifyAssessment } from '../server/assessment-integrity.ts'
+import { climateReviewSignature } from '../server/climate-review-types.ts'
+import { verifySaved } from '../server/evidence.ts'
+
+const require=createRequire(import.meta.url)
+const {chromium}=require(process.env.JINSHA_PLAYWRIGHT_MODULE || 'playwright-core')
+const root=fileURLToPath(new URL('../',import.meta.url))
+const scratch=await mkdtemp(join(tmpdir(),'jinsha-public-browser-'))
+const output=resolve(process.env.JINSHA_BROWSER_OUTPUT || join(scratch,'evidence'))
+const web=join(scratch,'web'),mount='/jinsha2026/'
+await mkdir(output,{recursive:true})
+let service,browser,staticServer,page,serviceLog=''
+const report={mode:'GitHub Pages subpath with no API server',mount,externalHttps:'blocked',checks:[],screenshots:[],errors:[],staticApiRequests:[]}
+const shot=async name=>{const file='public-'+name+'.png';await page.screenshot({path:join(output,file)});report.screenshots.push(file)}
+const endpoint='/api/ecology/assess?scope=station:shigu&year=2025&scenario=baseline'
+const pairedEndpoint=endpoint+'&compareYear=2020'
+const draft={stationIds:['shigu'],year:2025,field:'precipitation',value:913,source:'公开浏览器回归临时资料',reason:'仅在隔离浏览器验证持久化与撤销，非真实观测。'}
+
+async function api(target,path,body) {
+  return target.evaluate(async ({path,body})=>{
+    const response=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    return {status:response.status,data:await response.json()}
+  },{path,body})
+}
+async function read(target,path) {const result=await api(target,path);assert.equal(result.status,200,result.data.error);return result.data}
+async function open(target,query) {
+  await target.goto(new URL('?online=0&model=0&'+query,report.origin).href,{waitUntil:'domcontentloaded'})
+  await target.waitForFunction(()=>document.documentElement.dataset.jinshaMode==='public' && document.querySelector('.workbench'))
+  assert.equal((await read(target,'/api/health')).engine,'browser')
+}
+async function reload(target) {
+  await target.reload({waitUntil:'domcontentloaded'})
+  await target.locator('.workbench').waitFor()
+}
+async function stopService() {
+  if(service && service.exitCode===null && service.signalCode===null){const closed=once(service,'exit');service.kill();await closed}
+  service=undefined
+}
+async function startExport() {
+  const probe=createServer().listen(0,'127.0.0.1');await once(probe,'listening')
+  const port=probe.address().port;await new Promise(resolve=>probe.close(resolve))
+  const origin='http://127.0.0.1:'+port
+  service=spawn(process.execPath,['server/index.ts'],{cwd:root,windowsHide:true,stdio:['ignore','pipe','pipe'],env:{...process.env,
+    JINSHA_WORKBENCH_PORT:String(port),JINSHA_WORKBENCH_STATE:join(scratch,'workflow.sqlite'),JINSHA_WORKBENCH_RUNTIME:join(scratch,'runtime'),
+    JINSHA_LIVE_UPDATES:'off',JINSHA_AGENT_MODEL:'off',JINSHA_WEB_ORIGIN:'',JINSHA_WEB_PROXY_SECRET:''}})
+  service.stdout.on('data',value=>{serviceLog+=value});service.stderr.on('data',value=>{serviceLog+=value})
+  await new Promise((resolve,reject)=>{
+    const timeout=setTimeout(()=>reject(new Error('Export source did not start: '+serviceLog)),20000)
+    const ready=()=>{if(serviceLog.includes(origin)){clearTimeout(timeout);resolve()}}
+    service.stdout.on('data',ready);service.once('exit',code=>{clearTimeout(timeout);reject(new Error('Export source exited '+code+': '+serviceLog))});ready()
+  })
+  console.log('Exporting the current product for public-browser regression.')
+  const exporter=spawn(process.execPath,['scripts/export_web.mjs','--origin',origin,'--output',web],{cwd:root,windowsHide:true,stdio:['ignore','pipe','pipe']})
+  let log='';exporter.stdout.on('data',value=>{log+=value});exporter.stderr.on('data',value=>{log+=value})
+  const [code]=await once(exporter,'exit')
+  await writeFile(join(output,'public-export.log'),log)
+  assert.equal(code,0,'Static export failed: '+log)
+  await stopService()
+  const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json',
+    '.geojson':'application/geo+json','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.tif':'image/tiff','.gz':'application/gzip','.woff2':'font/woff2'}
+  staticServer=createServer(async(request,response)=>{
+    try {
+      const path=new URL(request.url,'http://localhost').pathname
+      if(path.startsWith('/api/'))report.staticApiRequests.push({method:request.method,path})
+      if(!['GET','HEAD'].includes(request.method)){response.writeHead(405).end();return}
+      if(!path.startsWith(mount)){response.writeHead(404).end();return}
+      const relative=decodeURIComponent(path.slice(mount.length)) || 'index.html'
+      const file=resolve(web,relative)
+      if(!file.startsWith(resolve(web)+sep) || relative.includes('\\') || relative.includes('\0')){response.writeHead(404).end();return}
+      const metadata=await stat(file)
+      if(!metadata.isFile()){response.writeHead(404).end();return}
+      response.writeHead(200,{'Content-Type':mime[extname(file)] || 'application/octet-stream','Content-Length':metadata.size,'Cache-Control':'no-store'})
+      if(request.method==='HEAD')response.end();else createReadStream(file).on('error',()=>response.destroy()).pipe(response)
+    } catch {response.writeHead(404).end()}
+  }).listen(0,'127.0.0.1')
+  await once(staticServer,'listening')
+  report.origin='http://127.0.0.1:'+staticServer.address().port+mount
+  report.release=JSON.parse(await readFile(join(web,'RELEASE.json'),'utf8'))
+}
+
+try {
+  await startExport()
+  browser=await chromium.launch({headless:true,...(process.env.JINSHA_CHROME?{executablePath:process.env.JINSHA_CHROME}:{}),
+    args:['--no-proxy-server','--use-angle=swiftshader','--enable-webgl','--ignore-gpu-blocklist']})
+  const context=await browser.newContext({viewport:{width:1424,height:900},acceptDownloads:true})
+  await context.route('https://**/*',route=>route.abort())
+  const attach=target=>{target.setDefaultTimeout(25000);target.on('pageerror',error=>report.errors.push(error.stack ?? error.message));return target}
+  page=attach(await context.newPage())
+  await open(page,'scene=methods&dataTab=sources&scope=station:shigu&station=shigu&year=2025')
+  const baseline=await read(page,endpoint),baselinePair=await read(page,pairedEndpoint)
+  assert.equal(await verifyAssessment(baseline),true)
+  assert.deepEqual(await read(page,'/api/ecology/amendments'),{revision:0,entries:[]})
+  await page.getByRole('button',{name:'区域修正与复核',exact:true}).click()
+  const editor=page.locator('.global-agent:visible'),form=editor.locator('.eco-form:visible')
+  await form.getByRole('button',{name:'预览修正',exact:true}).waitFor()
+  for(const checkbox of await form.getByRole('checkbox').all())await checkbox.uncheck()
+  await form.getByRole('checkbox',{name:'石鼓',exact:true}).check()
+  await form.getByRole('combobox',{name:'修正指标',exact:true}).selectOption('precipitation')
+  await form.getByRole('combobox').nth(1).selectOption('2025')
+  await form.getByLabel('修正值（mm）',{exact:true}).fill(String(draft.value))
+  await form.getByLabel('来源',{exact:true}).fill(draft.source)
+  await form.getByLabel('修正理由',{exact:true}).fill(draft.reason)
+  await form.getByRole('button',{name:'预览修正',exact:true}).click()
+  await editor.locator('.eco-preview').waitFor()
+  assert.match(await editor.locator('.eco-preview').textContent(),/913/)
+  await editor.getByRole('button',{name:'确认写入',exact:true}).click()
+  await editor.getByRole('status').filter({hasText:'已记录修正'}).waitFor()
+  let changed=await read(page,endpoint)
+  assert.equal(changed.stations[0].inputs.precip,913)
+  assert.equal(changed.stations[0].inputs.climate.precip.correction.source,draft.source)
+  assert.notEqual(changed.run.sha256,baseline.run.sha256)
+  assert.equal(await verifyAssessment(changed),true)
+  await shot('correction-confirmed')
+  for(const [year,value] of [[2025,12.75],[2020,10.25]]) {
+    const history=await read(page,'/api/ecology/amendments')
+    assert.equal((await api(page,'/api/ecology/amendments',{...draft,field:'temperature',year,value,revision:history.revision})).status,201)
+  }
+  changed=await read(page,endpoint)
+  const pair=await read(page,pairedEndpoint)
+  assert.equal(changed.stations[0].inputs.temp,12.75)
+  assert.equal(pair.stations[0].inputs.temp,12.75)
+  assert.equal(pair.comparison.stations[0].inputs.temp,10.25)
+  assert.notEqual(pair.run.sha256,baselinePair.run.sha256)
+  assert.equal(await verifyAssessment(pair),true)
+  for(const [metric,value] of [['temperature',12.75],['precipitation',913]]) {
+    assert.equal((await read(page,'/api/series?station=shigu&metric='+metric+'&from=2025&to=2025')).values[0].value,value)
+    assert.equal((await read(page,'/api/monitoring/annual?metric='+metric+'&year=2025')).values.shigu,value)
+  }
+  assert.equal((await read(page,'/api/monitoring/annual?metric=eei&year=2025')).values.shigu,changed.stations[0].metrics.eei)
+  const agent=await api(page,'/api/ecology/agent',{prompt:'石鼓2025年的气温和降水各是多少？',scope:'station:shigu',year:2025,scenario:'baseline'})
+  assert.equal(agent.status,200)
+  assert.equal(agent.data.results.find(row=>row.metric==='temp').current,12.75)
+  assert.equal(agent.data.results.find(row=>row.metric==='precip').current,913)
+  assert.equal(agent.data.results[0].sha256,changed.run.sha256)
+  await reload(page)
+  assert.equal((await read(page,endpoint)).run.sha256,changed.run.sha256)
+  report.checks.push('Real correction form previews and commits; IndexedDB survives reload; current and comparison assessments, yearly monitoring layers, temperature/precipitation series and agent facts share verified correction hashes.')
+  console.log('Public correction, comparison, monitoring, series and agent checks passed.')
+
+  const observer=attach(await context.newPage()),contender=attach(await context.newPage())
+  await open(observer,'scene=ecology&scope=station:shigu&station=shigu&year=2025')
+  await open(contender,'scene=methods&dataTab=sources&scope=station:shigu&station=shigu&year=2025')
+  await observer.locator('.workspace-metrics strong').first().waitFor()
+  await observer.evaluate(()=>{window.__workspaceChanges=0;window.addEventListener('jinsha-workspace-change',()=>window.__workspaceChanges++)})
+  const revision=(await read(page,'/api/ecology/amendments')).revision
+  const race=await Promise.all([api(page,'/api/ecology/amendments',{...draft,field:'temperature',value:20,revision}),
+    api(contender,'/api/ecology/amendments',{...draft,field:'temperature',value:21,revision})])
+  assert.deepEqual(race.map(value=>value.status).sort(),[201,409])
+  const winner=race.find(value=>value.status===201).data.entries[0]
+  await observer.waitForFunction(()=>window.__workspaceChanges>0)
+  const concurrentReport=await read(page,endpoint)
+  const expectedEei=concurrentReport.summary.means.eei.toLocaleString('zh-CN',{maximumFractionDigits:1})
+  await observer.waitForFunction(expected=>document.querySelector('.workspace-metrics strong')?.textContent===expected,expectedEei)
+  assert.equal(concurrentReport.stations[0].inputs.temp,winner.value)
+  page=observer;await shot('cross-tab-assessment');page=await context.pages().find(target=>target!==observer && target!==contender)
+  await contender.close();await observer.close()
+  report.checks.push('Two real tabs racing at the same revision produce one commit and one 409. BroadcastChannel refreshes a third tab’s rendered assessment without reload.')
+
+  await open(page,'scene=ecology&scope=station:shigu&station=shigu&year=2025')
+  await page.getByRole('button',{name:'保存成果',exact:true}).waitFor({state:'visible'})
+  await page.waitForFunction(()=>![...document.querySelectorAll('button')].find(button=>button.textContent==='保存成果')?.disabled)
+  await page.getByRole('button',{name:'保存成果',exact:true}).click()
+  await page.getByRole('status').filter({hasText:'成果已保存'}).waitFor()
+  await open(page,'scene=results')
+  const evidenceDownload=page.waitForEvent('download')
+  await page.getByRole('button',{name:'完整证据 JSON',exact:true}).click()
+  const evidence=JSON.parse(await readFile(await(await evidenceDownload).path(),'utf8'))
+  assert.equal(await verifySaved(evidence),true)
+  assert.equal(evidence.report.stations[0].inputs.precip,913)
+  assert.equal(evidence.report.stations[0].inputs.temp,winner.value)
+  await writeFile(join(output,'public-correction-evidence.json'),JSON.stringify(evidence,null,2)+'\n')
+  await shot('saved-evidence')
+  await open(page,'scene=methods&dataTab=sources&scope=station:shigu&station=shigu&year=2025')
+  await page.getByRole('button',{name:'区域修正与复核',exact:true}).click()
+  const correctionHistory=editor.locator('details.eco-details').filter({hasText:'修正历史'})
+  await correctionHistory.locator('summary').click()
+  const initialEntry=correctionHistory.locator('li').filter({hasText:draft.reason}).filter({hasText:'913'})
+  await initialEntry.getByRole('button',{name:'撤销此记录',exact:true}).click()
+  await editor.getByRole('status').filter({hasText:'已撤销修正'}).waitFor()
+  let history=await read(page,'/api/ecology/amendments')
+  assert.equal(history.entries.find(row=>row.id===1).reverted,true)
+  for(const entry of history.entries.filter(row=>!row.reverted)) {
+    const reverted=await api(page,'/api/ecology/amendments/'+entry.id+'/revert',{revision:history.revision})
+    assert.equal(reverted.status,200);history=reverted.data
+  }
+  assert.equal((await read(page,endpoint)).run.sha256,baseline.run.sha256)
+  assert.equal((await read(page,pairedEndpoint)).run.sha256,baselinePair.run.sha256)
+  assert.equal(evidence.report.stations[0].inputs.precip,913,'Downloaded evidence remains the original adopted snapshot after undo')
+  report.checks.push('Saved evidence downloads without an external connection, verifies its hash, and retains adopted inputs. Real undo UI plus remaining undo calls restore both original assessment hashes.')
+  console.log('Public cross-tab persistence, saved evidence and undo checks passed.')
+
+  await open(page,'scene=methods&dataTab=field')
+  const field=page.getByRole('region',{name:'现场设备与无人机真实资料导入'})
+  await field.getByRole('button',{name:'手动添加一条记录',exact:true}).click()
+  for(const [label,value] of [['记录号','public-manual-zero'],['对象名称','隔离测试零值'],['观测时间（带时区 ISO）','2025-01-01T08:00:00+08:00'],
+    ['经度 °E','100'],['纬度 °N','28'],['数值（1，缺测留空）','0'],['真实资料来源','PUBLIC-BROWSER-TEST ONLY']])await field.getByLabel(label,{exact:true}).fill(value)
+  await field.getByRole('button',{name:'校验并预览这条记录',exact:true}).click()
+  await field.locator('.field-preview').waitFor()
+  assert.match(await field.locator('.field-preview tbody').textContent(),/ndvi.*0.*1/s)
+  await field.getByLabel('来源与导入说明',{exact:true}).fill('隔离自动化临时测试，不属真实现场记录。')
+  await field.getByRole('button',{name:'确认导入并留痕',exact:true}).click()
+  await page.waitForFunction(async()=>{const state=await(await fetch('/api/field-data')).json();return state.imports.length===1})
+  assert.equal((await read(page,'/api/field-data')).imports[0].records[0].value,0)
+  await reload(page)
+  await field.getByRole('button',{name:'手动添加一条记录',exact:true}).waitFor()
+  assert.equal((await read(page,'/api/field-data')).imports[0].records[0].recordId,'public-manual-zero')
+  const columns='kind,record_id,object_name,observed_at,lon,lat,west,south,east,north,variable,value,unit,source'
+  const valid='sensor,public-csv-zero,隔离CSV零值,2025-02-28T08:00:00+08:00,100,28,,,,,ndvi,0,1,PUBLIC-BROWSER-TEST ONLY'
+  const invalid='sensor,public-csv-invalid,隔离CSV非法日期,2025-02-30T08:00:00+08:00,100,28,,,,,ndvi,0.5,1,PUBLIC-BROWSER-TEST ONLY'
+  const mixed=[columns,valid,invalid].join('\r\n')
+  await field.getByLabel('读取现场资料 CSV',{exact:true}).setInputFiles({name:'mixed-errors.csv',mimeType:'text/csv',buffer:Buffer.from(mixed)})
+  await field.getByRole('button',{name:'预览导入',exact:true}).click()
+  await field.getByRole('alert').filter({hasText:'2025-02-30'}).waitFor()
+  assert.equal(await field.getByRole('button',{name:'确认导入并留痕',exact:true}).isDisabled(),true)
+  const failedPreview=await api(page,'/api/field-data/preview',{csv:mixed})
+  assert.equal((await api(page,'/api/field-data/imports',{csv:mixed,previewHash:failedPreview.data.previewHash,reason:'隔离测试错误批次不得导入'})).status,400)
+  assert.equal((await read(page,'/api/field-data')).imports.length,1)
+  await shot('field-invalid-csv')
+  const missing='sensor,public-csv-missing,隔离CSV缺测,2025-02-28T08:00:00+08:00,100,28,,,,,ndvi,,1,PUBLIC-BROWSER-TEST ONLY'
+  const csv=[columns,valid,missing].join('\r\n')
+  await field.getByLabel('读取现场资料 CSV',{exact:true}).setInputFiles({name:'validated.csv',mimeType:'text/csv',buffer:Buffer.from(csv)})
+  await field.getByRole('button',{name:'预览导入',exact:true}).click()
+  await field.getByText('可新增 2 条',{exact:false}).waitFor()
+  await field.getByLabel('来源与导入说明',{exact:true}).fill('隔离CSV测试：零值与缺测分别保存。')
+  await field.getByRole('button',{name:'确认导入并留痕',exact:true}).click()
+  await page.waitForFunction(async()=>{const state=await(await fetch('/api/field-data')).json();return state.imports.length===2})
+  await reload(page)
+  const imported=await read(page,'/api/field-data')
+  assert.deepEqual(imported.imports[1].records.map(row=>row.value),[0,null])
+  await field.locator('details summary').click()
+  await field.getByText('隔离CSV缺测',{exact:false}).waitFor()
+  await shot('field-persisted')
+  report.checks.push('Real manual and CSV forms preserve zero and missing values separately; invalid calendar rows disable UI submission and reject the whole mixed batch; valid imports survive reload in IndexedDB.')
+  console.log('Public manual and CSV import checks passed.')
+
+  await open(page,'scene=methods&dataTab=methods')
+  await page.getByRole('button',{name:'打开气候核查台账',exact:true}).click()
+  const audit=page.getByRole('region',{name:'气候档案逐项对账'})
+  await audit.getByLabel('筛选气候对账站名或年份',{exact:true}).fill('金江街 2012')
+  await audit.locator('tbody details summary').first().click()
+  await audit.getByRole('button',{name:'核查此对记录',exact:true}).click()
+  const review=audit.getByRole('region',{name:'当前气候记录核查'})
+  for(const [statusValue,reason] of [['explained','隔离浏览器流程测试，测试材料不代表真实订正确认。'],['rejected','隔离浏览器二次核查测试，检查追加历史与来源保留。']]) {
+    await review.getByRole('combobox').selectOption(statusValue)
+    await review.getByLabel('核查署名',{exact:true}).fill('浏览器回归')
+    await review.getByLabel('真实来源（文件、链接或记录号）',{exact:true}).fill('PUBLIC-BROWSER-TEST ONLY')
+    await review.getByLabel('核查说明',{exact:true}).fill(reason)
+    await review.getByRole('button',{name:'保存核查标注并留痕',exact:true}).click()
+    await review.getByText(statusValue==='explained'?'#1 · 已解释':'#2 · 退回核查',{exact:false}).waitFor()
+  }
+  const journal=await read(page,'/api/ecology/climate-reviews')
+  assert.equal(journal.revision,2);assert.equal(journal.entries[1].previousId,1)
+  assert.deepEqual(journal.entries.map(row=>row.status),['explained','rejected'])
+  const reconciliation=await read(page,'/api/ecology/climate-reconciliation')
+  const sourcePair=reconciliation.records.find(row=>row.station==='金江街' && row.year===2012)
+  assert.equal(journal.entries[0].recordSignature,climateReviewSignature(sourcePair))
+  const stale=await api(page,'/api/ecology/climate-reviews',{...journal.entries[1],revision:journal.revision,recordSignature:'expired-signature'})
+  assert.equal(stale.status,409);assert.equal((await read(page,'/api/ecology/climate-reviews')).revision,2)
+  assert.equal((await read(page,endpoint)).run.sha256,baseline.run.sha256)
+  const reviewDownload=page.waitForEvent('download')
+  await audit.getByRole('button',{name:'导出核查记录 JSON',exact:true}).click()
+  const exportedReviews=JSON.parse(await readFile(await(await reviewDownload).path(),'utf8'))
+  assert.deepEqual(exportedReviews.journal,journal)
+  await review.scrollIntoViewIfNeeded();await shot('climate-review-history')
+  await reload(page)
+  assert.deepEqual(await read(page,'/api/ecology/climate-reviews'),journal)
+  report.checks.push('Real climate review form appends both statuses with reviewer, source and prior-entry linkage; outdated record signatures return 409; history survives reload, downloads intact and does not change assessment hashes.')
+
+  await open(page,'scene=methods&dataTab=remote')
+  await page.getByRole('link',{name:'NDVI GeoTIFF',exact:true}).waitFor()
+  const rasterUrl=await page.getByRole('link',{name:'NDVI GeoTIFF',exact:true}).getAttribute('href')
+  assert.ok(rasterUrl.startsWith(report.origin+'remote-sensing/'))
+  const rasterDownload=page.waitForEvent('download')
+  await page.getByRole('link',{name:'NDVI GeoTIFF',exact:true}).click()
+  const raster=await readFile(await(await rasterDownload).path())
+  assert.ok(raster.length>1000);assert.ok(raster.subarray(0,4).equals(Buffer.from([73,73,42,0])) || raster.subarray(0,4).equals(Buffer.from([77,77,0,42])))
+  await page.waitForFunction(()=>document.querySelector('.remote-map img')?.naturalWidth>0)
+  await shot('remote-same-origin')
+  const isolated=await browser.newContext({viewport:{width:1424,height:900}})
+  await isolated.route('https://**/*',route=>route.abort())
+  const clean=attach(await isolated.newPage())
+  await open(clean,'scene=methods&dataTab=field')
+  assert.deepEqual(await read(clean,'/api/ecology/amendments'),{revision:0,entries:[]})
+  assert.deepEqual(await read(clean,'/api/field-data'),{revision:0,imports:[]})
+  assert.deepEqual(await read(clean,'/api/ecology/climate-reviews'),{revision:0,entries:[]})
+  assert.equal((await read(clean,endpoint)).run.sha256,baseline.run.sha256)
+  assert.equal(await clean.evaluate(()=>localStorage.getItem('jinsha-evidence-v1')),null)
+  await isolated.close()
+  assert.deepEqual(report.staticApiRequests,[],'No browser API call may depend on the stopped Node service or a static-host API fallback')
+  assert.deepEqual(report.errors,[],'No uncaught browser runtime exception')
+  report.checks.push('Packaged preview and actual GeoTIFF download work at the Pages subpath with external HTTPS blocked. A fresh browser context has no imported records, review history, corrections or saved evidence.')
+  report.passed=true
+  await context.close()
+  console.log('Public browser regression passed. Evidence: '+output)
+} catch(error) {
+  report.passed=false;report.failure=error.stack ?? error.message
+  if(page && !page.isClosed())await shot('failure').catch(()=>{})
+  throw error
+} finally {
+  await writeFile(join(output,'public-browser-report.json'),JSON.stringify(report,null,2)+'\n')
+  await writeFile(join(output,'public-source-service.log'),serviceLog)
+  await browser?.close()
+  await stopService()
+  if(staticServer){staticServer.closeAllConnections();await new Promise(resolve=>staticServer.close(resolve))}
+  // Retain isolated exports and evidence so failures remain inspectable after the process exits.
+  console.log('Public browser scratch: '+scratch)
+}

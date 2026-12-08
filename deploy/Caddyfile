@@ -1,0 +1,17 @@
+{$JINSHA_WEB_ORIGIN} {
+	basic_auth {
+		{$JINSHA_BASIC_USER} {$JINSHA_BASIC_PASSWORD_HASH}
+	}
+	header {
+		-Server
+		Referrer-Policy same-origin
+		X-Content-Type-Options nosniff
+	}
+	encode zstd gzip
+	reverse_proxy workbench:8732 {
+		header_up Host {hostport}
+		header_up X-Forwarded-Proto https
+		header_up X-Jinsha-Proxy-Token {$JINSHA_WEB_PROXY_SECRET}
+		header_up -Authorization
+	}
+}

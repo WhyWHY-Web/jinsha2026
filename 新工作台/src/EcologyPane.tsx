@@ -248,11 +248,17 @@ function RegionAmendment({ stations, ecology, preset, afterWrite }: {
     value:preset?.value == null ? '' : String(preset.value), source:'', reason:'',
   })
   const [history,setHistory] = useState<AmendmentHistory | null>(null)
+  const [historyVersion,setHistoryVersion] = useState(0)
   const [preview,setPreview] = useState<SavedPreview | null>(null)
   const [busy,setBusy] = useState(false)
   const [notice,setNotice] = useState('')
   const [error,setError] = useState('')
   const assessmentStations = eligibleIds
+  useEffect(()=>{
+    const changed=()=>{setHistoryVersion(value=>value+1);setPreview(null)}
+    window.addEventListener('jinsha-workspace-change',changed)
+    return ()=>window.removeEventListener('jinsha-workspace-change',changed)
+  },[])
   useEffect(()=>{
     if(!preset?.scope || preset.stationId || regionInitialized.current || !eligibleIds.length)return
     regionInitialized.current=true;setDraft(current=>({...current,stationIds:eligibleIds}))
@@ -263,7 +269,7 @@ function RegionAmendment({ stations, ecology, preset, afterWrite }: {
       .then(data=>{ if (!controller.signal.aborted) setHistory(data) })
       .catch(problem=>{ if (!controller.signal.aborted) setError(String(problem?.message ?? problem)) })
     return () => controller.abort()
-  }, [])
+  }, [historyVersion])
   function update(item: Partial<DraftValues>) {
     setPreview(null)
     setNotice('')
@@ -312,6 +318,7 @@ function RegionAmendment({ stations, ecology, preset, afterWrite }: {
     finally { setBusy(false) }
   }
   return <>
+    {document.documentElement.dataset.jinshaMode==='public' && <p className="eco-note">修正保存在当前浏览器，刷新后保留；其他电脑使用各自的修订。请导出完整评估证据留存采用值与来源。</p>}
     <form className="eco-form" onSubmit={previewEdit}>
       <fieldset disabled={busy}>
         <legend>应用站点 · 已选 {draft.stationIds.length}</legend>
@@ -505,7 +512,6 @@ function ResearchEvidence({ ecology,initialOpen=false }: { ecology:EcologyState;
 }
 
 export function EcologyPane({ side, ecology, stations = noStations, onSelectStation, onOpenData,onShowAssessment,onRefreshData,onDataChanged,onViewCommand,taskControls,agentView }: PaneProps) {
-  const canAmend = document.documentElement.dataset.jinshaMode !== 'public'
   const [editOpen,setEditOpen] = useState(side==='correction')
   const [preset,setPreset] = useState<EditorPreset | null>(null)
   const [editVersion,setEditVersion] = useState(0)
@@ -532,7 +538,7 @@ export function EcologyPane({ side, ecology, stations = noStations, onSelectStat
       if(action.region!==undefined)ecology.setRegion(action.region)
     }
     if (action.type==='showStation' || action.type==='showAssessment') onShowAssessment?.()
-    if (action.type === 'draftAmendment' && canAmend) {
+    if (action.type === 'draftAmendment') {
       if(action.scope && !action.stationId)ecology.setScope(action.scope)
       setPreset(action)
       setEditVersion(current=>current+1)
@@ -571,12 +577,10 @@ export function EcologyPane({ side, ecology, stations = noStations, onSelectStat
   return <>
     {side==='right' && <ResearchEvidence ecology={ecology}/>}
     {side==='right' && focused && <StationEvidence station={focused}/>}
-    {side!=='correction' && <ResearchAgent ecology={ecology} onAction={applyAction} canAmend={canAmend} view={agentView}/>}
+    {side!=='correction' && <ResearchAgent ecology={ecology} onAction={applyAction} canAmend view={agentView}/>}
     {(side!=='assistant' || editOpen) && <EcologyCard title="区域数据修正">
-      {canAmend ? <>
         <button className="eco-text-button" type="button" onClick={()=>setEditOpen(!editOpen)} aria-expanded={editOpen}>{editOpen ? '收起修正表单' : '打开修正与历史'}</button>
         {editOpen && <RegionAmendment key={editVersion} ecology={ecology} stations={stations} preset={preset} afterWrite={()=>{ecology.refresh();onDataChanged?.()}}/>}
-      </> : <p className="eco-note">数据修正请使用桌面版。</p>}
     </EcologyCard>}
   </>
 }

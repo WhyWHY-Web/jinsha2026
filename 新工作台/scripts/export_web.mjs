@@ -173,9 +173,13 @@ await Promise.all([
   saveJson('source/basin/jinsha_basin.geojson',await readJson(join(source,'basin','jinsha_basin.geojson'))),
 ])
 
-for (const name of ['public-api.js','snapshot-io.js']) await copyFile(join(workbench,'public-export',name),'runtime',name)
+for (const name of ['public-api.js','snapshot-io.js','browser-state.js','browser-workflow.js','browser-records.js']) await copyFile(join(workbench,'public-export',name),'runtime',name)
 const browserIo = [['node:fs/promises','./snapshot-io.js'],['node:path','./snapshot-io.js']]
 await browserModule('assessment-integrity',[])
+await browserModule('workflow-core',[])
+await browserModule('climate-review-types',[])
+await browserModule('field-core',[['./workflow-core.ts','./workflow-core.js']])
+await browserModule('climate-review-core',[['./workflow-core.ts','./workflow-core.js'],['./climate-review-types.ts','./climate-review-types.js']])
 await browserModule('ecology',[...browserIo,['./assessment-integrity.ts','./assessment-integrity.js']])
 await browserModule('forecast-model',[])
 await browserModule('scientific',browserIo)
@@ -185,7 +189,9 @@ await browserModule('agent',[
   [/process\.env\.JINSHA_AGENT_MODEL\s*\?\?\s*"[^"]+"/g,'"off"'],
 ])
 await save(join(output,'.nojekyll'),'')
-const sourceFiles=['package.json','package-lock.json','server/ecology.ts','server/assessment-integrity.ts','server/agent.ts','server/agent-knowledge.ts','server/agent-sources.ts','server/forecast-model.ts',
+const sourceFiles=['package.json','package-lock.json','scripts/export_web.mjs','server/ecology.ts','server/assessment-integrity.ts','server/agent.ts','server/agent-knowledge.ts','server/agent-sources.ts','server/forecast-model.ts',
+  'server/workflow-core.ts','server/field-core.ts','server/climate-review-core.ts','server/climate-review-types.ts',
+  ...(await readdir(join(workbench,'public-export'))).map(file=>'public-export/'+file),
   ...(await readdir(join(workbench,'src'),{withFileTypes:true})).filter(entry=>entry.isFile()).map(entry=>'src/'+entry.name)]
 sourceFiles.push('public/remote-sensing/manifest.json')
 sourceFiles.push(...(await readdir(join(workbench,'public','nearby','v1'))).map(file=>'public/nearby/v1/'+file))
@@ -193,7 +199,7 @@ const sourceHashes=Object.fromEntries(await Promise.all(sourceFiles.map(async fi
 const commit=spawnSync('git',['rev-parse','HEAD'],{cwd:workbench,encoding:'utf8'})
 const status=spawnSync('git',['status','--porcelain','--','.'],{cwd:workbench,encoding:'utf8'})
 await save(join(output,'RELEASE.json'),JSON.stringify({product:'金沙江生态研究工作台',version:(await readJson(join(workbench,'package.json'))).version,
-  mode:'read-only-snapshot',builtAt:new Date().toISOString(),gitCommit:commit.status===0?commit.stdout.trim():null,
+  mode:'browser-workspace',builtAt:new Date().toISOString(),gitCommit:commit.status===0?commit.stdout.trim():null,
   sourceDirty:status.status===0?Boolean(status.stdout.trim()):null,sourceHashes},null,2))
 await save(join(output,'SOURCES.txt'),['Satellite base: NASA EOSDIS GIBS, BlueMarble_ShadedRelief_Bathymetry (Visible Earth).',
   'Coverage: 97.6 E to 105.4 E; 25.9 N to 32.5 N. WMS Web Mercator subset; feathered edges.',
@@ -205,4 +211,4 @@ await save(join(output,'SOURCES.txt'),['Satellite base: NASA EOSDIS GIBS, BlueMa
   'EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024), CC BY-NC-SA 4.0.',
   'Non-commercial research distribution: https://cloudless.eox.at/license-non-commercial',
 ].join('\n')+'\n')
-console.log('Public read-only snapshot: '+output)
+console.log('Public browser workspace: '+output)

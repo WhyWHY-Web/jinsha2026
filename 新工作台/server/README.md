@@ -6,6 +6,8 @@
 
 默认监听 http://127.0.0.1:8732。环境变量 JINSHA_WORKBENCH_PORT 可指定端口。源目录默认是同一项目的「系统」，也可用 JINSHA_WORKBENCH_SOURCE 指向另一份原始档案。「新工作台/dist」有 Vite 构建时，同一个服务也提供应用页面。
 
+完整网页版的服务器配置见 [部署说明](../../deploy/README.md)。只有显式设置固定 `JINSHA_WEB_ORIGIN=https://域名` 和独立的 64 位十六进制 `JINSHA_WEB_PROXY_SECRET` 才监听所有容器网卡；此时每个请求必须通过已鉴权的 HTTPS 反向代理，匹配 Host、HTTPS 转发头与内部密钥，写入还必须带相同 Origin。配套 Caddy 对整个站点与 API 统一登录保护，Node 端口不映射到宿主机。部署使用独立持久卷，研究组成员共享同一个项目状态；没有个人账号或多租户隔离。未配置线上模式时保留原有本机访问边界。
+
 | 路径 | 返回内容 |
 | --- | --- |
 | /api/health | 本地服务与站点台账可用状态 |

@@ -13,6 +13,11 @@ export function ClimateReconciliationPanel() {
   const [search,setSearch]=useState(''),[filter,setFilter]=useState('all'),[page,setPage]=useState(0),[selected,setSelected]=useState('')
   const [draft,setDraft]=useState<Draft>({status:'pending',reviewer:'',source:'',reason:''})
   useEffect(()=>{
+    const changed=()=>setRetry(value=>value+1)
+    window.addEventListener('jinsha-workspace-change',changed)
+    return ()=>window.removeEventListener('jinsha-workspace-change',changed)
+  },[])
+  useEffect(()=>{
     const controller=new AbortController()
     const read=async(path:string)=>{
       const response=await fetch(path,{signal:controller.signal,cache:'no-store'})
@@ -26,7 +31,7 @@ export function ClimateReconciliationPanel() {
   },[retry])
   if(error)return <p role="alert">{error}<button type="button" onClick={()=>{setError('');setRetry(n=>n+1)}}>重试气候对账</button></p>
   if(!data || !reviews)return <p role="status">正在读取两套气候档案与核查历史…</p>
-  const audit=data,journal=reviews,readOnly=journal.readOnly || document.documentElement.dataset.jinshaMode==='public'
+  const audit=data,journal=reviews,readOnly=journal.readOnly
   const latest=new Map(journal.entries.map(entry=>[climateReviewKey(entry),entry]))
   const status=(row:typeof audit.records[number]):ClimateReviewStatus=>{
     const entry=latest.get(climateReviewKey(row))
@@ -65,7 +70,7 @@ export function ClimateReconciliationPanel() {
     <p>同站同年 {audit.summary.paired} 对 · 气温差超过 1°C：{audit.summary.tempOverOneDegree} 对 · 已解释 {count('explained')} · 待核实 {count('pending')} · 退回核查 {count('rejected')}</p>
     <p>{audit.note}</p><p>核查标注保存人工解释与材料引用，不代表模型已经校准，不会自动选用另一份数值。</p>
     <p>{audit.sources.ledger.file} · {audit.sources.ledger.source} · {audit.sources.ledger.version}；{audit.sources.annual.file} · 版本随每条年度记录登记。模型 {audit.method}</p>
-    {readOnly && <p>公开快照仅供对账；核查留痕请打开本机工作台。已保存的本机核查记录不会随公开站发布上传。</p>}
+    {document.documentElement.dataset.jinshaMode==='public' && <p>核查记录保存在当前浏览器，刷新后保留。可导出核查 JSON 留存全部历史与来源。</p>}
     <label>筛选气候对账站名或年份<input value={search} onChange={event=>{setSearch(event.target.value);setPage(0)}}/></label>
     <label>筛选气候核查状态<select value={filter} onChange={event=>{setFilter(event.target.value);setPage(0)}}><option value="all">全部状态</option>{Object.entries(climateReviewNames).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
     <button type="button" onClick={csv}>导出气候对账 CSV（{rows.length} 对）</button>

@@ -23,6 +23,7 @@ import { createFieldDataStore } from './field-data.ts';
 import { createClimateReviewStore } from './climate-review.ts';
 import { serveModelTerrain,createTerrainReader } from './model-terrain.ts';
 import { verifySaved } from './evidence.ts';
+import { createWebAccess } from './web-access.ts';
 import type { SavedRun } from '../src/saved-runs.ts';
 
 const workbenchRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -30,8 +31,9 @@ const sourceRoot = process.env.JINSHA_WORKBENCH_SOURCE || fileURLToPath(new URL(
 const sourceData = join(sourceRoot, "data");
 const frontDist = join(workbenchRoot, "dist");
 const newData = join(workbenchRoot, "data");
-const host = "127.0.0.1";
 const port = Number(process.env.JINSHA_WORKBENCH_PORT || 8732);
+const webAccess = createWebAccess(process.env,port);
+const host = webAccess.host;
 const statePath = process.env.JINSHA_WORKBENCH_STATE || join(newData, "ecology-workflow.sqlite");
 const runtimeRoot = process.env.JINSHA_WORKBENCH_RUNTIME || join(dirname(statePath),"live-data");
 const readTerrain=createTerrainReader(join(runtimeRoot,'terrain-cache'));
@@ -248,7 +250,7 @@ async function sendFile(request: IncomingMessage, response: ServerResponse, path
   if (!entry?.isFile()) return false;
   const modified = entry.mtime.toUTCString();
   response.setHeader("Last-Modified", modified);
-  response.setHeader("Cache-Control", cacheSeconds ? "public, max-age=" + cacheSeconds : "no-cache");
+  response.setHeader("Cache-Control", cacheSeconds ? (webAccess.origin?'private':'public')+", max-age=" + cacheSeconds : "no-cache");
   if (request.headers["if-modified-since"] === modified) {
     response.writeHead(304);
     response.end();
@@ -357,11 +359,6 @@ function evidenceDatabase() {
 async function api(request: IncomingMessage, response: ServerResponse, url: URL) {
   const path = url.pathname;
   if (request.method === "POST") {
-    const origin = request.headers.origin;
-    const localOrigins = [`http://127.0.0.1:${port}`, `http://localhost:${port}`];
-    if (origin && !localOrigins.includes(origin) && !/^http:\/\/(?:127\.0\.0\.1|localhost):517[3-9]$/.test(origin)) {
-      throw new WorkflowError("请从本机工作台提交请求", 403);
-    }
     if (path === '/api/evidence') {
       const body=await readJsonBody(request,8_100_000);
       const db=evidenceDatabase();
@@ -749,13 +746,13 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
 
 createServer(async (request, response) => {
   response.setHeader("X-Content-Type-Options", "nosniff");
-  const requestHost = request.headers.host;
-  if (requestHost && ![`${host}:${port}`, `localhost:${port}`, host, "localhost"].includes(requestHost)) {
-    reply(request,response,403,{error:"仅接受本机工作台访问"});
+  const rejected=webAccess.reject(request);
+  if (rejected) {
+    reply(request,response,403,{error:rejected});
     return;
   }
   const origin = request.headers.origin;
-  if (origin && (/^http:\/\/(?:localhost|127\.0\.0\.1):517[3-9]$/.test(origin)
+  if (!webAccess.origin && origin && (/^http:\/\/(?:localhost|127\.0\.0\.1):517[3-9]$/.test(origin)
     || origin === process.env.JINSHA_WORKBENCH_ORIGIN)) {
     response.setHeader("Access-Control-Allow-Origin", origin);
     response.setHeader("Vary", "Origin");
@@ -795,6 +792,7 @@ createServer(async (request, response) => {
       return;
     }
     if (path === "/" && await sendFile(request, response, join(frontDist, "index.html"))) return;
+    if (path === "/RELEASE.json" && await sendFile(request,response,join(frontDist,'RELEASE.json'))) return;
     if (/^\/assets\/[a-zA-Z0-9_.-]+$/.test(path) && await sendFile(request, response, resolve(frontDist, "." + path), 3600)) return;
     if (path === "/") {
       reply(request, response, 200, { service: "金沙江生态工作台", api: "/api/dashboard" });
@@ -812,5 +810,5 @@ createServer(async (request, response) => {
     }
   }
 }).listen(port, host, () => {
-  console.log("金沙江工作台数据服务 http://" + host + ":" + port);
+  console.log("金沙江工作台数据服务 http://" + host + ":" + port+(webAccess.origin?' · 已限制线上入口 '+webAccess.origin:''));
 });

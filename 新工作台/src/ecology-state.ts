@@ -43,6 +43,11 @@ export function useEcology(active: boolean, selectedStationId?: string | null, i
   const [rseiCompareYear,setRseiCompareYear] = useState(initial?.rseiCompareYear ?? '')
   const [rseiMask,setRseiMask]=useState(initial?.rseiMask ?? 'common')
   const [revision,setRevision] = useState(0)
+  useEffect(()=>{
+    const changed=()=>setRevision(value=>value+1)
+    window.addEventListener('jinsha-workspace-change',changed)
+    return ()=>window.removeEventListener('jinsha-workspace-change',changed)
+  },[])
   const options = useEcologyRequest<EcologyOptions>(active ? '/api/ecology/options' : null, revision)
   const activeScope = scope
   const query = new URLSearchParams({ scope:activeScope, scenario })

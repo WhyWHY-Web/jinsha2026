@@ -13,12 +13,14 @@
     "test:workflow": "node tools/verify_workflow.mjs",
     "test:terrain": "node tools/verify_basin_model.mjs",
     "test:browser": "node tools/verify_nearby_browser.mjs",
+    "test:browser-public": "node tools/verify_public_browser.mjs",
+    "test:web": "node tools/verify_browser_workflow.mjs && node tools/verify_browser_records.mjs && node tools/verify_web_access.mjs",
     "test:live": "node tools/verify_live.mjs",
     "test:research": "node tools/verify_research.mjs",
     "test:first-batch": "node tools/verify_first_batch.mjs",
     "test:validation": "node tools/verify_reference_validation.mjs && node tools/verify_learning_validation.mjs && node tools/verify_model_experiments.mjs && node tools/verify_climate_review.mjs && node tools/verify_freshness_summary.mjs",
     "test:remote": "node tools/verify_remote.mjs && node tools/verify_field_data.mjs",
-    "test": "npm run test:validation && node tools/verify_first_batch.mjs && node tools/verify_learning_agent.mjs && node tools/verify_agent_tasks.mjs && node tools/verify_terrain_cache.mjs && node tools/verify_dashboard_charts.mjs && node tools/verify_dashboard.mjs && node tools/verify_monitoring.mjs && node tools/verify_live.mjs && node tools/verify_research.mjs && node tools/verify_view_query.mjs && node tools/verify_warning.mjs && node tools/verify_workflow.mjs && node tools/verify_basin_model.mjs",
+    "test": "npm run test:validation && npm run test:web && node tools/verify_first_batch.mjs && node tools/verify_learning_agent.mjs && node tools/verify_agent_tasks.mjs && node tools/verify_terrain_cache.mjs && node tools/verify_dashboard_charts.mjs && node tools/verify_dashboard.mjs && node tools/verify_monitoring.mjs && node tools/verify_live.mjs && node tools/verify_research.mjs && node tools/verify_view_query.mjs && node tools/verify_warning.mjs && node tools/verify_workflow.mjs && node tools/verify_basin_model.mjs",
     "export:web": "tsc --noEmit && node scripts/export_web.mjs"
   },
   "dependencies": {

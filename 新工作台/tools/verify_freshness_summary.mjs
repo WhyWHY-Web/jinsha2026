@@ -35,9 +35,10 @@ async function publicFixture(withSummary=true) {
     return Object.hasOwn(fixtures,path)?new Response(JSON.stringify(fixtures[path]),{status:200}):new Response('',{status:404})
   }}
   const io=await new AsyncFunction('window',ioCode+'\nreturn {readFile};')(window)
-  await new AsyncFunction('window','document','location','readFile','forecastUsable','snapshotLiveStatus','runEcologyAgent',apiCode)(
+  await new AsyncFunction('window','document','location','readFile','forecastUsable','snapshotLiveStatus','runEcologyAgent','createBrowserWorkflow','createBrowserRecords',apiCode)(
     window,{baseURI:'https://fixture.test/jinsha2026/'},{origin:'https://fixture.test'},io.readFile,forecastUsable,snapshotLiveStatus,
-    async(_input,context)=>({mode:'local',answer:JSON.stringify(await context.readStatus()),evidence:[]})
+    async(_input,context)=>({mode:'local',answer:JSON.stringify(await context.readStatus()),evidence:[]}),
+    ()=>({snapshot:async()=>({overrides:()=>({})})}),()=>({fieldData:{},climateReviews:{}})
   )
   const request=async(path,body)=>{const response=await window.fetch(path,body?{method:'POST',body:JSON.stringify(body)}:undefined);assert.equal(response.status,200);return response.json()}
   return {calls,request}

@@ -1,0 +1,76 @@
+name: Check online deployment image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'deploy/**'
+      - '新工作台/**'
+      - '系统/data/**'
+      - '.github/workflows/check-online-deployment.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jinsha-online-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build the full service image
+        run: docker build --build-arg GIT_COMMIT="$GITHUB_SHA" -f deploy/Dockerfile -t jinsha-online:test .
+      - name: Start an isolated project without automatic source collection
+        run: |
+          secret=$(openssl rand -hex 32)
+          echo "::add-mask::$secret"
+          echo "JINSHA_WEB_PROXY_SECRET=$secret" >> "$GITHUB_ENV"
+          docker run -d --name jinsha-online-smoke --read-only \
+            --tmpfs /tmp:size=512m,mode=1777 \
+            -e JINSHA_WEB_ORIGIN=https://jinsha.example.org \
+            -e JINSHA_WEB_PROXY_SECRET="$secret" \
+            -e JINSHA_LIVE_UPDATES=off \
+            -v jinsha-online-smoke-state:/var/lib/jinsha jinsha-online:test
+          for attempt in {1..30}; do
+            if docker exec jinsha-online-smoke node /app/deploy/healthcheck.mjs; then
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+      - name: Verify protected routes, release SHA, data and Python processor
+        run: |
+          docker exec -i -e EXPECTED_COMMIT="$GITHUB_SHA" jinsha-online-smoke node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import { request } from 'node:http'
+          const trusted={Host:'jinsha.example.org','X-Forwarded-Proto':'https','X-Jinsha-Proxy-Token':process.env.JINSHA_WEB_PROXY_SECRET}
+          const call=(path,headers=trusted,method='GET')=>new Promise((resolve,reject)=>{
+            const req=request({host:'127.0.0.1',port:8732,path,headers,method},res=>{
+              let body='';res.setEncoding('utf8');res.on('data',chunk=>{body+=chunk});res.on('end',()=>{try{resolve({status:res.statusCode,data:JSON.parse(body)})}catch(error){reject(error)}})
+            });req.on('error',reject);req.end()
+          })
+          assert.equal((await call('/api/health',{})).status,403)
+          assert.equal((await call('/api/health',{...trusted,Host:'evil.example'})).status,403)
+          assert.equal((await call('/api/health',{...trusted,'X-Forwarded-Proto':'http'})).status,403)
+          assert.equal((await call('/api/ecology/amendments/preview',{...trusted,Origin:'https://evil.example'},'POST')).status,403)
+          const release=await call('/RELEASE.json')
+          assert.equal(release.status,200);assert.equal(release.data.gitCommit,process.env.EXPECTED_COMMIT);assert.equal(release.data.mode,'online-service')
+          const dashboard=await call('/api/dashboard')
+          assert.equal(dashboard.status,200);assert.ok(dashboard.data.stations.length>0);assert.equal(dashboard.data.map.terrainMaxZoom,9)
+          const remote=await call('/api/remote-sensing')
+          assert.equal(remote.status,200);assert.equal(remote.data.processor.available,true);assert.ok(remote.data.areas.length>=3)
+          console.log('Online image smoke passed: protected service, release SHA, real baseline and Python processor')
+          JS
+      - name: Show container logs on failure
+        if: failure()
+        run: docker logs jinsha-online-smoke 2>&1 || true
+      - name: Remove the isolated container and state
+        if: always()
+        run: |
+          docker rm -f jinsha-online-smoke 2>/dev/null || true
+          docker volume rm jinsha-online-smoke-state 2>/dev/null || true

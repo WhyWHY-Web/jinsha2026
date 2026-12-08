@@ -1,0 +1,8 @@
+# Copy to deploy/.env; never commit the filled file.
+JINSHA_WEB_ORIGIN=https://jinsha.example.org
+JINSHA_WEB_PROXY_SECRET=REPLACE_WITH_RANDOM_64_HEX_CHARACTERS
+JINSHA_BASIC_USER=research
+# Keep the bcrypt hash single-quoted so Compose preserves every dollar sign.
+JINSHA_BASIC_PASSWORD_HASH='REPLACE_WITH_CADDY_BCRYPT_HASH'
+# Full SHA of the exact clean checkout used to build this release.
+JINSHA_GIT_COMMIT=REPLACE_WITH_FULL_GIT_COMMIT

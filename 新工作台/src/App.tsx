@@ -130,6 +130,11 @@ export default function App() {
     return readViewQuery(window.location.search,onlineDefault)
   })
   const [dataRetry,setDataRetry]=useState(0)
+  useEffect(()=>{
+    const changed=()=>setDataRetry(value=>value+1)
+    window.addEventListener('jinsha-workspace-change',changed)
+    return ()=>window.removeEventListener('jinsha-workspace-change',changed)
+  },[])
   const response = useJson<Dashboard>('/api/dashboard',dataRetry)
   const data = response?.data
   const [scene,setScene] = useState<Scene>(initialQuery.scene)
@@ -273,7 +278,7 @@ export default function App() {
     if ((eco || future) && ecology.report && ecology.activeScope !== 'basin') return ecology.report.stations.map(station=>station.id)
   },[opsScene,operationStations,flood,scene,data?.runoffStations,topic,eco,future,analysis,ecology.report,ecology.activeScope,ecology.stationIds])
   const detailEndpoint = selected && (!special || eco) ? '/api/series?station='+encodeURIComponent(selected.id)+'&metric='+metric : null
-  const series = useJson<Series>(detailEndpoint)
+  const series = useJson<Series>(detailEndpoint,dataRetry)
 
   const seriesPoints = useMemo<Point[]>(() => {
     if (!data) return []
@@ -434,7 +439,7 @@ export default function App() {
     setWorkspaceView('map')
   }
   async function refreshLive() {
-    if(readOnly)throw new Error('静态网站只能读取发布时的资料快照，请在本机更新后重新导出网站。')
+    if(readOnly)throw new Error('此网址尚未连接在线采集服务。数据修正、核查和现场导入可直接在网页使用；自动采集需部署在线后端。')
     const result=await fetch('/api/live/refresh',{method:'POST'})
     if(!result.ok)throw new Error('资料检查未能提交，请重试')
     live.refresh()
@@ -616,7 +621,7 @@ export default function App() {
           <button type="button" className="assistant-launch" onClick={()=>{setAgentTool('assistant');setAgentOpen(true)}}><AgentAvatar size={27}/>生态智能体</button>
         </div>
         {exportMessage && <span className="export-message" role="status"><span>{exportMessage}</span><button type="button" aria-label="关闭提示" onClick={()=>setExportMessage('')}><X size={15}/></button></span>}
-        <div className="connection-state"><span>{data ? readOnly ? '网站资料快照' : '本地研究服务' : response?.error ? '数据连接异常' : '连接数据服务'}</span><small>实际遥测未接入</small></div>
+        <div className="connection-state"><span>{data ? readOnly ? '浏览器工作台' : '研究数据服务' : response?.error ? '数据连接异常' : '连接数据服务'}</span><small>实际遥测未接入</small></div>
       </div>
     </header>
 
@@ -823,7 +828,7 @@ export default function App() {
   </main>
   <AgentWindow open={agentOpen} hidden={helpOpen} modal={agentTool==='correction'} onElement={setAgentElement}
     onOpen={()=>{setAgentTool('assistant');setAgentOpen(true)}} onClose={()=>setAgentOpen(false)} title={agentTool==='assistant'?'生态协同智能体':'区域修正与复核'}
-    context={<>{selected?.name ?? ecology.report?.scope.name ?? '全流域研究站点'} · {ecology.year || '台账基准'} · {readOnly?'发布快照':'本地研究服务'}</>}>
+    context={<>{selected?.name ?? ecology.report?.scope.name ?? '全流域研究站点'} · {ecology.year || '台账基准'} · {readOnly?'浏览器工作台':'研究数据服务'}</>}>
     <Suspense fallback={<p role="status">正在加载研究工具…</p>}><div hidden={agentTool!=='assistant'}>{ecologyPane('assistant')}</div>{agentTool==='correction' && ecologyPane('correction')}</Suspense>
   </AgentWindow>
   {helpOpen && <div className="help-backdrop"><section ref={setHelpElement} role="dialog" aria-modal="true" aria-labelledby="help-title" className="help-dialog">
