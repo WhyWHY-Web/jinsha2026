@@ -1,4 +1,4 @@
-import { lazy,Suspense,useEffect,useMemo,useRef,useState,type ComponentProps,type ReactNode } from 'react'
+import { lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState,type ComponentProps,type ReactNode } from 'react'
 import { ArrowRight,ChartNoAxesCombined,Database,Expand,FileCheck2,Leaf,MapPin,RefreshCw,ShieldAlert,Waves,X } from 'lucide-react'
 import type { Dashboard,Station,StationMark,RseiLayer } from './data'
 import type { AssessmentReport,EcologyOptions } from './ecology-types'
@@ -9,7 +9,6 @@ import { dashboardCharts,radarDimensions,riskPalette } from './dashboard-charts'
 import type { DashboardView,CameraView } from './view-query'
 import { dashboardLevels } from './view-query'
 import { NdviHistory } from './NdviHistory'
-import atmosphereUrl from './assets/dashboard-atmosphere.webp'
 import './dashboard.css'
 import type { RemoteStatus } from '../server/remote-types'
 import { remoteArtifact } from './remote-results'
@@ -51,7 +50,8 @@ function useAnnualResult<T>(url:string|null,year:number,retry:number) {
   return result?.url===url && result.year===year && result.retry===retry?result:null
 }
 
-export function EcologicalDashboard({data:sourceData,live,year,onYear,selected,onSelect,onAssess,onMonitor,onManage,onResults,onData,board,onBoard,online,onOnline,dataVersion=0,scope,onScope,compareYear,onCompareYear,bbox,onBbox,camera,onCamera,flat,onFlat,model,onModel,expectedRun,onRun,stationIds,regionId}:{
+export function EcologicalDashboard({data:sourceData,live,year,onYear,onStationCount,selected,onSelect,onAssess,onMonitor,onManage,onResults,onData,board,onBoard,online,onOnline,dataVersion=0,scope,onScope,compareYear,onCompareYear,bbox,onBbox,camera,onCamera,flat,onFlat,model,onModel,expectedRun,onRun,stationIds,regionId}:{
+  onStationCount:(count:number|null)=>void
   onData:(tab:'field'|'remote'|'algorithms'|'methods')=>void
   data:Dashboard;live:ReturnType<typeof useLiveStatus>;year:number;onYear:(year:number)=>void;selected:Station|null;onSelect:(station:Station|null)=>void
   onAssess:(station:string|null,year:number)=>void;onMonitor:()=>void;onManage:()=>void;onResults:()=>void
@@ -79,7 +79,7 @@ export function EcologicalDashboard({data:sourceData,live,year,onYear,selected,o
     return {...row,value:values.length?values.reduce((sum,value)=>sum+value,0)/values.length:null}
   })}),[sourceData,scopedStations])
   useEffect(()=>{if(selected && options?.value && !data.stations.some(station=>station.id===selected.id))onSelect(null)},[scope,bbox,region,stationIds,options])
-  const years=[...new Set([...data.ndvi,...data.climate].map(row=>row.year))].sort((a,b)=>a-b),activeYear=years.includes(year)?year:years.at(-1)!
+  const years=[...new Set([...data.ndvi,...data.climate].map(row=>row.year))].sort((a,b)=>a-b),activeYear=year
   const {view,metric:mapMetric,level}=board
   const [reportRetry,setReportRetry]=useState(0),[currentRetry,setCurrentRetry]=useState(0),[previousRetry,setPreviousRetry]=useState(0)
   const current=useAnnualResult<AnnualLayer>(view==='study'?null:'/api/monitoring/annual?metric=ndvi&year='+activeYear,activeYear,currentRetry)
@@ -90,6 +90,11 @@ export function EcologicalDashboard({data:sourceData,live,year,onYear,selected,o
   if(scope==='bbox' || scope==='stations' && bbox)query.set('bbox',bbox)
   if(scope==='stations'){query.set('stationIds',stationIds);if(regionId)query.set('region',regionId)}
   const needsBounds=scope==='bbox' && !bbox.trim()
+  const stationCount=view==='study' || needsBounds || !options?.value?null:scopedStations.length
+  useLayoutEffect(()=>{
+    onStationCount(stationCount)
+    return ()=>onStationCount(null)
+  },[onStationCount,stationCount])
   const assessment=useAnnualResult<AssessmentReport>(needsBounds || view==='study'?null:'/api/ecology/assess?'+query,activeYear,reportRetry+dataVersion)
   const remote=useAnnualResult<RemoteStatus>(view==='map'?'/api/remote-sensing':null,0,reportRetry)
   const remoteResults=[...new Map([...(remote?.value?.areas.flatMap(area=>area.result?[{name:area.name,result:area.result}]:[]) ?? []),...(remote?.value?.jobs.flatMap(job=>job.result?.quality==='valid'?[{name:job.name,result:job.result}]:[]) ?? [])].map(row=>[row.result.artifactId,row])).values()]
@@ -134,7 +139,15 @@ export function EcologicalDashboard({data:sourceData,live,year,onYear,selected,o
     const reading=mapMetric==='ndvi'?'NDVI '+fmt(value,3):mapMetric==='eei'?'EEI '+fmt(eei)+' 分':mapMetric==='coverage'?(eei==null?'评估输入缺失':'评估输入有效'):row?row.level+(row.score===null?'':' · '+fmt(row.score)+' 分'):assessmentStatus
     return [station.id,{color:mapMetric==='eei'?({A:'#28e0c2',B:'#38b6ed',C:'#e9ce67',D:'#ef879e'}[report?.stations.find(row=>row.id===station.id)?.grade ?? ''] ?? '#7290aa'):mapMetric==='ndvi'?ndviColor:mapMetric==='coverage'?(eei==null?'#7290aa':'#40d8b1'):row?riskPalette[row.level]:'#7290aa',reading}]
   })) as Record<string,StationMark>,[data.stations,ranked,current,report,mapMetric,assessmentStatus])
-  const setView=(value:DashboardView['view'])=>onBoard({...board,view:value})
+  function setView(view:DashboardView['view']) {
+    if(view==='study' && comparisonYear>=activeYear){onCompareYear('');onRun('')}
+    onBoard({...board,view})
+  }
+  function pickYear(value:number) {
+    onYear(value)
+    if(value===Number(compareYear))onCompareYear('')
+    onRun('')
+  }
   const setMapMetric=(metric:DashboardView['metric'])=>onBoard({...board,metric})
   const setLevel=(value:string)=>onBoard({...board,level:value})
   function choose(station:Station) {if(board.remote)onBoard({...board,remote:undefined});onSelect(station);setFocusTick(value=>value+1)}
@@ -154,9 +167,8 @@ export function EcologicalDashboard({data:sourceData,live,year,onYear,selected,o
       onData={onData} dataVersion={dataVersion} assess={onAssess} />
   </Suspense>
   async function fullscreen() {try {if(document.fullscreenElement)await document.exitFullscreen();else await root.current?.requestFullscreen()}catch {setNotice('当前窗口不支持全屏，可使用浏览器全屏查看。')}}
-  return <section ref={root} className="eco-dashboard" aria-label="生态态势大屏" style={{backgroundImage:'linear-gradient(rgba(7,21,31,.78),rgba(7,21,31,.88)),url("'+atmosphereUrl+'")',backgroundBlendMode:'normal'}}>
-    <header className="board-heading"><div className="board-identity"><span>JINSHA RIVER BASIN</span><small>生态数据与模型指标中心</small></div><div className="board-title"><h2>金沙江流域森林生态智能评估</h2><span>ECOLOGICAL DATA &amp; ASSESSMENT CENTER</span></div><div className="board-actions"><label>年份<select value={activeYear} onChange={event=>{onYear(Number(event.target.value));onRun('')}}>{years.slice().reverse().map(value=><option key={value}>{value}</option>)}</select></label><button type="button" onClick={()=>void fullscreen()}><Expand size={14}/>{full?'退出全屏':'全屏'}</button></div></header>
-    <div className="board-scope-controls">
+  return <section ref={root} className="eco-dashboard" aria-label="生态态势大屏">
+    <header className="board-heading board-scope-controls">
       <label>分析范围<select aria-label="大屏分析范围" value={scope} onChange={event=>chooseScope(event.target.value)}>
         <option value="basin">全流域研究站 · {sourceData.stations.length} 站</option>{scope==='stations' && <option value="stations">已选监测站点集合</option>}
         <optgroup label={'项目研究站 · '+sourceData.stations.length+' 站'}>{sourceData.stations.map(station=><option value={'station:'+station.id} key={station.id}>{station.name} · {station.zone}</option>)}</optgroup>
@@ -167,7 +179,8 @@ export function EcologicalDashboard({data:sourceData,live,year,onYear,selected,o
       <label>对照年份<select aria-label="大屏对照年份" value={compareYear} onChange={event=>{onCompareYear(event.target.value);onRun('')}}><option value="">上年 NDVI</option>{years.filter(value=>value!==activeYear).map(value=><option key={value}>{value}</option>)}</select></label>
       <span>{report?report.scope.name+' · '+report.summary.count+'/'+data.stations.length+' 有效站 · '+report.summary.sampledBasins+'/'+report.summary.totalBasins+' 有站子流域':assessmentStatus}</span>
       {report?.comparison && <span>共同有效 {report.comparison.count} 站 · EEI Δ {fmt(report.comparison.delta?.eei)} 分</span>}
-    </div>
+      <div className="board-actions"><label>年份<select value={activeYear} onChange={event=>pickYear(Number(event.target.value))}>{!years.includes(activeYear) && <option value={activeYear}>{activeYear} · 无档案</option>}{years.slice().reverse().map(value=><option key={value}>{value}</option>)}</select></label><button type="button" onClick={()=>void fullscreen()}><Expand size={14}/>{full?'退出全屏':'全屏'}</button></div>
+    </header>
     {expectedRun && report && expectedRun!==report.run.sha256 && <p role="alert">分享运行与当前资料版本有差异，请导入原证据核对。</p>}
     <div className="board-context"><div role="group" aria-label="大屏视图"><button type="button" onClick={()=>setView('study')}>研究专题</button><button type="button" aria-pressed={view==='charts'} onClick={()=>setView('charts')}>图表大屏</button><button type="button" aria-pressed={view==='map'} onClick={()=>setView('map')}>站点地图</button></div><span className="board-selection-label">{selected?<><b>{selected.name}</b><span>· 站点画像与排行已联动</span><button type="button" aria-label="清除大屏站点选择" onClick={()=>onSelect(null)}><X size={13}/></button></>:<><b>{region?.name ?? (scope==='bbox'?'自定义范围':'全流域研究站点')}</b><span>· 点选图表或排行查看站点</span></>}</span><details className="board-methods"><summary>数据与计算口径</summary><div><p>EEI 与风险为同年基准经验模型；均值是站点等权统计。NDVI 年际变化仅使用共同有效站点。固定地形、覆盖背景不随年份变化。</p><p>雷达图各维度为原模型的 0–1 指数，低干扰 = 1−干扰指数；这些代理指标用于相对核查，不代表实测物种、固碳量或灾害概率。</p>{live.status?.sources.map(source=><button type="button" key={source.id} onClick={onManage}><Database size={13}/>{source.label} · {freshnessNames[source.state]}</button>)}<button type="button" onClick={onManage}>打开完整来源与方法 <ArrowRight size={13}/></button></div></details></div>
     {(live.error || notice) && <div className="dashboard-notice" role="alert">{live.error || notice}<button type="button" onClick={()=>{live.refresh();setNotice('')}}><RefreshCw size={14}/>重试读取</button></div>}
@@ -187,18 +200,18 @@ export function EcologicalDashboard({data:sourceData,live,year,onYear,selected,o
             </div></header>
             {ndviMode==='history' ? <>
               {data.ndviHistory?<NdviHistory stations={data.stations} years={data.ndvi.map(row=>row.year)} history={data.ndviHistory}
-                stationId={selected?.id} year={activeYear} onPick={(station,value)=>{choose(station);onYear(value)}}/>:<p>当前服务版本缺少站点年度档案。</p>}
+                stationId={selected?.id} year={activeYear} onPick={(station,value)=>{choose(station);pickYear(value)}}/>:<p>当前服务版本缺少站点年度档案。</p>}
               {selected && <footer className="board-history-selection"><span>{selected.name} · {activeYear} 年 · NDVI {fmt(data.ndviHistory?.[selected.id]?.find(point=>point.year===activeYear)?.value,3)}</span>
                 <button type="button" onClick={()=>onAssess(selected.id,activeYear)}>查看评估依据 <ArrowRight size={12}/></button></footer>}
             </>:<>
-              <ChartData ready={chartsReady} chart={{option:ndviMode==='station'?charts.stationNdvi:charts.ndvi,label:ndviMode==='station'?activeYear+' 年各站 NDVI':'年度 NDVI',onPick:name=>{if(ndviMode==='station')chooseName(name);else if(years.includes(Number(name)))onYear(Number(name))}}}
-                columns={[ndviMode==='station'?'站点':'年份','NDVI（无量纲）']} rows={ndviMode==='station'?data.stations.map(station=>[<button type="button" onClick={()=>choose(station)}>{station.name}</button>,fmt(current?.value?.values[station.id],3)]):data.ndvi.map(row=>[<button type="button" onClick={()=>onYear(row.year)}>{row.year}</button>,fmt(row.value,3)])}/>
+              <ChartData ready={chartsReady} chart={{option:ndviMode==='station'?charts.stationNdvi:charts.ndvi,label:ndviMode==='station'?activeYear+' 年各站 NDVI':'年度 NDVI',onPick:name=>{if(ndviMode==='station')chooseName(name);else if(years.includes(Number(name)))pickYear(Number(name))}}}
+                columns={[ndviMode==='station'?'站点':'年份','NDVI（无量纲）']} rows={ndviMode==='station'?data.stations.map(station=>[<button type="button" onClick={()=>choose(station)}>{station.name}</button>,fmt(current?.value?.values[station.id],3)]):data.ndvi.map(row=>[<button type="button" onClick={()=>pickYear(row.year)}>{row.year}</button>,fmt(row.value,3)])}/>
               <p>{ndviMode==='station'?'MODIS 年度证据 · 点击柱体联动画像与排行':'站点均值 · 两期增减使用共同有效站'} · 无量纲</p>
             </>}
           </section>
           <section className="board-panel board-zones"><header><h3><ChartNoAxesCombined size={15}/>分区生态综合指数</h3><select aria-label="选择项目分区" value={selected?.zone ?? ''} onChange={event=>chooseZone(event.target.value)}><option value="">选择分区</option>{charts.zones.map(row=><option key={row.zone}>{row.zone}</option>)}</select></header><ChartData ready={chartsReady} chart={{option:charts.zone,label:'分区生态综合指数',onPick:chooseZone}} columns={['分区','EEI（经验分）','有效站数']} rows={charts.zones.map(row=>[<button type="button" onClick={()=>chooseZone(row.zone)}>{row.zone}</button>,fmt(row.value),row.count])}/><p>同年模型均值 · EEI 无固定上限 · 点选分析整个分区</p></section>
-          <section className="board-panel board-climate"><header><h3><ChartNoAxesCombined size={15}/>年度气候演变</h3><span>降水与温度双轴</span></header><ChartData ready={chartsReady} chart={{option:charts.climate,label:'年度气候演变',onPick:name=>{if(years.includes(Number(name)))onYear(Number(name))}}}
-            columns={['年份','降水（mm）','气温（°C）']} rows={data.climate.map(row=>[<button type="button" onClick={()=>onYear(row.year)}>{row.year}</button>,fmt(row.precip),fmt(row.temp)])}/><p>NASA POWER · 流域面平均；不与站点均值混用</p></section>
+          <section className="board-panel board-climate"><header><h3><ChartNoAxesCombined size={15}/>年度气候演变</h3><span>降水与温度双轴</span></header><ChartData ready={chartsReady} chart={{option:charts.climate,label:'年度气候演变',onPick:name=>{if(years.includes(Number(name)))pickYear(Number(name))}}}
+            columns={['年份','降水（mm）','气温（°C）']} rows={data.climate.map(row=>[<button type="button" onClick={()=>pickYear(row.year)}>{row.year}</button>,fmt(row.precip),fmt(row.temp)])}/><p>NASA POWER · 流域面平均；不与站点均值混用</p></section>
           <section className="board-panel board-profile"><header><h3><FileCheck2 size={15}/>{selected?.name ?? '站点均值'} · 生态画像</h3></header><div className="board-profile-tabs" role="group" aria-label="生态画像图表"><button type="button" aria-pressed={profile==='radar'} onClick={()=>setProfile('radar')}>功能雷达</button><button type="button" aria-pressed={profile==='cover'} onClick={()=>setProfile('cover')}>覆盖组成</button><button type="button" aria-pressed={profile==='drivers'} onClick={()=>setProfile('drivers')}>风险分量</button></div><ChartData ready={chartsReady} chart={{option:profile==='radar'?charts.radar:profile==='cover'?charts.land:charts.drivers,label:(selected?.name ?? '站点均值')+' 生态画像'}}
             columns={profile==='radar'?['维度',...(charts.radarSeries.length?charts.radarSeries.map(series=>series.name):['指数（0–1）'])]:['指标',profile==='cover'?'占比（%）':'经验分']}
             rows={profile==='radar'?radarDimensions.map((item,index)=>[item.name,...(charts.radarSeries.length?charts.radarSeries.map(series=>fmt(series.value[index],3)):['—'])]):profile==='cover'?charts.cover.map(row=>[row.name,fmt(row.value*100)]):charts.driverValues.map(row=>[row.name,fmt(row.value)])}/><p>{profile!=='cover' && (!report?assessmentStatus+'。 ':selected && selectedRisk?.score==null?'本站在该年度暂无有效评估资料。 ':'')}{profile==='radar'?'六维原始指数 0–1；低干扰 = 1−干扰。代理值不是实测生态功能。':profile==='cover'?'固定背景 · 土地覆盖站点均值或选中站点组成，非流域面积占比':'同年基准的经验敏感性分量；高值用于安排复核，非事件概率'}</p></section>
@@ -208,9 +221,9 @@ export function EcologicalDashboard({data:sourceData,live,year,onYear,selected,o
               <button type="button" aria-pressed={flowMode==='trend'} onClick={()=>setFlowMode('trend')}>历史趋势</button>
               <button type="button" aria-pressed={flowMode==='monthly'} onClick={()=>setFlowMode('monthly')}>月内季节</button>
             </div></header>
-            <ChartData ready={chartsReady} chart={{option:flowMode==='compare'?charts.runoffCompare:flowMode==='trend'?charts.runoffTrend:charts.runoffMonthly,label:flowMode==='compare'?activeYear+' 年站点年均流量对比':flowMode==='trend'?'站点年均流量历史趋势':activeYear+' 年月均流量季节曲线',onPick:name=>{if(flowMode==='compare')chooseName(name);else if(flowMode==='trend' && charts.runoffYears.includes(Number(name)))onYear(Number(name));else if(flowMode==='monthly' && charts.runoffStations.includes(name))chooseName(name)}}}
+            <ChartData ready={chartsReady} chart={{option:flowMode==='compare'?charts.runoffCompare:flowMode==='trend'?charts.runoffTrend:charts.runoffMonthly,label:flowMode==='compare'?activeYear+' 年站点年均流量对比':flowMode==='trend'?'站点年均流量历史趋势':activeYear+' 年月均流量季节曲线',onPick:name=>{if(flowMode==='compare')chooseName(name);else if(flowMode==='trend' && charts.runoffYears.includes(Number(name)))pickYear(Number(name));else if(flowMode==='monthly' && charts.runoffStations.includes(name))chooseName(name)}}}
               columns={flowMode==='compare'?['站点','年均流量（m³/s）','年最低','年最高']:flowMode==='trend'?['年份',...charts.runoffStations.map(station=>station+'年均')]:['月份',...charts.runoffStations.map(station=>station+'月均')]}
-              rows={flowMode==='compare'?charts.runoffCompareRows.map(row=>[<button type="button" onClick={()=>chooseName(row.station)}>{row.station}</button>,fmt(row.mean),fmt(row.min),fmt(row.max)]):flowMode==='trend'?charts.runoffTrendRows.map(row=>[<button type="button" onClick={()=>onYear(row.year)}>{row.year}</button>,...row.values.map(value=>fmt(value))]):charts.runoffMonthlyCompareRows.map(row=>[row.month+' 月',...row.values.map(value=>fmt(value))])}/>
+              rows={flowMode==='compare'?charts.runoffCompareRows.map(row=>[<button type="button" onClick={()=>chooseName(row.station)}>{row.station}</button>,fmt(row.mean),fmt(row.min),fmt(row.max)]):flowMode==='trend'?charts.runoffTrendRows.map(row=>[<button type="button" onClick={()=>pickYear(row.year)}>{row.year}</button>,...row.values.map(value=>fmt(value))]):charts.runoffMonthlyCompareRows.map(row=>[row.month+' 月',...row.values.map(value=>fmt(value))])}/>
             <p>{charts.runoffYears.length?`GloFAS v4 模型模拟 · ${charts.runoffStations.length} 个有档案站点 · ${charts.runoffYears[0]}–${charts.runoffYears.at(-1)} 年 · m³/s · 月内季节视图随 ${activeYear} 年切换 · 不是水文站实测`:'当前服务版本没有可用径流档案。'}</p>
           </section>
         </>:<section className="board-panel dashboard-map"><header><h3><MapPin size={15}/>流域三维模型与研究站点</h3><div role="group" aria-label="大屏地图指标"><button type="button" aria-pressed={mapMetric==='risk'} onClick={()=>setMapMetric('risk')}>风险分级</button><button type="button" aria-pressed={mapMetric==='ndvi'} onClick={()=>setMapMetric('ndvi')}>植被 NDVI</button>{([['eei','站点 EEI'],['coverage','资料覆盖'],['rsei','Landsat RSEI']] as const).map(([id,name])=><button type="button" key={id} aria-pressed={mapMetric===id} onClick={()=>setMapMetric(id)}>{name}</button>)}</div><label className="board-map-online"><input type="checkbox" checked={online} onChange={event=>onOnline(event.target.checked)}/>在线增强</label></header><div className="board-remote-controls">

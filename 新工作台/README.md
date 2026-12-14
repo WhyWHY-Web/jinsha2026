@@ -33,7 +33,9 @@ python tools/verify_launcher.py
 
 ### 降水与植被研究专题
 
-默认首页进入“态势大屏 → 研究总览”。原地图和图表链接继续支持 `?board=map` 和 `?board=charts`。专题链接可带研究年、基期、区域、站点、最低降幅、外业名额和选站方式，例如 [查看历史检验](https://whywhy-web.github.io/jinsha2026/?board=study&study=test&year=2025&compareYear=2024&drop=0.02&budget=3)。
+默认首页进入“态势大屏 → 研究总览”。桌面左侧设置研究范围、年份和检测方法，中间切换站点空间分布与降水散点图，右侧按核查顺序选站。手机上可点“筛选”展开条件。选择时间轴上的年份会保留两期的时间间隔，短横线代表资料不足。点“放大视图”后可继续选年，按 Esc 还原。
+
+原地图和图表链接继续支持 `?board=map` 和 `?board=charts`。专题链接可带研究年、基期、区域、站点、最低降幅、外业名额和选站方式，例如 [查看历史检验](https://whywhy-web.github.io/jinsha2026/?board=study&study=test&year=2025&compareYear=2024&drop=0.02&budget=3)。
 
 本项目检验有限外业名额下，加入降水条件能否比仅按绿度降幅选出更多次年仍低于基期的站点。政策、基金项目和论文提供研究背景。站点按项目年度档案重算，筛选独立于 EEI v1 和风险等级。
 

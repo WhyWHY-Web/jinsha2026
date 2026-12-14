@@ -8,13 +8,13 @@ function useAgentPosition(companion=false) {
   const viewport=()=>({width:window.visualViewport?.width ?? window.innerWidth,height:window.visualViewport?.height ?? window.innerHeight})
   const mobile=()=>viewport().width<=700
   const storageKey=()=>`jinsha-agent-${companion?'companion':'window'}-${mobile()?'mobile':'desktop'}-v1`
-  const defaults=():AgentLayout=>({x:viewport().width-(companion?250:440),y:companion?viewport().height-110:82,width:companion?(mobile()?68:232):420,height:companion?78:Math.min(650,viewport().height-128),dock:'right'})
+  const defaults=():AgentLayout=>({x:viewport().width-(companion?250:440),y:companion?viewport().height-110:82,width:companion?64:420,height:companion?64:Math.min(650,viewport().height-128),dock:'right'})
   function restore():AgentLayout {
     try {
       const row=JSON.parse(localStorage.getItem(storageKey()) ?? 'null')
       if(row && [row.x,row.y,row.width,row.height].every(Number.isFinite) && ['float','left','right'].includes(row.dock)) {
         const view=viewport()
-        return constrainAgent({...row,x:8+row.x*Math.max(0,view.width-row.width-16),y:8+row.y*Math.max(0,view.height-row.height-44)},view,companion)
+        return constrainAgent({...row,...(companion?{width:64,height:64}:{}),x:8+row.x*Math.max(0,view.width-row.width-16),y:8+row.y*Math.max(0,view.height-row.height-44)},view,companion)
       }
     } catch { /* The window remains movable when storage is disabled. */ }
     return constrainAgent(defaults(),viewport(),companion)
@@ -91,7 +91,7 @@ export function AgentWindow({open,onOpen,onClose,modal,hidden,title,context,chil
   const attach=useCallback((node:HTMLElement|null)=>{panel.element.current=node;onElement(node)},[onElement])
   const [activated,setActivated]=useState(open)
   useEffect(()=>{if(open)setActivated(true)},[open])
-  useEffect(()=>{if(open && !modal)panel.element.current?.querySelector<HTMLElement>('.agent-drag-handle')?.focus()},[open,modal])
+  useEffect(()=>{if(activated && open && !modal)panel.element.current?.querySelector<HTMLElement>('.agent-drag-handle')?.focus()},[activated,open,modal])
   return <>
     {!open && !hidden && <button ref={node=>{companion.element.current=node}} type="button" className="agent-companion agent-positioned" style={{left:companion.layout.x,top:companion.layout.y,width:companion.layout.width,height:companion.layout.height}} {...companion.handlers}
       aria-label="打开生态协同智能体；拖动可移动，M 键进入键盘移动模式" aria-describedby={companion.moving?'agent-move-hint':undefined} onClick={onOpen}><span>生态协同智能体<small>{companion.moving?'方向键移动 · Escape 完成':'拖动放置 · 轻点打开'}</small></span><AgentAvatar size={64}/></button>}

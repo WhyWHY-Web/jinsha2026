@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react'
 import type { Point } from './data'
 
-export function TrendChart({ points, year, color, onSelect, label='年度趋势', unit }: {
-  points: Point[], year: number, color: string, onSelect: (year: number) => void; label?:string; unit?:string
+export function TrendChart({ points, year, color, onSelect, label='年度趋势', unit, light=false }: {
+  points: Point[], year: number, color: string, onSelect: (year: number) => void; label?:string; unit?:string; light?:boolean
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const nearest = useRef<Array<{ x: number, year: number }>>([])
@@ -37,12 +37,12 @@ export function TrendChart({ points, year, color, onSelect, label='年度趋势'
       const posX = (v: number) => left + (right-left)*(v-start)/Math.max(1,end-start)
       const posY = (v: number) => bottom - (bottom-top)*(v-min)/(max-min)
       nearest.current = samples.map(p => ({ x: posX(p.year), year: p.year }))
-      ctx.fillStyle = '#8eaecf'
+      ctx.fillStyle = light ? '#506b63' : '#8eaecf'
       for (let i=0; i<4; i++) {
         const y = top + (bottom-top)*i/3
         const v = max - (max-min)*i/3
         ctx.fillText(v.toFixed(digits), 0, y+3)
-        ctx.strokeStyle = '#263c57'
+        ctx.strokeStyle = light ? '#d6e3dc' : '#263c57'
         ctx.beginPath(); ctx.moveTo(left,y); ctx.lineTo(right,y); ctx.stroke()
       }
       const years = Array.from(new Set([start, Math.round((start+end)/2),end]))
@@ -62,7 +62,7 @@ export function TrendChart({ points, year, color, onSelect, label='年度趋势'
       ctx.strokeStyle = color; ctx.lineWidth = 1.8; ctx.stroke()
       if (year >= start && year <= end) {
         const x = posX(year)
-        ctx.strokeStyle = '#819bbb'; ctx.setLineDash([3,3])
+        ctx.strokeStyle = light ? '#58746b' : '#819bbb'; ctx.setLineDash([3,3])
         ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,bottom);ctx.stroke();ctx.setLineDash([])
         const point = samples.find(p => p.year === year)
         if (point?.value != null) {
@@ -74,7 +74,7 @@ export function TrendChart({ points, year, color, onSelect, label='年度趋势'
     observer.observe(canvas)
     draw()
     return () => observer.disconnect()
-  }, [points, samples, year, color])
+  }, [points, samples, year, color, light])
   if (!samples.length) return <div className="empty-chart" role="status">{label}：所选范围暂无可绘制的年值</div>
   const valueText = selected ? `${year}年：${selected.value!.toLocaleString('zh-CN',{maximumFractionDigits:3})}${unit?' '+unit:''}` : `${year}年暂无有效值，使用方向键选择有效年份`
   return <canvas ref={ref} role="slider" tabIndex={0} aria-label={label+(unit?'，单位'+unit:'')+'，点击或使用左右方向键、Home、End选择年份'}

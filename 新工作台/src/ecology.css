@@ -85,3 +85,61 @@
 .eco-switches { display:grid;gap:3px; }
 .eco-switches label { display:flex;align-items:center;gap:4px;font-size:10px; }
 .eco-switches input { margin:0;accent-color:#68bbac; }
+
+/* 生态评估的结果区与条件面板。地图画布和浮层沿用地图自己的深色样式。 */
+.analysis-workspace {
+  color:var(--ui-ink);
+  color-scheme:light;
+  accent-color:var(--ui-accent);
+  --eco-control-line:#b6cec3;
+  --eco-caution:#fff3e5;
+}
+.analysis-workspace .analysis-map-canvas {color-scheme:dark;color:#e5f0f2}
+.analysis-workspace :focus-visible:not(.analysis-map-canvas *) {outline:2px solid var(--ui-focus);outline-offset:1px}
+.analysis-workspace :is(.analysis-inspector,.analysis-settings,.analysis-trend,.forecast-map-details,.hud,.agent-composer,.workspace-layers>div) {
+  background:var(--ui-paper);color:var(--ui-ink);border-color:var(--ui-line)
+}
+.analysis-workspace .forecast-analysis-view {background:var(--ui-ground);padding:0}
+.analysis-workspace :is(.panel-title,.inspector-heading) {background:var(--ui-soft);border-color:var(--ui-line);color:var(--ui-ink)}
+.analysis-workspace :is(.analysis-inspector,.analysis-settings) .hud {border:0}
+.analysis-workspace .analysis-inspector .panel-title {border-radius:5px}
+.analysis-workspace .panel-title h2::before {background:var(--ui-accent);box-shadow:none}
+.analysis-workspace .workspace-layers>div {box-shadow:0 6px 18px #153e3026}
+.analysis-workspace :is(.station-search,.eco-content,.eco-metrics dd,.eco-form label,.eco-form legend,.eco-research-panel h3,.research-content,.agent-response,.agent-welcome h3) {color:var(--ui-ink)}
+.analysis-workspace :is(.settings-note,.panel-title span,.station-row small,.station-detail p,.station-detail dt,.station-detail dd small,.detail-type,.eco-note,.eco-details,.eco-evidence,.eco-evidence :is(span,li),.eco-metrics dt,.eco-metrics small,.eco-hero span,.research-content dt,.research-table small,.agent-welcome p,.agent-composer-footer small,.agent-tool-note,.trend-caption,.trend-title span,.forecast-selection-control,.forecast-chart-caption,.forecast-bar-plot em) {color:var(--ui-muted)}
+.analysis-workspace .metric-definition {color:var(--ui-muted)!important}
+.analysis-workspace :is(.eco-research-panel,.eco-form fieldset,.eco-details>div,.eco-metrics>div,.workspace-selection,.station-detail dl div,.research-content dl>div,.forecast-raw-days,.agent-turn) {border-color:var(--ui-line)}
+.analysis-workspace :is(.eco-note a,.eco-evidence a,.eco-details summary,.eco-agent-label,.agent-response-label,.eco-notice,.eco-metrics .eco-delta,.research-content a,.forecast-raw-days summary,.trend-caption b) {color:var(--ui-accent)}
+.analysis-workspace :is(.research-notice,.eco-answer,.eco-preview,.metric-reading-note,.eco-hero>div,.agent-turn .eco-question,.forecast-bar-chart) {
+  color:var(--ui-ink);background:var(--ui-soft);border-color:var(--ui-line)
+}
+.analysis-workspace .eco-hero>div {border-radius:5px;padding:9px}
+.analysis-workspace .eco-hero>div strong {color:var(--ui-accent)}
+.analysis-workspace :is(.eco-hero>div:nth-child(2),.eco-error) {color:var(--ui-alert);background:var(--eco-caution);border-color:#efd6b7}
+.analysis-workspace .eco-hero>div:nth-child(2) strong {color:var(--ui-alert)}
+.analysis-workspace .eco-rsei-years button span {background:var(--ui-accent);border-color:var(--ui-accent)}
+.analysis-workspace .eco-form input[type=checkbox] {width:auto;min-height:0;accent-color:var(--ui-accent)}
+.analysis-workspace .eco-switches input {accent-color:var(--ui-accent)}
+.analysis-workspace :is(.station-search input,.analysis-trend select,.eco-form select,.eco-form input:not([type=checkbox]),.eco-form textarea,.research-content select,.forecast-period-controls select) {
+  color:var(--ui-ink);background:var(--ui-paper);border-color:var(--eco-control-line)
+}
+.analysis-workspace :is(.station-search,.eco-form) :is(input,textarea)::placeholder {color:var(--ui-muted)}
+.analysis-workspace :is(.settings-heading,.inspector-heading,.workspace-selection,.eco-content,.research-content,.forecast-summary,.forecast-selection-control,.forecast-period-controls,.data-table-footer) button,
+.analysis-workspace .analysis-summary-with-evidence>button {
+  background:var(--ui-paper);color:var(--ui-ink);border-color:var(--eco-control-line)
+}
+.analysis-workspace .station-row {background:transparent;color:var(--ui-ink);border-color:var(--ui-line)}
+.analysis-workspace :is(.forecast-bar-chart,.forecast-days) button {color:var(--ui-ink);background:var(--ui-soft);border-color:var(--ui-line)}
+.analysis-workspace :is(.forecast-bar-chart,.forecast-days,.forecast-chart-heading,.forecast-selection-control,.eco-content) button[aria-pressed=true],
+.analysis-workspace .station-row.selected {background:var(--ui-active);border-color:var(--ui-accent);color:var(--ui-accent)}
+.analysis-workspace .forecast-bar-value {background:var(--ui-accent)}
+.analysis-workspace .forecast-bar-value.negative {background:var(--ui-alert)}
+.analysis-workspace :is(.station-list,.inspector-heading,.analysis-settings,.analysis-inspector,.forecast-analysis-view,.forecast-summary,.assessment-visual) button:not(:disabled):hover {
+  background:var(--ui-active);color:var(--ui-deep);border-color:var(--ui-accent)
+}
+.analysis-workspace .eco-content .eco-primary {color:white;background:var(--ui-accent);border-color:var(--ui-accent)}
+.analysis-workspace .eco-content .eco-primary:not(:disabled):hover {color:white;background:var(--ui-deep)}
+.analysis-workspace :is(.research-table,.data-table) :is(th,td) {border-color:var(--ui-line);color:var(--ui-ink)}
+.analysis-workspace :is(.research-table,.data-table) th {background:var(--ui-soft)}
+.analysis-workspace :is(.data-table th button span,.data-table-footer) {color:var(--ui-muted);border-color:var(--ui-line)}
+.analysis-workspace .data-table th button {background:transparent;color:var(--ui-ink)}

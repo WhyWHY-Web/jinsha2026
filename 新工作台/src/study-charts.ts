@@ -1,15 +1,15 @@
 import type { EChartsOption } from 'echarts'
 import type { StudyRow,Plan } from './rain-study'
 
-export const mint='#50dfc2',gold='#ffca70',blue='#75b4ff',violet='#baa2ff'
-const textStyle={color:'#b7c8db',fontFamily:'Microsoft YaHei, sans-serif',fontSize:12}
+export const mint='#087e68',gold='#eb7824',blue='#327bc4',violet='#8359b4'
+const textStyle={color:'#425b58',fontFamily:'Microsoft YaHei, sans-serif',fontSize:12}
 const base:EChartsOption={
   textStyle,animationDuration:250,aria:{enabled:true},
   tooltip:{renderMode:'richText',confine:true,backgroundColor:'#0d1628',borderColor:'#456083',textStyle:{color:'#f4f8ff',fontSize:12}},
   grid:{left:57,right:30,top:34,bottom:40},
 }
-const axis={axisLine:{show:false},axisTick:{show:false},axisLabel:{color:'#a2b6cd',hideOverlap:true},
-  splitLine:{lineStyle:{color:'#314158',type:'dashed' as const}}}
+const axis={axisLine:{show:false},axisTick:{show:false},axisLabel:{color:'#58716e',hideOverlap:true},
+  splitLine:{lineStyle:{color:'#d8e5e1',type:'dashed' as const}}}
 export function rainScatter(rows:StudyRow[],drop:number,plan:Plan,candidates:StudyRow[],selected?:string):EChartsOption {
   const low=plan==='low'
   const measure=(row:StudyRow)=>low?row.gap!:row.ndvi!
@@ -23,7 +23,7 @@ export function rainScatter(rows:StudyRow[],drop:number,plan:Plan,candidates:Stu
     series:[{type:'scatter',name:'站点',dimensions:['降水变化 (mm)',low?'距前五年最低值':'NDVI 变化'],
       tooltip:{formatter:'{b}\n降水变化  {@[0]} mm\n'+(low?'距前五年最低值':'NDVI 变化')+'  {@[1]}'},
       markArea:{silent:true,itemStyle:{color:'rgba(246,175,72,.095)'},data:[[{xAxis:plan==='rain'?0:-x,yAxis:-y},{xAxis:x,yAxis:-drop}]]},
-      markLine:{silent:true,symbol:'none',label:{show:false},lineStyle:{color:'#7c91ae',width:1},
+      markLine:{silent:true,symbol:'none',label:{show:false},lineStyle:{color:'#80958e',width:1},
         data:[{xAxis:0},{yAxis:0},...(drop?[{yAxis:-drop,lineStyle:{color:gold,type:'dashed' as const}}]:[])]},
       labelLayout:{hideOverlap:true},
       data:rows.map(row=>{
@@ -32,8 +32,8 @@ export function rainScatter(rows:StudyRow[],drop:number,plan:Plan,candidates:Stu
         const color=flagged?gold:mint
         return {name:row.station.name,value:[row.rain!,measure(row)],symbol:flagged?'diamond':'circle',
           symbolSize:active?18:flagged?14:10,
-          itemStyle:{color,opacity:1,borderColor:active?'#fff':'#112137',borderWidth:active?2:1,shadowBlur:active?12:0,shadowColor:color},
-          label:{show:active,formatter:'{b}',color:'#fff',backgroundColor:'#101b2fe6',padding:[3,5],borderRadius:4,
+          itemStyle:{color,opacity:1,borderColor:active?'#143e38':'#fff',borderWidth:active?2:1,shadowBlur:active?12:0,shadowColor:color},
+          label:{show:active,formatter:'{b}',color:'#fff',backgroundColor:'#143e38',padding:[3,5],borderRadius:4,
             position:measure(row)>0?'bottom' as const:'top' as const,fontWeight:600}}
       })
     }]}
