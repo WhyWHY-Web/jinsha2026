@@ -1,7 +1,10 @@
 import type { Metric, Scene } from './data'
 
 export type CameraView = { lon:number; lat:number; zoom:number }
-export type DashboardView = { view:'charts'|'map'; metric:'risk'|'ndvi'|'eei'|'coverage'|'rsei'; level:string; ndvi?:'station'|'history'|'annual'; remote?:string; opacity?:number }
+export const studyPages=['overview','site','test','field','sources'] as const
+export const studyDrops=[0,.01,.02,.05] as const
+export type DashboardView = { view:'charts'|'map'|'study'; metric:'risk'|'ndvi'|'eei'|'coverage'|'rsei'; level:string; ndvi?:'station'|'history'|'annual'; remote?:string; opacity?:number
+  study?:typeof studyPages[number]; drop?:number; budget?:number; plan?:'decline'|'rain'|'low' }
 export const dashboardLevels = ['全部','高','中','低','无法评估']
 export type ViewQuery = {
   scene:Scene; station:string | null; year:number | null; metric:Metric;
@@ -29,6 +32,10 @@ export function readViewQuery(search = window.location.search, onlineDefault = t
   const scene=scenes.find(value=>value===q.get('scene')) ?? 'dashboard'
   const station=q.get('station') || null
   const scope=q.get('scope') || 'basin'
+  const study=studyPages.find(page=>page===q.get('study'))
+  const drop=q.has('drop')?studyDrops.find(value=>String(value)===q.get('drop')):undefined
+  const budget=validNumber(q.get('budget'),1,20)
+  const plan=(['decline','rain','low'] as const).find(value=>value===q.get('plan'))
   const legacyStationScope=(scene==='ecology' || scene==='forecast') && station && scope!=='stations'
     && !scope.startsWith('station:') && q.get('inspect')!=='1'
   return {
@@ -52,7 +59,9 @@ export function readViewQuery(search = window.location.search, onlineDefault = t
     rseiMask:q.get('mask')==='annual'?'annual':'common',
     rseiCompareYear:/^\d{4}$/.test(q.get('rseiCompareYear') ?? '') ? q.get('rseiCompareYear')! : '',
     stationIds:q.get('stationIds') ?? '', region:q.get('region') ?? '',
-    dashboard:{view:q.get('board')==='charts'?'charts':'map',metric:(['ndvi','eei','coverage','rsei'] as const).find(value=>value===q.get('boardMetric')) ?? 'risk',
+    dashboard:{view:q.get('board')==='charts'?'charts':q.get('board')==='study'?'study':q.has('board') || q.has('remote') || q.has('boardMetric')?'map':'study',
+      ...(plan?{plan}:{}),...(study?{study}:{}),...(drop!==undefined?{drop}:{}),...(budget && Number.isInteger(budget)?{budget}:{}),
+      metric:(['ndvi','eei','coverage','rsei'] as const).find(value=>value===q.get('boardMetric')) ?? 'risk',
       ...(/^[a-f0-9-]{36}$/.test(q.get('remote') ?? '')?{remote:q.get('remote')!}:{}),...(validNumber(q.get('opacity'),0,1)!==null?{opacity:Number(q.get('opacity'))}:{}),
       level:dashboardLevels.find(level=>level===q.get('boardLevel')) ?? '全部',
       ...(q.get('boardNdvi')==='history'?{ndvi:'history'}:q.get('boardNdvi')==='annual'?{ndvi:'annual'}:{})},
@@ -79,6 +88,10 @@ export function writeViewQuery(view:ViewQuery, url = new URL(window.location.hre
   q.set('mask',view.rseiMask)
   q.set('view',view.workspaceView)
   if (view.dashboard) {
+    for(const key of ['study','drop','budget','plan'] as const) {
+      const value=view.dashboard[key]
+      if(value!=null)q.set(key,String(value));else q.delete(key)
+    }
     if(view.dashboard.remote)q.set('remote',view.dashboard.remote);else q.delete('remote')
     if(view.dashboard.opacity!==undefined)q.set('opacity',String(view.dashboard.opacity));else q.delete('opacity')
     q.set('board',view.dashboard.view);q.set('boardMetric',view.dashboard.metric);q.set('boardLevel',view.dashboard.level)

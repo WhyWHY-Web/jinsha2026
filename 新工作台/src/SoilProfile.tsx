@@ -5,7 +5,7 @@ export const SOIL_ARCHIVE_ID = 'isric-soilgrids-2-topsoil'
 const depths = ['0-5cm', '5-15cm', '15-30cm'] as const
 export type SoilDepth = typeof depths[number]
 
-type ScientificSummary = {
+export type ScientificSummary = {
   archive: { fields: Array<{field:string; label:string; unit:string; decimals?:number}> }
   scope: { kind:string; id:string | null }
   profiles: Array<{

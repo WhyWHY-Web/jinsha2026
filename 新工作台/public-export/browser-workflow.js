@@ -20,6 +20,7 @@ export function createBrowserWorkflow(readJson) {
   async function snapshot() {
     const state=await readState(key,initial)
     return {
+      revision:state.revision,
       overrides:year=>workflowOverrides(state.entries,year),
       stationSeries:(id,field)=>workflowStationSeries(state.entries,id,field),
     }
@@ -48,5 +49,5 @@ export function createBrowserWorkflow(readJson) {
     })
     return history(state)
   }
-  return {list,preview,commit,revert,snapshot}
+  return {list,preview,commit,revert,snapshot,sources}
 }

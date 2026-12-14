@@ -12,6 +12,7 @@ import { getEngineeringCatalog } from "./operations.ts";
 import { sections as waterSections, snapshots as waterSnapshots } from "../data/water-quality/reports.ts";
 import { EcologyInputError, climateReconciliation, ecologyOptions, ecologyRsei, ecologyRseiSeries, ecologyRseiLayer, ecologyRseiPair, evaluateEcology } from "./ecology.ts";
 import { createWorkflow, readJsonBody, WorkflowError } from "./workflow.ts";
+import { researchClimate } from "./workflow-core.ts";
 import { agentCapabilities,runEcologyAgent } from "./agent.ts";
 import { readAgentSources } from './agent-sources.ts';
 import { readScientificSummary } from "./scientific.ts";
@@ -582,6 +583,11 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     const rows = monthly.filter(row => row.station === name && row.year === Number(year))
       .sort((a,b)=>a.month-b.month).map(row => ({month:row.month,value:row.precip_mm}));
     reply(request,response,200,{rows,scope:name,source:"NASA POWER · MERRA-2",unit:"mm"});
+    return;
+  }
+  if (path === "/api/monitoring/climate-series") {
+    const data=await loadResearchData();
+    reply(request,response,200,researchClimate({stations:data.registry.stations,climate:data.climate},workflow.stationSeries,workflow.list().revision));
     return;
   }
   if (path === "/api/monitoring/annual") {

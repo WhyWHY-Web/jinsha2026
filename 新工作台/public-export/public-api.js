@@ -4,6 +4,7 @@ import { searchProductSources } from './agent-knowledge.js'
 import { readFile } from './snapshot-io.js'
 import { forecastUsable, snapshotLiveStatus } from './forecast-model.js'
 import { createBrowserWorkflow } from './browser-workflow.js'
+import { researchClimate } from './workflow-core.js'
 import { createBrowserRecords } from './browser-records.js'
 
 const address = new URL('../', import.meta.url)
@@ -232,6 +233,10 @@ async function route(url, method, body, signal) {
     const rows=records.filter(row=>row.station===scope&&row.year===Number(year))
       .sort((a,b)=>a.month-b.month).map(row=>({month:row.month,value:row.precip_mm}))
     return json({rows,scope,source:'NASA POWER · MERRA-2',unit:'mm'})
+  }
+  if (key==='monitoring/climate-series') {
+    const [data,{stationSeries,revision}]=await Promise.all([workflow.sources(),workflow.snapshot()])
+    return json(researchClimate(data,stationSeries,revision))
   }
   if (key==='monitoring/annual') {
     const metric=params.get('metric') || 'ndvi',year=Number(params.get('year'))

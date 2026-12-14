@@ -18,6 +18,7 @@ import { assessmentEvidence,saveRun } from './saved-runs'
 
 
 const TerrainMap=lazy(()=>import('./TerrainMap').then(module=>({default:module.TerrainMap})))
+const StudyWorkspace=lazy(()=>import('./StudyWorkspace'))
 const DashboardChart=lazy(()=>import('./DashboardChart').then(module=>({default:module.DashboardChart})))
 const fmt=(value:number|null|undefined,digits=1)=>typeof value==='number' && Number.isFinite(value)?value.toLocaleString('zh-CN',{maximumFractionDigits:digits}):'—'
 function ChartData({ready,chart,columns,rows}:{
@@ -50,7 +51,8 @@ function useAnnualResult<T>(url:string|null,year:number,retry:number) {
   return result?.url===url && result.year===year && result.retry===retry?result:null
 }
 
-export function EcologicalDashboard({data:sourceData,live,year,onYear,selected,onSelect,onAssess,onMonitor,onManage,onResults,board,onBoard,online,onOnline,dataVersion=0,scope,onScope,compareYear,onCompareYear,bbox,onBbox,camera,onCamera,flat,onFlat,model,onModel,expectedRun,onRun,stationIds,regionId}:{
+export function EcologicalDashboard({data:sourceData,live,year,onYear,selected,onSelect,onAssess,onMonitor,onManage,onResults,onData,board,onBoard,online,onOnline,dataVersion=0,scope,onScope,compareYear,onCompareYear,bbox,onBbox,camera,onCamera,flat,onFlat,model,onModel,expectedRun,onRun,stationIds,regionId}:{
+  onData:(tab:'field'|'remote'|'algorithms'|'methods')=>void
   data:Dashboard;live:ReturnType<typeof useLiveStatus>;year:number;onYear:(year:number)=>void;selected:Station|null;onSelect:(station:Station|null)=>void
   onAssess:(station:string|null,year:number)=>void;onMonitor:()=>void;onManage:()=>void;onResults:()=>void
   board:DashboardView;onBoard:(value:DashboardView)=>void;online:boolean;onOnline:(value:boolean)=>void
@@ -58,7 +60,8 @@ export function EcologicalDashboard({data:sourceData,live,year,onYear,selected,o
   camera:CameraView|null;onCamera:(value:CameraView)=>void;flat:boolean;onFlat:(value:boolean)=>void;model:boolean;onModel:(value:boolean)=>void
   expectedRun:string;onRun:(value:string)=>void;stationIds:string;regionId:string
 }) {
-  const options=useAnnualResult<EcologyOptions>('/api/ecology/options',0,dataVersion)
+  const [scopeRetry,setScopeRetry]=useState(0)
+  const options=useAnnualResult<EcologyOptions>('/api/ecology/options',0,dataVersion+scopeRetry)
   const region=options?.value?.regions.find(region=>region.id===scope)
   const scopedStations=useMemo(()=>{
     const bounds=bbox.split(',').map(Number)
@@ -75,19 +78,19 @@ export function EcologicalDashboard({data:sourceData,live,year,onYear,selected,o
     const values=scopedStations.flatMap(station=>{const value=sourceData.ndviHistory?.[station.id]?.find(point=>point.year===row.year)?.value;return typeof value==='number' && Number.isFinite(value)?[value]:[]})
     return {...row,value:values.length?values.reduce((sum,value)=>sum+value,0)/values.length:null}
   })}),[sourceData,scopedStations])
-  useEffect(()=>{if(selected && !data.stations.some(station=>station.id===selected.id))onSelect(null)},[scope,bbox,region,stationIds])
+  useEffect(()=>{if(selected && options?.value && !data.stations.some(station=>station.id===selected.id))onSelect(null)},[scope,bbox,region,stationIds,options])
   const years=[...new Set([...data.ndvi,...data.climate].map(row=>row.year))].sort((a,b)=>a-b),activeYear=years.includes(year)?year:years.at(-1)!
   const {view,metric:mapMetric,level}=board
   const [reportRetry,setReportRetry]=useState(0),[currentRetry,setCurrentRetry]=useState(0),[previousRetry,setPreviousRetry]=useState(0)
-  const current=useAnnualResult<AnnualLayer>('/api/monitoring/annual?metric=ndvi&year='+activeYear,activeYear,currentRetry)
+  const current=useAnnualResult<AnnualLayer>(view==='study'?null:'/api/monitoring/annual?metric=ndvi&year='+activeYear,activeYear,currentRetry)
   const comparisonYear=compareYear?Number(compareYear):activeYear-1
-  const previous=useAnnualResult<AnnualLayer>('/api/monitoring/annual?metric=ndvi&year='+comparisonYear,activeYear,previousRetry)
+  const previous=useAnnualResult<AnnualLayer>(view==='study'?null:'/api/monitoring/annual?metric=ndvi&year='+comparisonYear,activeYear,previousRetry)
   const query=new URLSearchParams({scope,scenario:'baseline',year:String(activeYear)})
   if(compareYear)query.set('compareYear',compareYear)
   if(scope==='bbox' || scope==='stations' && bbox)query.set('bbox',bbox)
   if(scope==='stations'){query.set('stationIds',stationIds);if(regionId)query.set('region',regionId)}
   const needsBounds=scope==='bbox' && !bbox.trim()
-  const assessment=useAnnualResult<AssessmentReport>(needsBounds?null:'/api/ecology/assess?'+query,activeYear,reportRetry+dataVersion)
+  const assessment=useAnnualResult<AssessmentReport>(needsBounds || view==='study'?null:'/api/ecology/assess?'+query,activeYear,reportRetry+dataVersion)
   const remote=useAnnualResult<RemoteStatus>(view==='map'?'/api/remote-sensing':null,0,reportRetry)
   const remoteResults=[...new Map([...(remote?.value?.areas.flatMap(area=>area.result?[{name:area.name,result:area.result}]:[]) ?? []),...(remote?.value?.jobs.flatMap(job=>job.result?.quality==='valid'?[{name:job.name,result:job.result}]:[]) ?? [])].map(row=>[row.result.artifactId,row])).values()]
   const remoteSelection=remoteResults.find(row=>row.result.artifactId===board.remote)
@@ -144,6 +147,12 @@ export function EcologicalDashboard({data:sourceData,live,year,onYear,selected,o
     setFocusTick(tick=>tick+1)
   }
   function chooseZone(zone:string) {chooseScope('zone:'+zone)}
+  if(view==='study')return <Suspense fallback={<p role="status" className="stage-message">正在准备流域研究</p>}>
+    <StudyWorkspace data={data} regions={options?.value?.regions} scopeFailed={!!options && !options.value} retryScope={()=>setScopeRetry(n=>n+1)}
+      board={board} update={onBoard} scope={scope} changeScope={chooseScope} selected={selected} select={choose}
+      year={activeYear} base={comparisonYear} onPeriod={(end,start)=>{onYear(end);onCompareYear(String(start));onRun('')}}
+      onData={onData} dataVersion={dataVersion} assess={onAssess} />
+  </Suspense>
   async function fullscreen() {try {if(document.fullscreenElement)await document.exitFullscreen();else await root.current?.requestFullscreen()}catch {setNotice('当前窗口不支持全屏，可使用浏览器全屏查看。')}}
   return <section ref={root} className="eco-dashboard" aria-label="生态态势大屏" style={{backgroundImage:'linear-gradient(rgba(7,21,31,.78),rgba(7,21,31,.88)),url("'+atmosphereUrl+'")',backgroundBlendMode:'normal'}}>
     <header className="board-heading"><div className="board-identity"><span>JINSHA RIVER BASIN</span><small>生态数据与模型指标中心</small></div><div className="board-title"><h2>金沙江流域森林生态智能评估</h2><span>ECOLOGICAL DATA &amp; ASSESSMENT CENTER</span></div><div className="board-actions"><label>年份<select value={activeYear} onChange={event=>{onYear(Number(event.target.value));onRun('')}}>{years.slice().reverse().map(value=><option key={value}>{value}</option>)}</select></label><button type="button" onClick={()=>void fullscreen()}><Expand size={14}/>{full?'退出全屏':'全屏'}</button></div></header>
@@ -160,7 +169,7 @@ export function EcologicalDashboard({data:sourceData,live,year,onYear,selected,o
       {report?.comparison && <span>共同有效 {report.comparison.count} 站 · EEI Δ {fmt(report.comparison.delta?.eei)} 分</span>}
     </div>
     {expectedRun && report && expectedRun!==report.run.sha256 && <p role="alert">分享运行与当前资料版本有差异，请导入原证据核对。</p>}
-    <div className="board-context"><div role="group" aria-label="大屏视图"><button type="button" aria-pressed={view==='charts'} onClick={()=>setView('charts')}>图表大屏</button><button type="button" aria-pressed={view==='map'} onClick={()=>setView('map')}>站点地图</button></div><span className="board-selection-label">{selected?<><b>{selected.name}</b><span>· 站点画像与排行已联动</span><button type="button" aria-label="清除大屏站点选择" onClick={()=>onSelect(null)}><X size={13}/></button></>:<><b>{region?.name ?? (scope==='bbox'?'自定义范围':'全流域研究站点')}</b><span>· 点选图表或排行查看站点</span></>}</span><details className="board-methods"><summary>数据与计算口径</summary><div><p>EEI 与风险为同年基准经验模型；均值是站点等权统计。NDVI 年际变化仅使用共同有效站点。固定地形、覆盖背景不随年份变化。</p><p>雷达图各维度为原模型的 0–1 指数，低干扰 = 1−干扰指数；这些代理指标用于相对核查，不代表实测物种、固碳量或灾害概率。</p>{live.status?.sources.map(source=><button type="button" key={source.id} onClick={onManage}><Database size={13}/>{source.label} · {freshnessNames[source.state]}</button>)}<button type="button" onClick={onManage}>打开完整来源与方法 <ArrowRight size={13}/></button></div></details></div>
+    <div className="board-context"><div role="group" aria-label="大屏视图"><button type="button" onClick={()=>setView('study')}>研究专题</button><button type="button" aria-pressed={view==='charts'} onClick={()=>setView('charts')}>图表大屏</button><button type="button" aria-pressed={view==='map'} onClick={()=>setView('map')}>站点地图</button></div><span className="board-selection-label">{selected?<><b>{selected.name}</b><span>· 站点画像与排行已联动</span><button type="button" aria-label="清除大屏站点选择" onClick={()=>onSelect(null)}><X size={13}/></button></>:<><b>{region?.name ?? (scope==='bbox'?'自定义范围':'全流域研究站点')}</b><span>· 点选图表或排行查看站点</span></>}</span><details className="board-methods"><summary>数据与计算口径</summary><div><p>EEI 与风险为同年基准经验模型；均值是站点等权统计。NDVI 年际变化仅使用共同有效站点。固定地形、覆盖背景不随年份变化。</p><p>雷达图各维度为原模型的 0–1 指数，低干扰 = 1−干扰指数；这些代理指标用于相对核查，不代表实测物种、固碳量或灾害概率。</p>{live.status?.sources.map(source=><button type="button" key={source.id} onClick={onManage}><Database size={13}/>{source.label} · {freshnessNames[source.state]}</button>)}<button type="button" onClick={onManage}>打开完整来源与方法 <ArrowRight size={13}/></button></div></details></div>
     {(live.error || notice) && <div className="dashboard-notice" role="alert">{live.error || notice}<button type="button" onClick={()=>{live.refresh();setNotice('')}}><RefreshCw size={14}/>重试读取</button></div>}
     <div className="board-layout">
       <div className={'board-main'+(view==='map'?' board-main-map':ndviMode==='history'?' board-main-history':'')}>

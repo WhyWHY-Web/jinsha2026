@@ -61,6 +61,22 @@ export function workflowStationSeries(entries:readonly JournalEntry[],id:string,
   return new Map(entries.filter(row=>!row.reverted && row.field===field && row.stationIds.includes(id)).map(row=>[row.year,row.value]))
 }
 
+// Read both climate series at one revision. Never substitute basin averages for a missing station.
+export function researchClimate({stations,climate}:{stations:WorkflowStation[];climate:ClimateRow[]},
+  stationSeries:(id:string,field:Field)=>Map<number,number>,revision:number) {
+  const values=Object.fromEntries(stations.map(station=>{
+    const rain=stationSeries(station.id,'precipitation'),temp=stationSeries(station.id,'temperature')
+    const original=new Map(climate.filter(row=>row.station===station.name).map(row=>[row.year,row]))
+    const years=new Set([...original.keys(),...rain.keys(),...temp.keys()])
+    return [station.id,Object.fromEntries(Array.from(years,year=>[year,{
+      rain:rain.get(year) ?? original.get(year)?.precip_mm ?? null,
+      temp:temp.get(year) ?? original.get(year)?.temp_c ?? null,
+      rainChanged:rain.has(year),tempChanged:temp.has(year)
+    }]))]
+  }))
+  return {revision,values}
+}
+
 export function amendmentPreview(change:Amendment,stations:WorkflowStation[],climate:ClimateRow[],applied:ClimateOverrides,revision:number) {
   const meta=fields[change.field]
   const previous=change.stationIds.map(id=>{
