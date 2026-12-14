@@ -1,4 +1,4 @@
-import { useEffect,useRef,useState,type FormEvent } from 'react'
+import { useEffect,useId,useLayoutEffect,useRef,useState,type FormEvent } from 'react'
 import { Download,Send,Square } from 'lucide-react'
 import { AgentAvatar } from './AgentAvatar'
 import type { useEcology } from './ecology-state'
@@ -39,14 +39,19 @@ function TaskSteps({task}:{task:AgentTask}) {
   </li>)}</ol><small>任务 {task.id.slice(0,8)} · 已完成步骤会保留</small></details>
 }
 function Evidence({reply}:{reply:AgentReply}) {
-  return reply.evidence.length>0 && <details className="eco-details"><summary>查看 {reply.evidence.length} 条依据</summary><ul className="eco-evidence">{reply.evidence.map((item,index)=>{
+  return reply.evidence.length>0 && <details className="eco-details" onToggle={event=>{
+    const details=event.currentTarget,log=details.closest('.agent-thread')
+    if(!details.open || !log || details.getBoundingClientRect().bottom<=log.getBoundingClientRect().bottom)return
+    log.scrollTop+=details.getBoundingClientRect().top-log.getBoundingClientRect().top-8
+  }}><summary>查看 {reply.evidence.length} 条依据</summary><ul className="eco-evidence">{reply.evidence.map((item,index)=>{
     const href=item.url?.startsWith('https://') || item.url?.startsWith('/api/') && document.documentElement.dataset.jinshaMode!=='public'?item.url:undefined
     return <li key={index}>{href?<a href={href} target="_blank" rel="noreferrer">{item.label}</a>:<b>{item.label}</b>}<span>{item.detail}</span></li>
   })}</ul></details>
 }
 
 export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnType<typeof useEcology>;onAction:(action:AgentAction)=>void;canAmend:boolean;view?:AgentMapContext}) {
-  const [prompt,setPrompt]=useState(()=>read(draftKey,'') as string)
+  const [prompt,setPrompt]=useState(()=>{const draft=read(draftKey);return typeof draft==='string'?draft:''})
+  const composer=useRef<HTMLTextAreaElement>(null),thread=useRef<HTMLDivElement>(null),promptId=useId()
   const [pending,setPending]=useState(false),[error,setError]=useState('')
   const [interactions,setInteractions]=useState<Turn[]>(()=>{
     let rows=read(conversationKey)
@@ -62,6 +67,22 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
   useEffect(()=>save(conversationKey,interactions),[interactions])
   useEffect(()=>save(draftKey,prompt),[prompt])
   useEffect(()=>()=>controller.current?.abort(),[])
+  useLayoutEffect(()=>{
+    const log=thread.current
+    if(!log?.closest('.global-agent'))return
+    // Only move this scroll area. A reply may arrive while the window is minimized.
+    const position=()=>{
+      if(!log.clientHeight)return false
+      const latest=log.querySelector<HTMLElement>('.agent-turn:last-child')
+      if(task || error || pending)log.scrollTop=log.scrollHeight
+      else if(latest)log.scrollTop+=latest.getBoundingClientRect().top-log.getBoundingClientRect().top-12
+      return true
+    }
+    if(position())return
+    const observer=new ResizeObserver(()=>{if(position())observer.disconnect()})
+    observer.observe(log)
+    return ()=>observer.disconnect()
+  },[interactions,task,error,pending])
   function capture() {
     return {stationId:ecology.selectedStationId ?? undefined,scope:ecology.activeScope,year:ecology.year?Number(ecology.year):undefined,
       ledger:!ecology.year,scenario:ecology.scenario,compareYear:ecology.compareYear?Number(ecology.compareYear):undefined,
@@ -100,7 +121,7 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
     const input={...(locked ?? capture()),history:interactions.slice(-4).map(turn=>({prompt:turn.prompt,answer:turn.reply.answer}))}
     try {
       const reply=await query({...input,prompt:question,phase:'plan'},active.signal)
-      active.signal.throwIfAborted();setPrompt('')
+      active.signal.throwIfAborted();setPrompt(value=>value===prompt?'':value)
       if(reply.plan?.length)await execute({id:crypto.randomUUID(),prompt:question,input,createdAt:new Date().toISOString(),steps:reply.plan.map(step=>({...step,state:'queued'}))},active)
       else append({prompt:question,reply,input})
     } catch(problem) {if(!active.signal.aborted)setError(problem instanceof Error?problem.message:String(problem))}
@@ -115,29 +136,48 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
   const context=locked ?? capture()
   const capturedView=context.view as AgentMapContext|undefined
   return <section className="hud eco-card agent-card"><div className="eco-content">
-    {!interactions.length && !task && <div className="agent-welcome"><AgentAvatar size={54}/><div><h3>边看地图，边完成研究</h3><p>定位、比较两期指标、核对来源、保存摘要。</p></div></div>}
+    <div className="agent-conditions">
     <details className="eco-details"><summary>{locked?'已锁定条件':'跟随工作区'} · {String(context.scopeName)} · {String(context.year ?? '台账基准')}{context.compareYear?' / '+String(context.compareYear):''}</summary>
       <p className="eco-note">情景 {String(context.scenarioName)} · 数据版本 {String(context.dataVersion ?? '等待资料').slice(0,12)}</p>
       {capturedView && <p className="eco-note">{capturedView.camera?`经度 ${capturedView.camera.lon.toFixed(5)}°，纬度 ${capturedView.camera.lat.toFixed(5)}°，缩放 ${capturedView.camera.zoom.toFixed(1)} 级`:'等待地图就绪'} · {Object.entries(capturedView.layers).filter(([,enabled])=>enabled).map(([name])=>layerNames[name] ?? name).join('、')}</p>}
     </details>
-    <label className="agent-context-lock"><input type="checkbox" checked={Boolean(locked)} onChange={event=>setLocked(event.target.checked?capture():null)}/>锁定提问条件（每个任务始终保留开始时的条件）</label>
+    <label className="agent-context-lock" title="锁定后，后续提问沿用当前范围、年份与情景"><input type="checkbox" checked={Boolean(locked)} onChange={event=>setLocked(event.target.checked?capture():null)}/>锁定提问条件</label>
+    </div>
+    <div ref={thread} className="agent-thread" role="region" aria-label="研究对话" tabIndex={0}>
+    {!interactions.length && !task && <><div className="agent-welcome"><h3>边看地图，边完成研究</h3><p>输入问题，或选择下面的示例后修改并发送。</p></div>
+      <div className="eco-suggestions">{suggestions.map(suggestion=><button key={suggestion} type="button" disabled={pending} onClick={()=>{setPrompt(suggestion);composer.current?.focus()}}>{suggestion}</button>)}</div></>}
     <div className="agent-conversation">{interactions.map((turn,index)=>{
       const action=turn.reply.action,key=index+'-'+turn.prompt,canRun=action && (canAmend || !['draftAmendment','openCorrection','refreshData'].includes(action.type))
       return <article className="agent-turn" key={key}><p className="eco-question">{turn.prompt}</p>
         {turn.task && <TaskSteps task={turn.task}/>}
         <div className="agent-response-label"><AgentAvatar size={24}/>{turn.reply.mode==='ollama'?'本轮使用本地语言模型':'本轮使用确定性研究工具与产品资料'}</div>
         <p className="agent-response">{turn.reply.answer}</p><MetricResults reply={turn.reply}/><Evidence reply={turn.reply}/>
-        {canRun && <button className="eco-primary agent-command" type="button" disabled={pending || applied.includes(key)} onClick={()=>{onAction(action);setApplied(rows=>[...rows,key])}}>{applied.includes(key)?'已交给工作区':actionNames[action.type]}</button>}
+        {canRun && <button className="eco-primary agent-command" type="button" disabled={pending || applied.includes(key)} onClick={()=>{
+          onAction(action);setApplied(rows=>[...rows,key])
+          if(action.type==='draftAmendment' || action.type==='openCorrection')requestAnimationFrame(()=>{
+            thread.current?.closest('.agent-card')?.nextElementSibling?.scrollIntoView({block:'start'})
+          })
+        }}>{applied.includes(key)?'已交给工作区':actionNames[action.type]}</button>}
         <div className="agent-task-actions"><button type="button" className="eco-text-button" onClick={()=>download('研究记录-'+(turn.task?.id.slice(0,8) ?? index)+'.json',JSON.stringify(turn,null,2),'application/json')}><Download size={13}/>保存研究记录</button><button type="button" className="eco-text-button" onClick={()=>download('研究摘要.txt',researchSummary(turn),'text/plain;charset=utf-8')}>下载摘要</button></div>
       </article>
     })}</div>
-    {task && <><TaskSteps task={task}/><div className="agent-task-actions">{!pending && <><button type="button" className="eco-primary" onClick={()=>void resume()}>继续未完成步骤</button><button type="button" className="eco-text-button" onClick={()=>{checkpoint(null);setError('')}}>结束此任务</button></>}</div></>}
+    {task && <><p className="eco-question">{task.prompt}</p><TaskSteps task={task}/><div className="agent-task-actions">{!pending && <><button type="button" className="eco-primary" onClick={()=>void resume()}>继续未完成步骤</button><button type="button" className="eco-text-button" onClick={()=>{checkpoint(null);setError('')}}>结束此任务</button></>}</div></>}
     {pending && <p className="eco-note" role="status">{task?'正在执行研究工具，地图仍可操作…':'正在读取实际工具结果…'}</p>}
     {error && <p className="eco-error" role="alert">{error}</p>}
+    </div>
     <form className="eco-form agent-composer" onSubmit={ask}>
-      {!interactions.length && !task && <div className="eco-suggestions">{suggestions.map(suggestion=><button key={suggestion} type="button" disabled={pending || Boolean(task)} onClick={()=>setPrompt(suggestion)}>{suggestion}</button>)}</div>}
-      <label><span className="eco-agent-label">问题或操作命令</span><textarea value={prompt} onChange={event=>setPrompt(event.target.value)} maxLength={700} rows={2} placeholder="例如：先定位石鼓，再比较2020与2025年NDVI，最后列出来源" required/></label>
-      <div className="agent-composer-footer"><small>最近 10 轮及草稿保存在本浏览器</small>{pending?<button type="button" className="eco-primary" onClick={()=>controller.current?.abort()}><Square size={14}/>停止后续步骤</button>:<button className="eco-primary" type="submit" disabled={Boolean(task) || !prompt.trim()}><Send size={15}/>发送</button>}</div>
+      <div className="agent-composer-heading"><label className="eco-agent-label" htmlFor={promptId}>问题或操作命令</label><small>{prompt.length} / 700</small></div>
+      <textarea id={promptId} ref={composer} value={prompt} onChange={event=>setPrompt(event.target.value)}
+        onKeyDown={event=>{
+          if(event.key!=='Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode===229 || window.matchMedia('(pointer: coarse)').matches)return
+          event.preventDefault()
+          if(!pending && !task && prompt.trim())event.currentTarget.form?.requestSubmit()
+        }} maxLength={700} rows={4} placeholder="例如，比较石鼓和岗拖 2025 年的 NDVI，哪个站更高？" required/>
+      <div className="agent-composer-footer">
+        <small>最近 10 轮及草稿保存在本浏览器</small>
+        <small className="agent-shortcut">Shift + Enter 换行</small>
+        {pending?<button type="button" className="eco-primary" onClick={()=>controller.current?.abort()}><Square size={16}/>停止后续步骤</button>:<button className="eco-primary" type="submit" disabled={Boolean(task) || !prompt.trim()}><Send size={17}/>发送</button>}
+      </div>
     </form>
   </div></section>
 }

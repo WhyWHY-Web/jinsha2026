@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { init } from 'echarts'
+import { rainScatter } from '../src/study-charts.ts'
 import { coverComposition,dashboardCharts,radarValues } from '../src/dashboard-charts.ts'
 
 const station={id:'a',name:'测试甲',zone:'上游',cover:{林地:.25,草地:.75}}
@@ -47,3 +48,19 @@ assert.deepEqual(missingCharts.radarSeries,[])
   console.log('Verified 13 ECharts options via SSR: original metric scales, missing/zero data, cover proportions, selected-station radar, ranking filters, annual runoff comparisons and monthly seasonality.')
 
 assert.equal(dashboardCharts(data,report,null,2025,'全部',{}).stationNdvi.yAxis.min,-1)
+
+const sample={station,rain:32.52,ndvi:-.03331,gap:-.01101}
+for(const plan of ['decline','rain','low']){
+  const scatter=rainScatter([sample],.02,plan,[sample],station.id)
+  const tip=scatter.tooltip.formatter({dataIndex:0,value:[sample.rain,sample.ndvi]})
+  assert.match(tip,/测试甲 · 候选站\n年降水变化  \+32.5 mm/)
+  assert.ok(tip.includes(plan==='low'?'距前五年最低值  -0.0110':'NDVI 变化  -0.0333'))
+  assert.ok(!tip.includes('{@'))
+}
+assert.deepEqual(charts.climate.xAxis[0].data,charts.climate.xAxis[1].data)
+assert.equal(charts.climate.series[1].xAxisIndex,1)
+assert.equal(charts.climate.series[1].yAxisIndex,1)
+assert.equal(charts.climate.series[1].data[0],0)
+assert.equal(charts.climate.series[1].data[1],null)
+assert.match(charts.radar.tooltip.formatter({dataIndex:1}),/植被覆盖  0\.0000[\s\S]*低干扰  0\.7500/)
+console.log('Verified scatter tooltip numbers, shared climate years, independent scales and complete radar values.')

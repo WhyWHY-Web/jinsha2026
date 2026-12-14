@@ -46,9 +46,16 @@ export async function basinProtocol(config:MapConfig,signal:AbortSignal) {
   })
   return {url,bounds,fitPoints:modelFitPoints(polygons),
     async prefetch(lon:number,lat:number,zoom:number,signal:AbortSignal) {
-      const z=Math.min(Math.floor(zoom),config.onlineImagery?.maxZoom ?? 14),scale=2**z
-      const [mx,my]=mercator(lon,lat),x=Math.floor(mx*scale),y=Math.floor(my*scale)
-      await Promise.allSettled(['imagery',...(config.modelTerrain?['dem']:[])].flatMap(kind=>
-        [[x,y],[x-1,y],[x+1,y],[x,y-1],[x,y+1]].map(([xx,yy])=>read(kind,z,xx,yy,AbortSignal.any([signal,lifetime.signal])))))
+      const [mx,my]=mercator(lon,lat)
+      const tileSignal=AbortSignal.any([signal,lifetime.signal])
+      function around(kind:string,z:number) {
+        const scale=2**z,x=Math.floor(mx*scale),y=Math.floor(my*scale)
+        return [[x,y],[x-1,y],[x+1,y],[x,y-1],[x,y+1]].map(([xx,yy])=>read(kind,z,xx,yy,tileSignal))
+      }
+      // A MapLibre camera tile is 512px wide, while each EOX image tile is 256px.
+      await Promise.allSettled([
+        ...(config.onlineImagery?around('imagery',Math.min(Math.floor(zoom)+1,config.onlineImagery.maxZoom)):[]),
+        ...(config.modelTerrain?around('dem',Math.min(Math.floor(zoom),config.modelTerrain.maxZoom)):[])
+      ])
     },dispose:()=>{lifetime.abort();removeProtocol(scheme);renderer.dispose()}}
 }

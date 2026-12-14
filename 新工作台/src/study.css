@@ -84,7 +84,7 @@
 .js-study button:is(:hover,[aria-pressed=true]):enabled{border-color:#89baaa;color:var(--accent);background:var(--pale)}
 .js-study :is(button,select):disabled{opacity:.5;cursor:default}
 .js-study :is(button,a,summary,select,input,.js-scroll):focus-visible{outline:2px solid var(--ui-focus);outline-offset:-2px}
-.js-study svg{width:1.2em;height:1.2em;flex:none;vertical-align:middle}
+.js-study svg.lucide{width:1.2em;height:1.2em;flex:none;vertical-align:middle}
 .js-study a,.js-study summary{color:var(--accent);cursor:pointer;text-decoration:none}
 .js-study a:hover{text-decoration:underline}
 .js-study .js-main{background:var(--accent);border-color:var(--accent);color:white;font-weight:600}
@@ -175,7 +175,7 @@
 .js-key span{display:flex;align-items:center;gap:.55em;white-space:nowrap}
 .js-key span:before{content:"";width:.72em;height:.72em;background:#eb7824;transform:rotate(45deg);border-radius:1px}
 .js-key span:nth-child(2):before{background:#087e68;border-radius:50%}
-.js-key span:last-child:nth-child(3):before{width:1.25em;height:3px;background:#2586be;transform:none}
+.is-map .js-key span:last-child:nth-child(3):before{width:1.25em;height:3px;background:#2586be;transform:none}
 .js-map-credit{position:absolute;right:0;bottom:0;background:#ffffffb8;color:#495f59;font-size:.69em;padding:.1em .6em}
 .js-history{border-top:1px solid var(--line);padding:1.07em 1.45em 1.15em}
 .js-history h3,.js-queue h3,.js-focus h3{display:flex;align-items:center;gap:.5em;white-space:nowrap}
@@ -380,4 +380,17 @@
   .js-history header span{font-size:.76em}
   .js-queue :is(td,th){padding-inline:.28em}
   .js-queue svg.js-trend{width:3.2em}
+}
+
+.js-visual:not(.is-map){padding:0 8px 12px;gap:8px}
+.js-visual:not(.is-map)>header{position:static;align-self:stretch;padding:12px 8px 0}
+.js-visual:not(.is-map) .dashboard-echart{flex:1;min-height:0;height:auto}
+.js-visual:not(.is-map) .js-key{
+  position:static;flex-wrap:wrap;justify-content:center;gap:6px 18px;box-shadow:none;
+  padding:4px 8px;font-size:max(13px,.92em)
+}
+.js-visual .js-key .js-cutoff:before{transform:none;width:1.3em;background:#fff4e3;border-top:2px dashed #cf6215}
+@media(max-width:760px){
+  .js-plot:not(.is-expanded):has(.js-visual:not(.is-map)){height:clamp(550px,73dvh,720px)}
+  .js-visual:not(.is-map)>header{padding:10px 2px 0}
 }

@@ -1,5 +1,5 @@
 import { lazy,Suspense,useEffect,useRef,useState,type ReactNode } from 'react'
-import { BrainCircuit,Database,Download,FileCheck2,FolderOpen,History,Layers3,RefreshCw,Satellite,SlidersHorizontal,Upload } from 'lucide-react'
+import { BrainCircuit,ChevronDown,Database,Download,FileCheck2,FolderOpen,History,Layers3,RefreshCw,Satellite,SlidersHorizontal,Upload } from 'lucide-react'
 import type { LearningPrediction } from './learning'
 import type { RemoteResult } from '../server/remote-types'
 import type { AssessmentReport } from './ecology-types'
@@ -39,6 +39,15 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
   selectedTab?:AgentAction['tab'];onTab?:(tab:AgentAction['tab'])=>void;data?:Dashboard|null
 }) {
   const [managementTab,setTab]=useState<(typeof managementTabs)[number]['id']>(()=>managementTabs.find(tab=>tab.id===selectedTab)?.id ?? 'sources')
+  const modelToggle=useRef<HTMLButtonElement>(null)
+  const [modelOpen,setModelOpen]=useState(false)
+  function revealModel() {
+    const toggle=modelToggle.current
+    if(!toggle?.offsetWidth)return
+    setModelOpen(true)
+    toggle.focus({preventScroll:true})
+    toggle.scrollIntoView({block:'start'})
+  }
   function setManagementTab(tab:(typeof managementTabs)[number]['id']) {setTab(tab);onTab?.(tab);const url=new URL(window.location.href);url.searchParams.set('dataTab',tab);window.history.replaceState(null,'',url)}
   useEffect(()=>{const tab=managementTabs.find(tab=>tab.id===selectedTab);if(tab)setTab(tab.id)},[selectedTab])
   const [message,setMessage]=useState(''),[busy,setBusy]=useState(false),[runs,setRuns]=useState<SavedRun[]>([])
@@ -52,6 +61,7 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
   const [loadingRuns,setLoadingRuns]=useState(mode==='results')
   const [search,setSearch]=useState(''),[kind,setKind]=useState(''),[savedYear,setSavedYear]=useState(''),[savedDate,setSavedDate]=useState('')
   const [compareId,setCompareId]=useState('')
+  function clearFilters() {setSearch('');setKind('');setSavedYear('');setSavedDate('')}
   const [validation,setValidation]=useState<{id:string;valid:boolean}|null>(null)
   const detail=useRef<HTMLDivElement>(null)
   const runYear=(run:SavedRun)=>run.kind==='assessment'?String(run.report.year ?? '台账基准')
@@ -100,7 +110,7 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
       if(file.size>8_000_000)throw new Error('证据文件超过 8 MB')
       const value=JSON.parse(await file.text()) as SavedRun
       if(!await verifySaved(value))throw new Error('证据格式或 SHA-256 校验未通过')
-      await saveRun(value);setRuns(await savedRuns());setSelectedId(value.id);setMessage('证据完整性校验通过，已导入原始快照。')
+      await saveRun(value);setRuns(await savedRuns());clearFilters();setSelectedId(value.id);setCompareId('');setMessage('证据完整性校验通过，已导入原始快照。')
     }catch(error){setMessage(String((error as Error).message))}
   }
   async function deleteRun(id:string) {
@@ -125,7 +135,10 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
   return <section className="research-workspace-shell" aria-label={mode==='methods'?'数据管理':'成果中心'}>
     {mapView && <aside className="research-model-context" aria-label="当前三维模型上下文">
       <header><div><h2>当前三维模型</h2></div><span>{mode==='methods'?'资料与图层':'成果与证据'}</span></header>
-      <div className="research-model-canvas">{mapView}</div>
+      <button type="button" className="research-model-toggle" ref={modelToggle} aria-expanded={modelOpen} aria-controls="research-model-canvas" onClick={()=>setModelOpen(!modelOpen)}>
+        <Layers3 size={18}/>{modelOpen?'收起':'展开'}三维模型<ChevronDown size={18}/>
+      </button>
+      <div id="research-model-canvas" className="research-model-canvas">{mapView}</div>
       {mapControls}
       <p>当前选区、研究站点和图层与其他工作区同步。点选模型中的站点后，可返回态势、监测或生态评估继续分析。</p>
     </aside>}
@@ -140,9 +153,9 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
       <nav className="management-tabs" aria-label="数据管理内容">{managementTabs.map(tab=><button key={tab.id} type="button" aria-pressed={managementTab===tab.id} onClick={()=>setManagementTab(tab.id)}><tab.icon size={17}/>{tab.name}{tab.id==='history' && <span>{status?.history.length ?? 0}</span>}</button>)}</nav>
       <p className="management-tab-description">{managementTabs.find(tab=>tab.id===managementTab)?.description}</p>
       <DataFreshnessNotice status={status} version={productVersion} error={error ?? undefined} onRefresh={()=>void refresh()}/>
-      {managementTab==='remote' && <Suspense fallback={<p role="status">正在读取遥感处理工具…</p>}><ConnectionWorkspace onLocate={onRemote} dashboard={data}/></Suspense>}
+      {managementTab==='remote' && <Suspense fallback={<p role="status">正在读取遥感处理工具…</p>}><ConnectionWorkspace onLocate={(id,result)=>{onRemote(id,result);revealModel()}} dashboard={data}/></Suspense>}
       {managementTab==='field' && <Suspense fallback={<p role="status">正在读取现场资料工具…</p>}><FieldDataPanel map={map} stations={data?.stations}/></Suspense>}
-      {managementTab==='algorithms' && <Suspense fallback={<p role="status">正在加载算法与模型…</p>}><AlgorithmCenter data={data ?? null} onData={setManagementTab} onAssess={onAssessment} onLocate={onBacktest} onPreview={onBacktestPreview} onTestSelect={onTestSelect} selectedStation={selectedStation}/></Suspense>}
+      {managementTab==='algorithms' && <Suspense fallback={<p role="status">正在加载算法与模型…</p>}><AlgorithmCenter data={data ?? null} onData={setManagementTab} onAssess={onAssessment} onLocate={(station,year)=>{onBacktest(station,year);revealModel()}} onPreview={onBacktestPreview} onTestSelect={onTestSelect} selectedStation={selectedStation}/></Suspense>}
       {managementTab==='sources' && <>
       <div className="management-summary"><article><span>已登记数据源</span><strong>{status?.sources.length ?? '—'}<small> 类</small></strong><p>按来源能力分别管理</p></article><article><span>需核查的来源</span><strong>{status?status.sources.filter(source=>['delayed','failed','invalid','missing'].includes(source.state)).length:'—'}<small> 类</small></strong><p>延迟、失败、质检或缺测</p></article><article><span>运行方式</span><strong className="summary-mode">{status?.mode==='snapshot'?'发布快照':status?.mode==='service'?'本机服务':'读取中'}</strong><p>{status?.collecting?'正在后台检查来源':'各源按实际更新周期检查'}</p></article></div>
       <div className="management-section-title"><h3>现有资料来源</h3><span>连接状态与资料时效分别显示</span></div>
@@ -212,7 +225,7 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
         <label>保存日（北京）<input type="date" value={savedDate} onChange={event=>setSavedDate(event.target.value)}/></label>
       </div>
       {visibleRuns.map(run=><button type="button" key={run.id} aria-pressed={selected?.id===run.id} onClick={()=>{setSelectedId(run.id);setCompareId('')}}><FolderOpen size={18}/><span><b>{run.title}</b><small>{dateTime(run.savedAt)}</small></span></button>)}
-      {runs.length>0 && !visibleRuns.length && <p role="status">没有符合筛选条件的成果。</p>}
+      {runs.length>0 && !visibleRuns.length && <div><p role="status">没有符合筛选条件的成果。</p><button type="button" onClick={clearFilters}>清除筛选条件</button></div>}
       {loadingRuns && <p role="status">正在读取保存的成果…</p>}
       {!loadingRuns && !runs.length && <div className="result-empty"><FolderOpen size={32}/><h3>还没有可显示的成果</h3><p>完成评估后保存输入与结果，或导入已有的证据 JSON。</p><button type="button" onClick={()=>onNavigate('ecology')}>开始生态评估</button></div>}
     </aside>{selected && <div ref={detail} className="sheet-card result-detail"><span className="eyebrow">{{assessment:'生态评估快照',forecast:'气象预报快照',rsei:'遥感 RSEI 快照'}[selected.kind]}</span><h3>{selected.title}</h3>

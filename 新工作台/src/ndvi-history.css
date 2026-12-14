@@ -31,11 +31,8 @@
 .monitor-calendar { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; max-width:42rem; }
 .monitor-calendar button { display:grid; gap:2px; padding:5px 0; text-align:center; font-size:10px; }
 .monitor-calendar button[data-missing="true"] { color:#adbec9; background:#253b4a; }
-.board-main.board-main-history {grid-template-rows:max-content minmax(405px,1fr) 300px 310px 270px}
-@media(min-width:1350px) {
-  .board-main.board-main-history {grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:max-content minmax(445px,1fr) 325px 270px}
-}
-@media(max-width:700px) {
-  .board-main-history .board-history {height:440px}
+.board-main.board-main-history .board-history {height:clamp(460px,55vh,690px)}
+.board-main-history .board-profile {grid-column:1/-1}
+@media(max-width:760px) {
   .board-history-selection {flex-wrap:wrap}
 }

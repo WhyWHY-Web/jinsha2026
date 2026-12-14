@@ -1,24 +1,62 @@
 import { useEffect,useRef } from 'react'
 import { init,use as useCharts,type EChartsType } from 'echarts/core'
 import { BarChart,LineChart,PieChart,RadarChart } from 'echarts/charts'
-import { AriaComponent,GridComponent,LegendComponent,MarkLineComponent,TitleComponent,TooltipComponent } from 'echarts/components'
-import { CanvasRenderer } from 'echarts/renderers'
+import { AriaComponent,DataZoomSliderComponent,GridComponent,LegendComponent,MarkLineComponent,TitleComponent,TooltipComponent } from 'echarts/components'
+import { LabelLayout } from 'echarts/features'
+import { SVGRenderer } from 'echarts/renderers'
 import type { EChartsOption } from 'echarts'
 
-useCharts([BarChart,LineChart,PieChart,RadarChart,AriaComponent,GridComponent,LegendComponent,MarkLineComponent,TitleComponent,TooltipComponent,CanvasRenderer])
+useCharts([BarChart,LineChart,PieChart,RadarChart,AriaComponent,DataZoomSliderComponent,GridComponent,LegendComponent,MarkLineComponent,TitleComponent,TooltipComponent,LabelLayout,SVGRenderer])
 
-export function DashboardChart({option,label,onPick}:{option:EChartsOption;label:string;onPick?:(name:string)=>void}) {
-  const host=useRef<HTMLDivElement>(null),chart=useRef<EChartsType|null>(null),pick=useRef(onPick)
-  pick.current=onPick
+type Props={
+  option:EChartsOption
+  label:string
+  onPick?:(name:string,series:string)=>void
+  onAxisPick?:(index:number)=>void
+}
+
+export function DashboardChart({option,label,onPick,onAxisPick}:Props) {
+  const host=useRef<HTMLDivElement>(null)
+  const latest=useRef({option,onPick,onAxisPick})
+  const refresh=useRef<()=>void>(()=>{})
   useEffect(()=>{
-    if(!host.current)return
-    const instance=init(host.current,undefined,{renderer:'canvas',devicePixelRatio:Math.min(window.devicePixelRatio || 1,2)})
-    chart.current=instance
-    instance.on('click',params=>{if(typeof params.name==='string')pick.current?.(params.name)})
-    const observer=new ResizeObserver(()=>instance.resize())
-    observer.observe(host.current)
-    return ()=>{observer.disconnect();instance.dispose();chart.current=null}
+    latest.current={option,onPick,onAxisPick}
+    refresh.current()
+  },[option,onPick,onAxisPick])
+  useEffect(()=>{
+    const element=host.current
+    if(!element)return
+    let chart:EChartsType|undefined
+    let rendered:EChartsOption|undefined
+    const update=()=>{
+      if(!element.clientWidth || !element.clientHeight)return
+      if(!chart){
+        chart=init(element,undefined,{renderer:'svg'})
+        chart.on('click',event=>{
+          if(event.componentType==='series' && typeof event.name==='string')
+            latest.current.onPick?.(event.name,event.seriesName ?? '')
+        })
+        // An annual line can be selected anywhere in the corresponding year column.
+        chart.getZr().on('click',event=>{
+          if(!chart || !latest.current.onAxisPick)return
+          const point=[event.offsetX,event.offsetY]
+          if(!chart.containPixel({seriesIndex:'all'},point))return
+          const index=chart.convertFromPixel({xAxisIndex:0},event.offsetX)
+          if(Number.isInteger(index))latest.current.onAxisPick(index)
+        })
+      } else if(chart.getWidth()!==element.clientWidth || chart.getHeight()!==element.clientHeight){
+        chart.resize()
+      }
+      const next=latest.current.option
+      if(rendered===next)return
+      chart.setOption({...next,animation:next.animation!==false && !window.matchMedia('(prefers-reduced-motion: reduce)').matches},{notMerge:true})
+      rendered=next
+    }
+    refresh.current=update
+    const observer=new ResizeObserver(update)
+    observer.observe(element)
+    update()
+    return ()=>{observer.disconnect();chart?.dispose();refresh.current=()=>{}}
   },[])
-  useEffect(()=>{chart.current?.setOption({...option,animation:!window.matchMedia('(prefers-reduced-motion: reduce)').matches},{notMerge:true})},[option])
   return <div ref={host} className="dashboard-echart" role="img" aria-label={label}/>
 }

@@ -1,14 +1,102 @@
-.terrain-view-switch {position:absolute;z-index:4;top:12px;left:12px;display:flex;gap:3px;padding:4px;background:#102731ed;border:1px solid #4b7478;border-radius:7px;box-shadow:0 4px 18px #020e1566}
-.terrain-view-switch button {cursor:pointer;padding:6px 10px;border:1px solid transparent;border-radius:4px;background:transparent;color:#b7ccd0;font-size:13px;line-height:1.5}
-.terrain-view-switch button[aria-pressed=true] {background:#265448;border-color:#639d89;color:#d7fff0}
-.basin-model-caption {position:absolute;z-index:3;top:65px;left:16px;display:grid;gap:6px;pointer-events:none;color:#d4eee5;text-shadow:0 2px 5px #071318}
-.basin-model-caption b {font-size:17px;letter-spacing:1px}.basin-model-caption>span {font-size:12px;color:#9eb8b7}
-.basin-model-caption label {display:flex;align-items:center;gap:8px;font-size:12px;pointer-events:auto}
-.basin-model-caption select {background:#102731e8;color:#d3ede4;border:1px solid #4c7375;border-radius:4px;padding:4px;font-size:12px}
-.nearby-enter {position:absolute;top:146px;left:16px;z-index:4;background:#204e43;color:#e0fff0;border:1px solid #75b39d;border-radius:5px;padding:7px 12px;cursor:pointer;font-size:12px}
-.remote-map-status {position:absolute;bottom:55px;left:12px;z-index:5;background:#102f39e8;padding:8px;border:1px solid #477b89;font-size:13px}
-.remote-map-status button {margin-left:8px;cursor:pointer;background:#265448;color:#d7fff0;border:1px solid #639d89;border-radius:4px;padding:3px 7px}
-.map-loading-note {position:absolute;z-index:4;top:185px;left:16px;margin:0;padding:6px 9px;background:#102731e8;border:1px solid #4b7478;border-radius:4px;color:#c8e9df;font-size:12px;pointer-events:none}
+.map-surface {
+  container: terrain / inline-size;
+  --terrain-ink:#0e302df5;
+  --terrain-line:#759d92;
+}
+.terrain-controls {
+  position:absolute;z-index:5;left:10px;top:10px;right:94px;
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px;pointer-events:none;
+}
+.terrain-controls > * {pointer-events:auto}
+.terrain-view-switch,.terrain-controls .basin-model-caption,.terrain-controls button.nearby-enter {
+  display:flex;align-items:center;gap:4px;padding:3px;
+  border:1px solid var(--terrain-line);border-radius:6px;
+  background:var(--terrain-ink);color:#fff;
+  font-size:14px;line-height:1.4;
+}
+.terrain-controls .terrain-view-switch button,.terrain-controls .basin-model-caption select {
+  font-size:14px;line-height:1.4;color:#ebf9f3;padding:4px 8px;min-height:34px;
+  background:transparent;border:1px solid transparent;border-radius:4px;cursor:pointer;
+}
+.terrain-controls .basin-model-caption select {color-scheme:dark;background:#28524c}
+.terrain-controls .basin-model-caption span {padding-inline:6px}
+.terrain-controls .terrain-view-switch button[aria-pressed=true],
+.terrain-controls button.nearby-enter {
+  background:#def4e7;color:#143b34;font-weight:600;
+}
+.terrain-controls button.nearby-enter {min-height:42px;padding:6px 12px;cursor:pointer}
+.terrain-controls .terrain-view-switch button:enabled:hover,.terrain-controls button.nearby-enter:enabled:hover {
+  background:#fff;color:#0b4737;
+}
+.map-surface :is(button,select,summary):focus-visible {outline:3px solid #ffdb8e;outline-offset:2px}
+.map-surface .map-tools {z-index:5}
+.map-surface .map-tools button {font-size:14px;cursor:pointer}
+.map-surface .map-tools button:disabled {opacity:.65;cursor:default}
+
+.terrain-notes {
+  position:absolute;z-index:5;bottom:8px;left:8px;right:8px;
+  display:grid;justify-items:start;gap:4px;
+  pointer-events:none;
+}
+.terrain-notes .remote-map-status,.terrain-notes .map-loading-note,
+.map-surface .terrain-notes .map-source-note {
+  position:static;margin:0;max-width:min(100%,560px);overflow-wrap:anywhere;
+  font-size:13px;line-height:1.5;background:var(--terrain-ink);color:#effffb;
+  border:1px solid var(--terrain-line);border-radius:5px;padding:6px 10px;
+}
+.map-surface .terrain-notes .map-source-note {max-height:166px;overflow:auto;pointer-events:auto}
+.map-surface .terrain-notes .map-source-note :is(b,a) {font-size:inherit}
+.terrain-notes .remote-map-status {pointer-events:auto}
+.terrain-notes:has(details[open]) .map-loading-note {display:none}
+.terrain-notes button {cursor:pointer;margin-left:8px;padding:4px 8px;background:#e6fff0;color:#193e36;border-radius:4px}
+.basin-model-source a {display:inline-block;margin-right:8px}
+.basin-model-source summary {display:flex;align-items:center;gap:16px;cursor:pointer;list-style:none}
+.basin-model-source summary>span {display:flex;align-items:center;gap:4px;margin-left:auto;white-space:nowrap;color:#d0f3e8}
+.basin-model-source[open] summary svg {transform:rotate(180deg)}
+.basin-model-source summary b {margin:0}
+.basin-model-source>div {display:grid;gap:4px;padding-top:8px}
+
+.map-surface .map-pin .pin-label {
+  transform:none;padding:4px 8px;font-size:14px;line-height:1.35;text-align:center;
+  border-color:var(--pin);background:#0c2729f5;color:#fff;
+  box-shadow:0 3px 8px #05151f55;backdrop-filter:none;
+}
+.map-surface .pin-label small {font-size:13px;color:#ddf6ef;font-variant-numeric:tabular-nums}
+.map-surface .pin-active .pin-label {font-size:16px;padding:6px 10px;border-width:2px}
+.map-surface .pin-active .pin-label small {font-size:14px}
+.map-surface .map-pin:focus-visible .pin-label {display:block}
+.map-surface .map-pin:is(:focus-visible,:hover) {z-index:5}
+.map-surface .terrain {isolation:isolate}
+.map-surface .terrain .map-pin[hidden] {display:none}
+
+.dashboard-map .dashboard-map-surface {display:flex;flex-direction:column}
+.dashboard-map .dashboard-map-surface .map-surface {position:relative;flex:1;min-height:0;height:auto}
+.dashboard-map .dashboard-map-selection {
+  position:static;display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;
+  font-size:15px;border-radius:0;padding:7px 12px;
+  background:#153f38;color:#fff;
+}
+.dashboard-map .dashboard-map-selection button {margin-left:auto;font-size:14px}
+@media (max-width:700px) {
+  .dashboard-map .dashboard-map-selection {padding-inline:10px 56px;gap:6px 8px;font-size:14px}
+  .dashboard-map .dashboard-map-selection button {padding-inline:6px}
+}
+.dashboard-map>header {flex-wrap:wrap}
+.board-map-online {display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:12px;color:var(--ui-muted)}
+@container terrain (max-width: 550px) {
+  .terrain-controls {left:6px;top:6px;right:84px;gap:6px}
+  .terrain-controls .basin-model-caption span {display:none}
+  .terrain-controls .terrain-view-switch button,.terrain-controls .basin-model-caption select,
+  .terrain-controls button.nearby-enter {font-size:13px;padding-inline:5px}
+  .terrain-view-switch {gap:1px;flex-wrap:wrap}
+  .terrain-notes {left:6px;right:6px;bottom:6px}
+  .map-surface .terrain-notes .map-source-note {max-height:120px}
+}
+@container terrain (max-width: 330px) {
+  .terrain-controls {right:48px}
+  .terrain-controls .terrain-view-switch button {padding-inline:3px}
+  .map-surface .map-tools {grid-template-columns:34px;gap:4px;right:6px;top:6px}
+}
 .map-surface > .terrain {
   background-color: #142e4b;
   background-image:
@@ -23,14 +111,3 @@
   background-size: 112px 112px, 112px 112px, 112px 112px, 28px 28px, 28px 28px, 100% 100%, 100% 100%, 100% 100%;
   background-position: center;
 }
-.basin-model-view .map-source-note {max-width:560px;background:#0d202be8}
-.basin-model-source a {display:inline-block;margin-right:8px}
-.basin-model-source summary {display:flex;align-items:center;gap:14px;cursor:pointer;list-style:none}
-.basin-model-source summary>span {margin-left:auto;white-space:nowrap;color:#a9d5ca}
-.basin-model-source summary b {margin:0}.basin-model-source>div {display:grid;gap:4px;padding-top:8px}
-.dashboard-map .terrain-view-switch {right:85px;left:10px;width:max-content;max-width:calc(100% - 95px)}
-.dashboard-map .dashboard-map-selection {top:165px}
-.dashboard-map>header {flex-wrap:wrap}
-.board-map-online {display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:12px;color:var(--ui-muted)}
-.terrain-view-switch {max-width:calc(100% - 92px);flex-wrap:wrap}
-@media(max-width:700px) {.terrain-view-switch {top:8px;left:8px}.terrain-view-switch button {font-size:12px;padding:5px 7px}.basin-model-caption {left:12px;top:57px}.basin-model-caption b {font-size:14px}.basin-model-caption>span {display:none}.basin-model-view .map-source-note {max-height:88px;overflow:auto}}

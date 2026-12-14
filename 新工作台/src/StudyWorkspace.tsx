@@ -71,7 +71,7 @@ function Overview({screen,settings,active,choose,go,assess,plan,setPlan,data,cli
     if(cell.top<box.top+(table.querySelector('thead')?.clientHeight ?? 0) || cell.bottom>box.bottom)
       table.scrollTop+=cell.top-box.top-(box.height-cell.height)/2
   },[active,filter])
-  const candidates=shortlist(screen,plan)
+  const candidates=useMemo(()=>shortlist(screen,plan),[screen,plan])
   const low=plan==='low'
   const valid=useMemo(()=>screen.valid.filter(row=>!low || row.gap!==null),[screen,low])
   const missing=rows.filter(row=>!valid.includes(row))
@@ -136,7 +136,7 @@ function Overview({screen,settings,active,choose,go,assess,plan,setPlan,data,cli
         {!valid.length?<p className="js-empty">当前范围无可比站点。{low?'需要研究年前连续五年 NDVI。':'请调整范围或年份。'}</p>:
           map?<Suspense fallback={<p role="status">正在准备流域图…</p>}><StudyMap config={data.map} rows={valid} candidates={candidates} selected={active.station.id} pick={pickName} expanded={expanded} low={low}/></Suspense>:
           <StudyChart label={'横轴年降水变化，纵轴'+(low?'距前五年最低值':'NDVI 变化')+'。阴影为候选范围。'} option={chart} onPick={pickName}/>}
-        <div className="js-key"><span>候选站 {candidates.length}</span><span>其他可比站 {valid.length-candidates.length}</span>{map && <span>金沙江干流</span>}</div>
+        <div className="js-key"><span>候选站 {candidates.length}</span><span>其他可比站 {valid.length-candidates.length}</span>{map?<span>金沙江干流</span>:<span className="js-cutoff">{low?'低于前五年最低值':'降幅 ≥ '+settings.drop}</span>}</div>
       </div>
       <div className="js-history">
         <header><h3><ChartNoAxesColumn/>历年候选站数</h3>

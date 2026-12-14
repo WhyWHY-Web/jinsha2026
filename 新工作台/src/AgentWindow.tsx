@@ -1,5 +1,5 @@
 import { useCallback,useEffect,useRef,useState,type PointerEvent,type KeyboardEvent,type MouseEvent,type ReactNode } from 'react'
-import { GripHorizontal,Minus,PanelLeftClose,PanelRightClose,RotateCcw } from 'lucide-react'
+import { GripHorizontal,Maximize2,Minimize2,Minus,PanelLeftClose,PanelRightClose,RotateCcw } from 'lucide-react'
 import { AgentAvatar } from './AgentAvatar'
 import { constrainAgent,type AgentLayout } from './agent-layout'
 
@@ -8,7 +8,13 @@ function useAgentPosition(companion=false) {
   const viewport=()=>({width:window.visualViewport?.width ?? window.innerWidth,height:window.visualViewport?.height ?? window.innerHeight})
   const mobile=()=>viewport().width<=700
   const storageKey=()=>`jinsha-agent-${companion?'companion':'window'}-${mobile()?'mobile':'desktop'}-v1`
-  const defaults=():AgentLayout=>({x:viewport().width-(companion?250:440),y:companion?viewport().height-110:82,width:companion?64:420,height:companion?64:Math.min(650,viewport().height-128),dock:'right'})
+  function defaults():AgentLayout {
+    const {width,height}=viewport()
+    if(companion)return {x:width-72,y:height-110,width:64,height:64,dock:'right'}
+    const y=mobile() || height<680?8:72
+    return {x:8,y,width:mobile()?width-16:Math.round(Math.min(700,Math.max(540,width*.42))),
+      height:mobile()?height-44:Math.min(960,height-y-36),dock:'right'}
+  }
   function restore():AgentLayout {
     try {
       const row=JSON.parse(localStorage.getItem(storageKey()) ?? 'null')
@@ -31,14 +37,15 @@ function useAgentPosition(companion=false) {
     if(save)try {localStorage.setItem(storageKey(),JSON.stringify({...value,x:(value.x-8)/Math.max(1,view.width-value.width-16),y:(value.y-8)/Math.max(1,view.height-value.height-44)}))}catch{}
   }
   useEffect(()=>{
-    let narrow=mobile()
     const resize=()=>{
-      const changed=narrow!==mobile();narrow=mobile()
-      commit(changed?restore():current.current,false)
+      // Refit the saved size, so closing the keyboard also restores the available space.
+      commit(!companion && mobile()?defaults():restore(),false)
+      if(element.current && !companion)element.current.style.setProperty('--agent-offset', (window.visualViewport?.offsetTop ?? 0)+'px')
     }
     window.addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize)
+    window.visualViewport?.addEventListener('scroll',resize)
     document.addEventListener('fullscreenchange',resize)
-    return ()=>{window.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('resize',resize);document.removeEventListener('fullscreenchange',resize)}
+    return ()=>{window.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('scroll',resize);document.removeEventListener('fullscreenchange',resize)}
   },[])
   function down(event:PointerEvent<HTMLElement>,resize=false) {
     if(event.button!==0 || (event.target as HTMLElement).closest('button,input,select,textarea,a') && !companion && !resize)return
@@ -53,9 +60,11 @@ function useAgentPosition(companion=false) {
     const dx=event.clientX-active.startX,dy=event.clientY-active.startY
     if(!active.changed && Math.hypot(dx,dy)<=6)return
     active.changed=true
-    const next=constrainAgent({...active.layout,dock:'float',...(active.resize?{width:active.layout.width+dx,height:active.layout.height+dy}:{x:active.layout.x+dx,y:active.layout.y+dy})},viewport(),companion)
+    const next=constrainAgent(active.resize
+      ? {...active.layout,width:active.layout.width+(active.layout.dock==='right'?-dx:dx),height:active.layout.height+dy}
+      : {...active.layout,dock:'float',x:active.layout.x+dx,y:active.layout.y+dy},viewport(),companion)
     active.next=next
-    if(active.resize){node.style.width=next.width+'px';node.style.height=next.height+'px'}
+    if(active.resize){node.style.width=next.width+'px';node.style.height=next.height+'px';node.style.left=next.x+'px';node.style.top=next.y+'px'}
     else node.style.transform=`translate(${next.x-active.layout.x}px,${next.y-active.layout.y}px)`
     event.preventDefault();event.stopPropagation()
   }
@@ -90,20 +99,34 @@ export function AgentWindow({open,onOpen,onClose,modal,hidden,title,context,chil
   const panel=useAgentPosition(),companion=useAgentPosition(true)
   const attach=useCallback((node:HTMLElement|null)=>{panel.element.current=node;onElement(node)},[onElement])
   const [activated,setActivated]=useState(open)
+  const [expanded,setExpanded]=useState(false)
+  const movable=!expanded && (window.visualViewport?.width ?? window.innerWidth)>700
   useEffect(()=>{if(open)setActivated(true)},[open])
-  useEffect(()=>{if(activated && open && !modal)panel.element.current?.querySelector<HTMLElement>('.agent-drag-handle')?.focus()},[activated,open,modal])
+  useEffect(()=>{if(activated && open && !modal)panel.element.current?.focus({preventScroll:true})},[activated,open,modal])
   return <>
-    {!open && !hidden && <button ref={node=>{companion.element.current=node}} type="button" className="agent-companion agent-positioned" style={{left:companion.layout.x,top:companion.layout.y,width:companion.layout.width,height:companion.layout.height}} {...companion.handlers}
-      aria-label="打开生态协同智能体；拖动可移动，M 键进入键盘移动模式" aria-describedby={companion.moving?'agent-move-hint':undefined} onClick={onOpen}><span>生态协同智能体<small>{companion.moving?'方向键移动 · Escape 完成':'拖动放置 · 轻点打开'}</small></span><AgentAvatar size={64}/></button>}
+    {!open && !hidden && <button ref={node=>{companion.element.current=node}} type="button" className="agent-companion agent-positioned" data-dock={companion.layout.dock} style={{left:companion.layout.x,top:companion.layout.y,width:companion.layout.width,height:companion.layout.height}} {...companion.handlers}
+      aria-label="打开生态协同智能体；拖动可移动，M 键进入键盘移动模式" onClick={onOpen}><span id="agent-move-hint">生态协同智能体<small>{companion.moving?'方向键移动 · Escape 完成':'拖动放置 · 轻点打开'}</small></span><AgentAvatar size={64}/></button>}
     {modal && open && <div className="agent-modal-backdrop"/>}
-    {activated && <section ref={attach} className={'global-agent agent-positioned'+(modal?' agent-modal':'')} hidden={!open || hidden} style={{left:panel.layout.x,top:panel.layout.y,width:panel.layout.width,height:panel.layout.height}}
-      role="dialog" aria-modal={modal?true:undefined} aria-labelledby="global-agent-title" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();onClose()}}}>
-      <header><div className="agent-drag-handle" role="button" tabIndex={0} {...panel.handlers} aria-label="移动助手窗口；M 键进入移动模式，方向键移动，Escape 完成"><AgentAvatar size={30}/><h2 id="global-agent-title">{title}</h2><GripHorizontal size={16}/></div>
-        <button type="button" onClick={onClose} aria-label="最小化助手"><Minus size={18}/></button></header>
-      <div className="agent-window-tools"><button type="button" onClick={()=>panel.commit({...panel.layout,dock:'left'})} aria-label="助手停靠左侧"><PanelLeftClose size={14}/></button><button type="button" onClick={()=>panel.commit({...panel.layout,dock:'right'})} aria-label="助手停靠右侧"><PanelRightClose size={14}/></button><button type="button" onClick={()=>panel.commit({...panel.layout,dock:'float'})}>悬浮</button><button type="button" onClick={()=>{panel.reset();companion.reset()}} aria-label="复位助手位置"><RotateCcw size={14}/></button><small id="agent-move-hint">{panel.moving?'方向键移动 · Escape 完成':'拖动标题栏 · 窗外可操作地图'}</small></div>
-      <div className="agent-context">{context}</div>
+    {activated && <section ref={attach} className={'global-agent agent-positioned'+(modal?' agent-modal':'')+(expanded?' agent-expanded':'')} hidden={!open || hidden} style={{left:panel.layout.x,top:panel.layout.y,width:panel.layout.width,height:panel.layout.height}}
+      tabIndex={-1} role="dialog" aria-modal={modal?true:undefined} aria-labelledby="global-agent-title" onKeyDown={event=>{if(event.key==='Escape' && !event.nativeEvent.isComposing){event.stopPropagation();onClose()}}}>
+      <header>
+        <div className="agent-drag-handle" {...(movable?panel.handlers:{})} role={movable?'button':undefined} tabIndex={movable?0:undefined} title={movable?'拖动标题栏移动，或按 M 后用方向键移动':undefined} aria-label={movable?'移动助手窗口，M 键进入移动模式，方向键移动，Escape 完成':undefined}>
+          <AgentAvatar size={32}/><h2 id="global-agent-title">{title}</h2>{movable && <GripHorizontal size={18}/>}
+        </div>
+        {movable && <div className="agent-window-tools">
+          <button type="button" onClick={()=>panel.commit({...panel.layout,dock:'left'})} aria-pressed={panel.layout.dock==='left'} aria-label="助手停靠左侧" title="停靠左侧"><PanelLeftClose size={18}/></button>
+          <button type="button" onClick={()=>panel.commit({...panel.layout,dock:'right'})} aria-pressed={panel.layout.dock==='right'} aria-label="助手停靠右侧" title="停靠右侧"><PanelRightClose size={18}/></button>
+          <button type="button" onClick={()=>panel.commit({...panel.layout,dock:'float'})} aria-pressed={panel.layout.dock==='float'}>悬浮</button>
+          <button type="button" onClick={()=>{panel.reset();companion.reset()}} aria-label="复位助手位置" title="复位助手位置"><RotateCcw size={17}/></button>
+        </div>}
+        <button type="button" className="agent-expand" onClick={()=>setExpanded(value=>!value)} aria-label={expanded?'还原助手窗口':'放大助手窗口'} title={expanded?'还原助手窗口':'放大助手窗口'}>
+          {expanded?<Minimize2 size={18}/>:<Maximize2 size={18}/>}<span>{expanded?'还原':'放大'}</span>
+        </button>
+        <button type="button" onClick={onClose} aria-label="最小化助手" title="最小化助手"><Minus size={20}/></button>
+      </header>
+      {(modal || panel.moving) && <div className="agent-context">{panel.moving?'方向键移动 · Escape 完成':context}</div>}
       <div className="global-agent-content">{children}</div>
-      <div className="agent-resize-handle" {...panel.resizeHandlers} aria-hidden="true"/>
+      {movable && <div className="agent-resize-handle" data-dock={panel.layout.dock} {...panel.resizeHandlers} aria-hidden="true"/>}
     </section>}
   </>
 }

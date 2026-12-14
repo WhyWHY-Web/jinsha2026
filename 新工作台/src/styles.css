@@ -78,7 +78,7 @@ button:disabled { opacity:.45; }
 .trend-title { display:flex; align-items:center; justify-content:space-between;gap:2px; padding:8px 9px 0; }
 .trend-title select { max-width:72%;min-width:80px; font-size:11px; border:1px solid #3c6483;color:#e0ebf6;background:#112944;border-radius:4px;padding:4px; }
 .trend-title span { color:var(--muted); font-size:10px; }
-.trends canvas { display:block; width:calc(100% - 14px); margin:5px 7px 0; height:clamp(92px,15vh,143px);cursor:crosshair; }
+.trends .annual-trend { display:block; width:calc(100% - 14px); margin:5px 7px 0; height:clamp(92px,15vh,143px);cursor:crosshair; }
 .empty-chart { min-height:108px;padding:28px 11px;font-size:11px;color:#9cb4ce; }
 .trend-caption { padding:4px 9px 9px; display:flex;align-items:baseline;gap:7px;color:#a9bfd5;font-size:10px;flex-wrap:wrap; }
 .trend-caption b { font-size:14px;color:#c4efff;font-variant-numeric:tabular-nums; }
@@ -388,7 +388,7 @@ button:disabled { opacity:.45; }
 .archive-pages { justify-content:space-between;align-items:center;font-size:11px;color:#9db9d4; }
 .archive-status { padding:7px 12px;font-size:11px;color:#bdcfe0;flex:1; }
 @media(max-height:790px) {
-  .summary-grid .summary-hero { padding:6px 2px; }.summary-grid > div { padding-block:5px; }.trends canvas { height:94px; }
+  .summary-grid .summary-hero { padding:6px 2px; }.summary-grid > div { padding-block:5px; }.trends .annual-trend { height:94px; }
   .month-bars > div > div { height:37px; }
   .coverage-panel .coverage-body { padding:5px 8px; }
 }
@@ -398,10 +398,10 @@ button:disabled { opacity:.45; }
   .scene-nav button svg { width:17px;height:17px; }
 }
 .right-stack .runoff-preview { flex:0 0 auto; }
-.runoff-preview canvas { display:block;width:calc(100% - 14px);margin:2px 7px;height:76px;cursor:crosshair; }
+.runoff-preview .annual-trend { display:block;width:calc(100% - 14px);margin:2px 7px;height:76px;cursor:crosshair; }
 .flow-value { color:#b4e9ff;font-size:22px;font-weight:640;padding:5px 10px 0;font-variant-numeric:tabular-nums; }
 .flow-value span { color:var(--muted);font-size:10px; }
-@media(max-height:790px) { .runoff-preview canvas { height:61px; }.flow-value { font-size:17px; } }
+@media(max-height:790px) { .runoff-preview .annual-trend { height:61px; }.flow-value { font-size:17px; } }
 
 :root { --left:clamp(222px, 19vw, 298px); --right:clamp(240px, 19vw, 313px); }
 .workbench { grid-template-rows:69px minmax(0,1fr) 80px 74px; }

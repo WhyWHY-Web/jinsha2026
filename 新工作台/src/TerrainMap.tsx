@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Compass, LocateFixed, Maximize, Minus, Plus } from 'lucide-react'
+import { ChevronDown, Compass, LocateFixed, Maximize, Minus, Plus } from 'lucide-react'
 import { Map as MapLibreMap, Marker, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource, type ImageSource, type StyleSpecification, type PaddingOptions } from 'maplibre-gl'
 import type { FeatureCollection, Point as GeoPoint } from 'geojson'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -30,6 +30,12 @@ const riverColors: Partial<Record<Scene, [string, string]>> = {
 }
 
 const vegetationColors = ['#bc846b','#c8ad67','#90be78','#45ad8e','#43caba']
+
+// At camera z13 a 256px z14 imagery tile has roughly one source pixel per CSS pixel.
+const nearbyZoom = 13
+const nearbyPitch = 36
+const stationPadding = {top:84, bottom:0, left:0, right:0}
+const mapPixelRatio = () => Math.min(2, Math.max(1, window.devicePixelRatio || 1))
 
 function refreshSource(instance:MapLibreMap,id:string) {
   const source=instance.getSource(id)
@@ -98,6 +104,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
   priorities.current = metricMarks
   const selectedId = useRef(selected?.id)
   selectedId.current = selected?.id
+  const stationView = useRef<{id:string;zoom:number} | null>(null)
   const pulseTimer = useRef<number | undefined>(undefined)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const compass=useRef<SVGSVGElement>(null)
@@ -132,6 +139,14 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
   const mapImagery=Boolean(online && relief && config.onlineImagery && !onlineFailed && zoomLevel>=7)
   const [exaggeration,setExaggeration]=useState(1)
   const [modelTopDown,setModelTopDown]=useState(false)
+  const [atMaxZoom,setAtMaxZoom]=useState(false)
+  const onlineImagery=model?modelImagery:mapImagery
+  const imageLabel=localImagery?'随包真实近景 · EOX 2024'
+    :onlineImagery && tilesLoading?'在线影像加载中'
+    :onlineImagery && imageReady && !(modelError || layerError)?'EOX 2024 · 约 10 m'
+    :onlineImagery && imageReady?'EOX 2024 · 部分可用'
+    :closeView && relief?'内置区域预览 · 无精细影像'
+    :!model && relief?'内置区域底图':'内置高程 · DEM 晕渲'
   const restoreModelView=useRef(Boolean(initialModel && initialView))
   const modelData=useRef<Awaited<ReturnType<typeof basinProtocol>>|null>(null)
   const previousEntire=useRef(entire)
@@ -202,7 +217,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       instance = new MapLibreMap({
         container:ref.current, style, ...camera,pitch:flat?0:camera.pitch,bearing:flat?0:camera.bearing,
         ...(initialCamera.current ? {center:[initialCamera.current.lon,initialCamera.current.lat] as [number,number],zoom:initialCamera.current.zoom} : {}),
-        canvasContextAttributes:{preserveDrawingBuffer:true}, pixelRatio:Math.min(1.5,window.devicePixelRatio || 1),trackResize:false, maxPitch:75, minZoom:4, maxZoom:16,
+        canvasContextAttributes:{preserveDrawingBuffer:true}, pixelRatio:mapPixelRatio(),trackResize:false, maxPitch:65, minZoom:4, maxZoom:nearbyZoom+1,
         // Tile skirts become visible beneath clipped terrain on a transparent map.
         terrainSkirtLength:'none', renderWorldCopies:false, attributionControl:false, dragRotate:true, fadeDuration:100
       })
@@ -260,6 +275,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     })
     instance.on('load', () => {
       readyMap.current = instance
+      if(config.onlineImagery)instance.setSourceTileLodParams(2,3,'detail-imagery')
       for(const item of nearbyPackages) {
         instance.addSource('nearby-dem-'+item.id,{type:'raster-dem',tiles:[`jinsha-nearby://${item.id}/{z}/{x}/{y}`],tileSize:256,minzoom:12,maxzoom:12,encoding:'terrarium',bounds:item.elevation.bounds as [number,number,number,number]})
         instance.addLayer({id:'nearby-shade-'+item.id,type:'hillshade',source:'nearby-dem-'+item.id,minzoom:12,paint:{'hillshade-exaggeration':.15}},'basin-tint')
@@ -285,7 +301,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       for (const [index,pin] of ranked.entries()) {
         if (pin.element.hidden) continue
         const point = instance.project(pin.location)
-        const overlaps = used.some(position => Math.abs(position.x-point.x)<112 && Math.abs(position.y-point.y)<43)
+        const overlaps = used.some(position => Math.abs(position.x-point.x)<124 && Math.abs(position.y-point.y)<72)
         const lowZoom = instance.getZoom()<6.1
         const compact = compactLabel(instance.getZoom(),index,overlaps,pin.id===selectedId.current)
         pin.element.classList.toggle('pin-lowzoom',lowZoom)
@@ -308,6 +324,8 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     instance.on('sourcedataloading',()=>setTilesLoading(true))
     instance.on('moveend', () => {
       updateLabels();updateMovement()
+      setAtMaxZoom(instance.getZoom()>=instance.getMaxZoom()-.01)
+      setModelTopDown(instance.getPitch()<1)
       const center=instance.getCenter()
       viewChange.current?.({lon:center.lng,lat:center.lat,zoom:instance.getZoom()})
     })
@@ -320,7 +338,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     const resizeMap=()=>{
       const container=ref.current
       if(!container || !container.clientWidth || !container.clientHeight ||
-        width===container.clientWidth && height===container.clientHeight)return
+        width===container.clientWidth && height===container.clientHeight && instance.getPixelRatio()===mapPixelRatio())return
       // A summary reflow during a station flight must not cancel the camera animation.
       if(instance.isMoving()) {
         if(!resizeQueued){resizeQueued=true;instance.once('moveend',()=>{resizeQueued=false;resizeMap()})}
@@ -328,13 +346,16 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       }
       width=container.clientWidth;height=container.clientHeight
       const whole=instance.getZoom()<=instance.getMinZoom()+.02
-      instance.resize()
+      if(instance.getPixelRatio()!==mapPixelRatio())instance.setPixelRatio(mapPixelRatio())
+      else instance.resize()
       if(modelNow.current && modelData.current && whole)fitBasinModel(instance,modelData.current)
     }
     const resize = new ResizeObserver(resizeMap)
     resize.observe(ref.current)
+    window.addEventListener('resize',resizeMap)
     return () => {
       resize.disconnect()
+      window.removeEventListener('resize',resizeMap)
       cancelAnimationFrame(movementFrame);window.clearTimeout(retryTimer);prefetchTask.current?.abort()
       instance.remove()
       modelData.current?.dispose();modelData.current=null
@@ -406,6 +427,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       if(config.regionalTerrain)instance.addLayer({id:'model-local-shade',type:'hillshade',source:'model-local',layout:{visibility:'none'},paint:shade},'basin-tint')
       if(config.onlineImagery) {
         instance.addSource('model-imagery',{type:'raster',tiles:[result.url('imagery')],tileSize:256,minzoom:5,maxzoom:config.onlineImagery.maxZoom,bounds:result.bounds})
+        instance.setSourceTileLodParams(2,3,'model-imagery')
         instance.addLayer({id:'model-imagery',type:'raster',source:'model-imagery',minzoom:MODEL_DETAIL_ZOOM,layout:{visibility:'none'},paint:{'raster-fade-duration':120}},'basin-tint')
       }
       setModelReady(true)
@@ -634,12 +656,14 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
         pulseTimer.current = window.setTimeout(()=>pin.element.classList.remove('pin-pulse'),1400)
       }
     }
+    if (stationView.current?.id!==selected?.id || location)stationView.current=null
     if (selected && !location && map.current && (scene === 'dashboard' || focusTick)) {
+      const zoom=stationView.current?.id===selected.id?stationView.current.zoom:10.5
       const stationCamera = {
         center: [selected.lon, selected.lat] as [number, number],
-        zoom: 10.5,
-        pitch: flat ? 0 : 55,
-        padding: {top:0, bottom:10, left:0, right:0}
+        zoom,
+        pitch: flat ? 0 : zoom>=12 ? nearbyPitch : 42,
+        padding: stationPadding
       }
       prepareView(selected.lon,selected.lat,stationCamera.zoom)
       if (focusTick) map.current.flyTo({...stationCamera, duration:650})
@@ -720,6 +744,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
   },[location,status,flat])
 
   const reframe = () => {
+    stationView.current=null
     if(model && modelData.current && map.current){fitBasinModel(map.current,modelData.current);setModelTopDown(false)}
     else map.current?.easeTo({ ...sceneCamera, pitch:flat?0:sceneCamera.pitch,duration:950 })
   }
@@ -743,14 +768,18 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     if(!modelData.current)setRetry(value=>value+1)
     setModelError('');setLayerError('')
   }
-  function enterNearby() {
+  function toggleNearby() {
     const instance=map.current
-    if(!instance)return
-    const center=selected?[selected.lon,selected.lat]:[instance.getCenter().lng,instance.getCenter().lat]
-    prepareView(center[0],center[1],13)
-    instance.easeTo({center:center as [number,number],zoom:13,pitch:flat?0:55,duration:650})
+    if(!instance || !selected)return
+    const zoom=zoomLevel>=12?10.5:nearbyZoom
+    stationView.current={id:selected.id,zoom}
+    prepareView(selected.lon,selected.lat,zoom)
+    const pitch=flat || model && modelTopDown?0:zoom>=12?nearbyPitch:42
+    instance.easeTo({center:[selected.lon,selected.lat],zoom,pitch,duration:650,padding:stationPadding})
   }
   function switchView(nextModel:boolean,nextFlat:boolean) {
+    const zoom=map.current?.getZoom()
+    stationView.current=selected && zoom && zoom>=12?{id:selected.id,zoom}:null
     setModel(nextModel)
     onModelChange?.(nextModel)
     onFlatChange(nextFlat)
@@ -758,37 +787,46 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
   return <div className={'map-surface'+(model?' basin-model-view':'')} data-map-status={status==='ready' && model && !modelReady?'loading':status} data-model-ready={modelReady}
     data-render-status={status==='ready' && (!model || modelReady) && !tilesLoading?'ready':'loading'}
     data-raster-status={raster?rasterStatus:undefined} data-raster-url={raster?.url} data-map-view={model?'model':flat?'2d':'3d'} data-terrain-source={model?modelElevationSource ?? 'none':flat?'none':'map-dem'}>
-    {raster && raster.visible!==false && rasterStatus!=='ready' && <p className="remote-map-status" role="status">{rasterStatus==='loading'?'正在加载本次遥感成果…':<>遥感图层读取失败。<button type="button" onClick={()=>{if(map.current){rasterFailed.current=false;setRasterStatus('loading');refreshSource(map.current,'remote-result')}}}>重试遥感图层</button></>}</p>}
     <div ref={ref} className="terrain" aria-label={model?'金沙江流域三维模型':flat?'金沙江二维地图':'金沙江三维地形地图'}/>
-    <div className="terrain-view-switch" role="group" aria-label="地形展示方式">
-      <button type="button" aria-pressed={!model && flat} onClick={()=>switchView(false,true)}>二维地图</button>
-      <button type="button" aria-pressed={!model && !flat} onClick={()=>switchView(false,false)}>三维地图</button>
-      <button type="button" aria-pressed={model} onClick={()=>switchView(true,false)}>流域三维模型</button>
+    <div className="terrain-controls">
+      <div className="terrain-view-switch" role="group" aria-label="地形展示方式">
+        <button type="button" aria-pressed={!model && flat} onClick={()=>switchView(false,true)}>二维地图</button>
+        <button type="button" aria-pressed={!model && !flat} onClick={()=>switchView(false,false)}>三维地图</button>
+        <button type="button" aria-pressed={model} onClick={()=>switchView(true,false)}>流域三维模型</button>
+      </div>
+      {model && <label className="basin-model-caption"><span>垂直比例</span><select aria-label="模型垂直比例" value={exaggeration} onChange={event=>setExaggeration(Number(event.target.value))}><option value={1}>1× 真实比例</option><option value={3}>3× 起伏增强</option><option value={5}>5× 起伏增强</option></select></label>}
+      {selected && <button type="button" className="nearby-enter" disabled={status!=='ready' || model && !modelReady} onClick={toggleNearby}>{zoomLevel>=12?'返回'+selected.name+'范围':'进入'+selected.name+'近景'}</button>}
     </div>
-    {model && <div className="basin-model-caption"><b>金沙江流域 · 真实地形</b><span>{closeView?'连续地形 · 边界线标注研究范围':'按原始流域边界裁切'} · 右键拖动旋转</span><label>垂直比例<select aria-label="模型垂直比例" value={exaggeration} onChange={event=>setExaggeration(Number(event.target.value))}><option value={1}>1× 真实比例</option><option value={3}>3× 起伏增强</option><option value={5}>5× 起伏增强</option></select></label></div>}
-    {selected && <button type="button" className="nearby-enter" disabled={status!=='ready' || model && !modelReady} onClick={enterNearby}>进入{selected.name}近景</button>}
     {model && !modelReady && status==='ready' && <div className="map-status" role="status">{modelError || '正在按真实流域边界提取三维地形…'}{modelError && <button type="button" onClick={()=>setRetry(v=>v+1)}>重试模型</button>}</div>}
     {status !== 'ready' && <div className="map-status" role="status">{status === 'loading' ? '正在读取地形与河网' : '三维地图暂不可用'}</div>}
-    {status==='ready' && (!model || modelReady) && tilesLoading && <p className="map-loading-note" role="status">正在加载当前位置地形与图层…</p>}
     <div className="map-tools" aria-label="地图控制">
       <button type="button" onClick={() => map.current?.setBearing(0)} aria-label="恢复北向"><Compass ref={compass} size={19}/></button>
       <button type="button" onClick={reframe} aria-label="复位地图"><LocateFixed size={17}/></button>
-      <button type="button" onClick={() => map.current?.zoomIn()} aria-label="放大地图"><Plus size={17}/></button>
+      <button type="button" disabled={atMaxZoom} onClick={() => map.current?.zoomIn()} aria-label="放大地图"><Plus size={17}/></button>
       <button type="button" onClick={() => map.current?.zoomOut()} aria-label="缩小地图"><Minus size={17}/></button>
-      <button type="button" onClick={()=>{if(model){map.current?.easeTo({pitch:modelTopDown?48:0,duration:400});setModelTopDown(!modelTopDown)}else onFlatChange(!flat)}} aria-label={model?modelTopDown?'倾斜查看模型':'俯视模型':flat?'切换三维地形':'切换二维地图'}>{(model?modelTopDown:flat)?'3D':'2D'}</button>
+      <button type="button" onClick={()=>{if(model){map.current?.easeTo({pitch:modelTopDown?(zoomLevel>=12?nearbyPitch:48):0,duration:400});setModelTopDown(!modelTopDown)}else switchView(false,!flat)}} aria-label={model?modelTopDown?'倾斜查看模型':'俯视模型':flat?'切换三维地形':'切换二维地图'}>{(model?modelTopDown:flat)?'3D':'2D'}</button>
       <button type="button" onClick={toggleFullscreen} aria-label={fullscreen?'退出全屏':'全屏工作台'}><Maximize size={16}/></button>
       {mapHint && <small role="status" className="map-control-hint">{mapHint}</small>}
     </div>
-    {model ? <details className="map-source-note basin-model-source" open={modelError || layerError?true:undefined}><summary><b>{localImagery?'随包真实近景 · EOX 2024':modelImagery && imageReady?'EOX 2024 影像已有可用地块':modelImagery?'真实地形 · 影像加载中':'内置高程 · DEM 晕渲'} · 垂直 {exaggeration}×</b><span>{tilesLoading && closeView?'细节加载中':'数据与精度'}</span></summary><div>
-      <span>{nearbyElevation?'随包 Mapzen / SRTM 高程，原生 z12 网格。':modelElevationSource==='model-dem'?'在线高程瓦片最高 14 级。':'当前采用内置真实高程。'}{closeView?'近景采用连续地形，边界线标注研究范围。':'流域外底座为展示切面。'}</span>
-      <span>{localImagery?'三处首层随产品提供；':'在线影像按需加载；'}影像为 2024 年合成，源采样约 10 m，最高 z14；继续放大不会增加实测细节。暂无亚米级正射或实测三维网格。</span>
-      <a href="https://www.mapzen.com/rights/" target="_blank" rel="noreferrer">高程资料 · Mapzen Terrarium / SRTM 等</a>
-      {(modelImagery || localImagery) && <ImageryCredit/>}
-      {modelReady && (modelError || layerError) && <span role="status">{modelError || layerError}<button type="button" onClick={retryLayers}>重试失败地块</button></span>}
-    </div></details> : <div className="map-source-note"><b>{localImagery?'随包真实近景 · EOX 2024':mapImagery?'EOX 多级影像 · 2024 年合成':relief?'内置区域底图'+(config.imagerySource?' · '+config.imagerySource:''):'内置地形晕渲'}</b>
-      <span>{mapImagery || localImagery?'影像源采样约 10 m，最高源瓦片 14 级':'流域边界、河网和站点随工作台提供。'}</span>
-      {(mapImagery || localImagery) && <ImageryCredit/>}
-      {layerError && <span role="status">{layerError}<button type="button" onClick={retryLayers}>重试失败地块</button></span>}
-    </div>}
+    <div className="terrain-notes">
+      {raster && raster.visible!==false && rasterStatus!=='ready' ? <p className="remote-map-status" role="status">{rasterStatus==='loading'?'正在加载本次遥感成果…':<>遥感图层读取失败。<button type="button" onClick={()=>{if(map.current){rasterFailed.current=false;setRasterStatus('loading');refreshSource(map.current,'remote-result')}}}>重试遥感图层</button></>}</p>
+        : status==='ready' && (!model || modelReady) && tilesLoading && <p className="map-loading-note" role="status">正在加载当前位置地形与图层…</p>}
+      {!tilesLoading && atMaxZoom && <p className="map-loading-note" role="status">已放至最大，继续放大无法增加实测细节</p>}
+      <details className="map-source-note basin-model-source" open={(model && modelError) || layerError?true:undefined}>
+        <summary><b>{imageLabel}</b><span>数据与精度 <ChevronDown size={16}/></span></summary>
+        {model ? <div>
+            <span>金沙江流域 · 真实地形 · 垂直 {exaggeration}× · 右键拖动旋转</span>
+            <span>{nearbyElevation?'随包 Mapzen / SRTM 高程，原生 z12 网格。':modelElevationSource==='model-dem'?'在线高程瓦片最高 14 级。':'当前采用内置真实高程。'}{closeView?'近景采用连续地形，边界线标注研究范围。':'按原始流域边界裁切，流域外底座为展示切面。'}</span>
+            <span>{localImagery?'三处首层随产品提供；':'在线影像按需加载；'}影像为 2024 年合成，源采样约 10 m，最高 z14；继续放大不会增加实测细节。暂无亚米级正射或实测三维网格。</span>
+            <a href="https://www.mapzen.com/rights/" target="_blank" rel="noreferrer">高程资料 · Mapzen Terrarium / SRTM 等</a>
+            {(modelImagery || localImagery) && <ImageryCredit/>}
+            {modelReady && (modelError || layerError) && <span role="status">{modelError || layerError}<button type="button" onClick={retryLayers}>重试失败地块</button></span>}
+        </div> : <div>
+            <span>{mapImagery || localImagery?'影像源采样约 10 m，最高源瓦片 14 级':(relief && config.imagerySource?config.imagerySource+'。':'')+'流域边界、河网和站点随工作台提供。'}</span>
+            {(mapImagery || localImagery) && <ImageryCredit/>}
+            {layerError && <span role="status">{layerError}<button type="button" onClick={retryLayers}>重试失败地块</button></span>}
+        </div>}
+      </details>
+    </div>
   </div>
 }
