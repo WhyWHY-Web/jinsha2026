@@ -363,7 +363,10 @@ try {
   const scatter=study.locator('.js-plot .dashboard-echart svg')
   await scatter.locator('text').first().waitFor()
   assert.ok((await scatter.boundingBox()).width>initialSize.width*.35,'Plot must retain full width, independent of icon CSS')
-  await scatter.locator('path[fill="#087e68"]').first().hover({force:true})
+  // A newly mounted ECharts symbol starts at scale zero. Wait for the real hit area.
+  const dot=scatter.locator('path[fill="#087e68"]').first()
+  await dot.waitFor({state:'visible'})
+  await dot.hover()
   await scatter.locator('text').filter({hasText:/年降水变化\s+[+-]?[0-9.]+ mm/}).first().waitFor()
   assert.ok(!(await scatter.textContent()).includes('{@'))
   await study.getByRole('button',{name:'空间分布',exact:true}).click()
