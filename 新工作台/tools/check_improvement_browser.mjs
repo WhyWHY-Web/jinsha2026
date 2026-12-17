@@ -120,9 +120,27 @@ export async function checkImprovements(page,origin,output) {
     assert.ok(await page.getByRole('button',{name:'运行训练与回测',exact:true}).isEnabled())
   }finally{await page.evaluate(()=>{window.Worker=window.jinshaOriginalWorker;delete window.jinshaOriginalWorker})}
   await page.getByRole('combobox',{name:'回测算法'}).selectOption('lstm')
-  await page.getByRole('button',{name:'运行训练与回测',exact:true}).click()
-  await page.getByRole('button',{name:'取消本次计算',exact:true}).click()
-  await page.getByRole('alert').filter({hasText:'本次计算已取消'}).waitFor()
+  // Keep a real worker pending until the click. On a fast CPU the whole
+  // training run can otherwise finish while Playwright scrolls to Cancel.
+  // Restore ordinary requests before testing all five models below.
+  const workerScript='**/learning.worker-*.js'
+  const gate=Promise.withResolvers()
+  const hold=async route=>{
+    await gate.promise
+    await route.continue().catch(()=>{/* A terminated worker may already have closed its request. */})
+  }
+  await page.route(workerScript,hold)
+  try{
+    await Promise.all([
+      page.waitForRequest(workerScript),
+      page.getByRole('button',{name:'运行训练与回测',exact:true}).click(),
+    ])
+    await page.getByRole('button',{name:'取消本次计算',exact:true}).click()
+    await page.getByRole('alert').filter({hasText:'本次计算已取消'}).waitFor()
+  }finally{
+    gate.resolve()
+    await page.unroute(workerScript,hold)
+  }
   assert.equal(await page.getByRole('table',{name:'逐折模型验证'}).count(),0,'Cancelled run cannot display old results')
   const models=[]
   for(const model of ['forest','mlp','svr','boost','lstm']) {
