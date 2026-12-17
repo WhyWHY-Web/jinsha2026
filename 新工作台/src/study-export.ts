@@ -1,3 +1,4 @@
+import {studyRows,studyWindow,inStudyYear} from '../server/study-window.ts'
 import type { StudySettings,StudyClimate,Screen,StudyRow } from './rain-study'
 import { plans,shortlist,inspection,type Plan,ruleVersion,fieldId,studyReason,replayStudy } from './rain-study.ts'
 import { csvField } from './assessment-export.ts'
@@ -22,13 +23,13 @@ export function planCsv(rows:StudyRow[],settings:StudySettings,revision:number,m
       reviews[row.station.id]?.decision ?? '待判读',reviews[row.station.id]?.note,reviews[row.station.id]?.updated])])
 }
 export function evidence(data:Dashboard,climate:StudyClimate,settings:StudySettings,screen:Screen,scope:string,plan:Plan='decline',selectedStationId?:string) {
-  const years=data.ndvi.map(row=>row.year)
-  return {version:ruleVersion,createdAt:new Date().toISOString(),scope,selectedStationId,settings,plan,fieldSelection:shortlist(screen,plan).slice(0,settings.budget).map(row=>row.station.id),climateRevision:climate.revision,
-    support:'项目站点。林地为固定背景。年降水和气温为 NASA POWER MERRA-2 档案，包含已确认修正。NDVI 为 MODIS MOD13Q1 站点缓冲区年值。',
+  const years=studyRows(data.ndvi).map(row=>row.year)
+  return {version:ruleVersion,studyWindow,climateSource:settings.source ?? 'annual',createdAt:new Date().toISOString(),scope,selectedStationId,settings,plan,fieldSelection:shortlist(screen,plan).slice(0,settings.budget).map(row=>row.station.id),climateRevision:climate.revision,
+    support:'项目站点。林地为固定 5 km 背景。年降水和气温为 NASA POWER MERRA-2 '+(settings.source==='ledger'?'台账档案，不应用年度修正。':'年度档案，包含已确认修正。')+'NDVI 为 MODIS MOD13Q1 站点缓冲区年值。',
     methods:'两期 NDVI、降水齐全。NDVI 严格下降且降幅达到所选值，联合组另要求降水增加。按降幅降序，同值按站点 ID 排序。历史对照两组等额。独立检测五年新低时，要求研究年 NDVI 严格低于之前连续五个完整年度最低值，按低出幅度排序，不使用降幅门槛，不参与上述历史对照。次年相对基期仍达到相同下降条件记作命中。任一入选站缺次年资料则整年不比较。',
     limits:'历史回放以当前修订档案重算。重复站次与两组重叠，不能解释为独立地面验证、治理成效或因果关系。',
     inputs:data.stations.map(({id,name,zone,elevation,lon,lat,cover})=>({id,name,zone,elevation,lon,lat,cover,
-      climate:climate.values[id] ?? {},ndvi:data.ndviHistory?.[id] ?? []})),
+      climate:Object.fromEntries(Object.entries(climate.values[id] ?? {}).filter(([y])=>inStudyYear(Number(y)))),ndvi:studyRows(data.ndviHistory?.[id] ?? [])})),
     years,screen:screen.rows.map(row=>({id:row.station.id,reason:studyReason(row),ndvi:row.ndvi,rain:row.rain,temp:row.temp,forest:row.forest,priorMinimum:row.floor,priorMedian:row.median,gap:row.gap,low:row.low,inspection:inspection(row)})),
     joint:screen.priority.map(row=>row.station.id),simple:screen.baseline.map(row=>row.station.id),
     fieldDeclineOnly:screen.rows.filter(row=>row.decline).slice(0,settings.budget).map(row=>row.station.id),

@@ -3,8 +3,8 @@ import { readFile } from 'node:fs/promises'
 import { runLearningExperiment,learningResultsCsv } from '../src/learning.ts'
 import { defaultProcessParameters,runProcessCoupling,scsRunoff } from '../src/process-models.ts'
 
-const history=Object.fromEntries(Array.from({length:8},(_,station)=>['s'+station,Array.from({length:20},(_,year)=>({year:2000+year,value:.03*station+.001*year}))]))
-const groups=[{id:'subbasin:1',name:'小流域 1',kind:'subbasin',stationIds:['s0','s1','s2','s3']},{id:'subbasin:2',name:'小流域 2',kind:'subbasin',stationIds:['s4','s5','s6','s7']}]
+const history=Object.fromEntries(Array.from({length:10},(_,station)=>['s'+station,Array.from({length:10},(_,year)=>({year:2016+year,value:.03*station+.001*year}))]))
+const groups=[{id:'subbasin:1',name:'小流域 1',kind:'subbasin',stationIds:['s0','s1','s2','s3','s8']},{id:'subbasin:2',name:'小流域 2',kind:'subbasin',stationIds:['s4','s5','s6','s7','s9']}]
 for(const model of ['svr','boost','lstm']) {
   const result=runLearningExperiment(history,model)
   assert.ok(result.metrics.mae<.03,model+' must learn the fixture station signal')
@@ -43,7 +43,7 @@ const [{stations},{ndvi}]=await Promise.all([readFile(new URL('../../系统/data
 const actualHistory=Object.fromEntries(stations.map(station=>[station.id,(ndvi[station.name] ?? []).map(([year,value])=>({year:Number(year),value}))]))
 for(const model of ['svr','boost','lstm']) {
   const start=performance.now(),result=runLearningExperiment(actualHistory,model)
-  assert.equal(result.trainCount,360);assert.equal(result.testCount,100)
+  assert.equal(result.trainCount,120);assert.equal(result.testCount,40)
   assert.ok(Number.isFinite(result.metrics.mae));assert.ok(result.predictions.every(row=>Number.isFinite(row.predicted)))
   console.log('actual',model,JSON.stringify({ms:Math.round(performance.now()-start),mae:result.metrics.mae,baseline:result.baseline.mae}))
 }

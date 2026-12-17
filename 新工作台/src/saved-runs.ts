@@ -1,16 +1,30 @@
+import type {RunInfo,ResultCell,Totals,Filter,Group,TrialChecks} from '../server/recovery-types.ts'
+import type {StudyView} from './recovery-view.ts'
 import type { AssessmentReport, RseiPair } from './ecology-types'
 import type { ForecastSnapshot } from '../server/live-types'
 import type { ForecastAnalysis } from '../server/forecast-model'
 import { assessmentDigest } from '../server/assessment-integrity.ts'
+import { inSavedWindow } from '../server/evidence.ts'
+import { windowLabel } from '../server/study-window.ts'
 
-export { verifySaved } from '../server/evidence.ts'
+export { inSavedWindow, verifySaved } from '../server/evidence.ts'
 
+export type RecoveryPacket={
+  runId:string;selection:string;filter:Filter;cells:ResultCell[];info:RunInfo;totals:Totals;groups:Group[]
+  view:StudyView;source:string;digest:string;validation?:TrialChecks
+}
+export type SavedRecovery=SavedBase & {kind:'recovery';packet:RecoveryPacket}
 type SavedBase={schema:'jinsha-evidence-v1';id:string;title:string;savedAt:string;viewUrl:string}
 type ForecastSelection={scope:string;bbox:string;day:string;scopeName?:string;stationIds?:string;region?:string}
 type SavedForecast=SavedBase & {kind:'forecast';snapshot:ForecastSnapshot;selection:ForecastSelection;analysis?:ForecastAnalysis}
 type SavedRsei=SavedBase & {kind:'rsei';pair:RseiPair;areaId:string;sensors:{start:string;end:string}}
 export type SavedRun=(SavedBase & {kind:'assessment';report:AssessmentReport}) |
-  SavedForecast | SavedRsei
+  SavedForecast | SavedRsei | SavedRecovery
+export function recoveryEvidence(packet:RecoveryPacket):SavedRecovery{
+  const {name,event,spec}=packet.info
+  return {schema:'jinsha-evidence-v1',kind:'recovery',id:packet.digest,packet,viewUrl:packet.source,savedAt:new Date().toISOString(),
+    title:name+' · '+event.start+' 至 '+event.end+' · '+spec.index+' · '+packet.totals.included+' 格'}
+}
 const key='jinsha-evidence-v1'
 export function assessmentEvidenceUrl(report:AssessmentReport,viewUrl:string) {
   const url=new URL(viewUrl),p=report.run.parameters
@@ -41,8 +55,15 @@ export async function forecastEvidence(snapshot:ForecastSnapshot,selection:Forec
   return {schema:'jinsha-evidence-v1',kind:'forecast',id:await assessmentDigest({snapshot,selection,analysis}),title:(selection.scopeName ?? selection.scope)+' · 七天气象驱动'+(selection.day?' · '+selection.day:''),
     savedAt:new Date().toISOString(),viewUrl:url.href,snapshot,selection,analysis}
 }
-export async function rseiEvidence(pair:RseiPair,areaId:string,sensors:SavedRsei['sensors'],viewUrl:string):Promise<SavedRsei> {
+export function rseiEvidenceUrl(pair:RseiPair,areaId:string,viewUrl:string) {
   const url=new URL(viewUrl)
+  url.search=new URLSearchParams({scene:'ecology',scope:areaId,view:'results',year:String(pair.endYear),
+    compareYear:String(pair.startYear),rsei:'1',rseiYear:String(pair.endYear),rseiCompareYear:String(pair.startYear),
+    mask:pair.mask==='pair'?'common':'annual'}).toString()
+  return url
+}
+export async function rseiEvidence(pair:RseiPair,areaId:string,sensors:SavedRsei['sensors'],viewUrl:string):Promise<SavedRsei> {
+  const url=rseiEvidenceUrl(pair,areaId,viewUrl)
   const scope=areaId==='basin'?'全流域':'子流域 '+areaId.replace('subbasin:','')
   const snapshot={pair,areaId,sensors}
   return {schema:'jinsha-evidence-v1',kind:'rsei',id:await assessmentDigest(snapshot),title:scope+' · RSEI '+pair.startYear+'–'+pair.endYear,
@@ -61,25 +82,26 @@ async function writeEvidence(body:{action:'save';run:SavedRun}|{action:'remove';
   if(!response.ok)throw new Error((await response.json().catch(()=>null))?.error ?? '本机成果写入失败，请重试。')
 }
 export async function savedRuns():Promise<SavedRun[]> {
-  if(staticMode())return browserRuns()
+  if(staticMode())return browserRuns().filter(inSavedWindow)
   const response=await fetch('/api/evidence',{cache:'no-store'})
   if(!response.ok)throw new Error('本机成果读取失败，请重试。')
-  const runs=await response.json() as SavedRun[]
+  const runs=(await response.json() as SavedRun[]).filter(inSavedWindow)
   let previous:SavedRun[]
   try {previous=browserRuns()} catch {return runs}
   for(const run of previous) {
-    if(runs.some(item=>item.id===run.id))continue
+    if(!inSavedWindow(run)||runs.some(item=>item.id===run.id))continue
     try {await writeEvidence({action:'save',run});runs.push(run)} catch { /* Retain the browser copy if migration fails. */ }
   }
-  const pending=previous.filter(run=>!runs.some(item=>item.id===run.id))
+  const pending=previous.filter(run=>!inSavedWindow(run)||!runs.some(item=>item.id===run.id))
   try {if(previous.length)localStorage.setItem(key,JSON.stringify(pending))} catch { /* The original copies remain available. */ }
-  return [...runs,...pending].sort((a,b)=>b.savedAt.localeCompare(a.savedAt))
+  return [...runs,...pending.filter(inSavedWindow)].sort((a,b)=>b.savedAt.localeCompare(a.savedAt))
 }
 export async function saveRun(run:SavedRun) {
+  if(!inSavedWindow(run))throw new Error('只能保存 '+windowLabel+' 年内的研究成果。')
   if(!staticMode())return writeEvidence({action:'save',run})
   const rows=browserRuns()
   if(rows.some(row=>row.id===run.id))return
-  if(rows.length>=30)throw new Error('已保存 30 份成果，请先导出并移除不再需要的成果。')
+  if(rows.filter(inSavedWindow).length>=30)throw new Error('已保存 30 份成果，请先导出并移除不再需要的成果。')
   try {localStorage.setItem(key,JSON.stringify([run,...rows]))}
   catch {throw new Error('浏览器存储空间不足，请先下载证据 JSON 备份。')}
 }
@@ -87,5 +109,5 @@ export async function removeRun(id:string) {
   if(!staticMode())await writeEvidence({action:'remove',id})
   let rows:SavedRun[]
   try {rows=browserRuns()} catch(error) {if(staticMode())throw error;return}
-  if(rows.some(row=>row.id===id))localStorage.setItem(key,JSON.stringify(rows.filter(row=>row.id!==id)))
+  if(rows.some(row=>row.id===id&&inSavedWindow(row)))localStorage.setItem(key,JSON.stringify(rows.filter(row=>row.id!==id||!inSavedWindow(row))))
 }

@@ -55,7 +55,7 @@ assert.equal(compareForecastStations([grid,{...grid,id:'empty',hours:[]}],'',now
 const source=await readFile(new URL('../public-export/public-api.js',import.meta.url),'utf8')
 const start=source.indexOf("  if (key==='monitoring/annual')"),end=source.indexOf("  if (key==='layers/ndvi')",start)
 assert.ok(start>0 && end>start)
-const route=new (Object.getPrototypeOf(async function(){}).constructor)('key','params','dashboard','read','evaluateEcology','sourceData','json','error','workflow',source.slice(start,end))
+const route=new (Object.getPrototypeOf(async function(){}).constructor)('key','params','dashboard','read','assessWithRevisions','sourceData','json','error','workflow',source.slice(start,end))
 const staticLayer=async query=>route('monitoring/annual',new URLSearchParams(query),async()=>({stations}),async()=>Object.fromEntries(stations.flatMap(station=>['ndvi','temperature','precipitation','evapotranspiration'].map(metric=>[station.id+'|'+metric,{values:[{year:2025,value:metric==='ndvi'?0:100}]}]))),async()=>({stations:[{id:'a',metrics:{eei:150,risk:60,carbon:20,water:800,habitat:.8}}]}),'source',body=>({status:200,body}),(error,status)=>({status,error}),{snapshot:async()=>({overrides:()=>({}),stationSeries:(id,metric)=>new Map(id==='a'&&metric==='precipitation'?[[2025,345]]:[])})})
 assert.equal((await staticLayer('year=2025&metric=ndvi')).body.values.a,0)
 assert.equal((await staticLayer('year=2025&metric=forest')).body.values.a,25)

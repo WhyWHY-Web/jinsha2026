@@ -87,7 +87,7 @@ jobs:
             exit 1
           fi
           npm run export:web -- --output "$RUNNER_TEMP/jinsha-pages"
-          jq -e --arg sha "$GITHUB_SHA" '.gitCommit == $sha and .sourceDirty == false' "$RUNNER_TEMP/jinsha-pages/RELEASE.json"
+          jq -e --arg sha "$GITHUB_SHA" '.gitCommit == $sha and .sourceDirty == false and .audit.years == [range(2015;2026)] and .audit.rseiYears == [2015,2020,2025]' "$RUNNER_TEMP/jinsha-pages/RELEASE.json"
           test -s "$RUNNER_TEMP/jinsha-pages/assets/source/terrain/10/811/429.png"
       - uses: actions/upload-pages-artifact@v4
         with:
@@ -112,7 +112,7 @@ jobs:
         run: |
           for attempt in {1..24}; do
             if curl -fsS --max-time 10 "${PAGES_URL%/}/RELEASE.json?commit=$GITHUB_SHA&attempt=$attempt" |
-              jq -e --arg sha "$GITHUB_SHA" '.gitCommit == $sha and .sourceDirty == false'; then
+              jq -e --arg sha "$GITHUB_SHA" '.gitCommit == $sha and .sourceDirty == false and .audit.years == [range(2015;2026)]'; then
               exit 0
             fi
             sleep 5

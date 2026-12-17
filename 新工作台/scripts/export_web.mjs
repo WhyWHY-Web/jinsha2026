@@ -1,8 +1,15 @@
+import {exportRecovery} from '../server/recovery.ts'
+import {climateYears,studyWindow,windowId} from '../server/study-window.ts'
+import {readRainReference} from '../server/rain-reference.ts'
+import {releaseArchives} from '../server/archives.ts'
+import {loadRseiSupport} from '../server/ecology.ts'
+import {projectedFlood,sourceProjection} from './project_release.mjs'
+import {auditRelease} from './release_audit.mjs'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cp, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import { stripTypeScriptTypes } from 'node:module'
-import { basename, dirname, join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { agentSourceFiles } from '../server/agent-sources.ts'
@@ -35,12 +42,16 @@ async function copyFile(from,...segments) {
 
 async function endpoint(route) {
   const response=await fetch(new URL('/api/'+route,origin),{signal:AbortSignal.timeout(15000)})
-  if (!response.ok) throw new Error('Local API '+route+' returned '+response.status+'. Start the latest workbench first.')
+  if (!response.ok) {
+    const hint=response.status===503?'Check the local service log and read access to the source files and archive manifests.':'Check the local workbench service and its version.'
+    throw new Error('Local API '+route+' returned '+response.status+'. '+hint)
+  }
   return response.json()
 }
 
 async function browserModule(name, substitutions) {
   let code=await readFile(join(workbench,'server',name+'.ts'),'utf8')
+  code=code.replaceAll('./study-window.ts','./study-window.js')
   for (const [input,replacement] of substitutions) code=code.replaceAll(input,replacement)
   code=stripTypeScriptTypes(code).split('\n').map(line=>line.trimEnd()).join('\n')
   if (/from\s*['"]node:|process\.env|from\s*['"][^'"\n]*\.ts['"]/u.test(code)) {
@@ -63,7 +74,7 @@ async function copyTerrarium(input, outputLayer, predicate) {
 }
 
 async function bundleSeries(stations) {
-  const rawAnnual=await readJson(join(source,'climate_annual.json'))
+  const rawAnnual=climateYears(await readJson(join(source,'climate_annual.json')))
   const metrics = ['ndvi','temperature','precipitation','evapotranspiration','discharge','rsei']
   const series = {}
   const jobs = ['' , ...stations.map(row=>row.id)].flatMap(station=>metrics.map(metric=>[station,metric]))
@@ -85,12 +96,8 @@ async function bundleSeries(stations) {
 
 async function bundleArchives() {
   const ids = new Set()
-  for (const directory of ['ghcn','precipitation','landcover','scientific']) {
-    const manifest = await readJson(join(data,directory,'manifest.json'))
-    if (!/^[a-zA-Z0-9_-]+$/.test(manifest.id) || !manifest.file.endsWith('.csv.gz') || basename(manifest.file)!==manifest.file) {
-      throw new Error('Invalid public archive manifest in '+directory)
-    }
-    await copyFile(join(data,directory,manifest.file),'snapshot','archives',manifest.id+'.csv.gz')
+  for (const {manifest,bytes} of await releaseArchives(data)) {
+    await save(join(snapshot,'archives',manifest.id+'.csv.gz'),bytes)
     ids.add(manifest.id)
   }
   return ids
@@ -152,60 +159,67 @@ await Promise.all([
     const route='layers/'+name+(name==='expanded-rivers'?'?detail=major':'')
     await saveJson('map/'+name+'.geojson',await endpoint(route))
   }),
-  copyFile(join(data,'ecology','rsei-support.json'),'snapshot','derived','ecology','rsei-support.json'),
+  loadRseiSupport(data).then(value=>saveJson('derived/ecology/rsei-support.json',value)),
   copyFile(join(data,'scientific','profiles.json'),'snapshot','derived','scientific','profiles.json'),
-  copyFile(join(data,'flood','glofas-daily.json.gz'),'snapshot','derived','flood','glofas-daily.json.gz'),
+  projectedFlood(data).then(bytes=>save(join(snapshot,'derived/flood/glofas-daily.json.gz'),bytes)),
   copyFile(join(data,'scientific','manifest.json'),'snapshot','derived','scientific','manifest.json'),
 ])
 
-const allowStation = ['id','name','en','lon','lat','zone','type','elev','slope','relief','temp','precip','lc','lcSrc','climSrc','elevSrc']
-const pick = (object,keys)=>Object.fromEntries(keys.filter(key=>Object.hasOwn(object,key)).map(key=>[key,object[key]]))
-const rawStations=await readJson(join(source,'stations.json'))
-const rawClimate=await readJson(join(source,'climate.json'))
-const rawNdvi=await readJson(join(source,'gee','annual.json'))
-await Promise.all([
-  saveJson('source/stations.json',{stations:rawStations.stations.map(row=>pick(row,allowStation))}),
-  saveJson('source/climate.json',{...pick(rawClimate,['source','fetched','note','lapse']),stations:Object.fromEntries(Object.entries(rawClimate.stations ?? {}).map(([key,value])=>[key,pick(value,['lon','lat','elev','gridElev','lapseCorr','years'])]))}),
-  saveJson('source/climate_annual.json',(await readJson(join(source,'climate_annual.json'))).map(row=>pick(row,['station','station_id','year','temp_c','temp_c_raw','precip_mm','precip_mm_raw','source','updated_at']))),
-  saveJson('source/climate_monthly.json',(await readJson(join(source,'climate_monthly.json'))).map(row=>pick(row,['station','year','month','precip_mm']))),
-  saveJson('source/gee/annual.json',{ndvi:rawNdvi.ndvi}),
-  saveJson('source/rsei/rsei_all.json',await readJson(join(source,'rsei','rsei_all.json'))),
-  saveJson('source/basin/jinsha_basin.geojson',await readJson(join(source,'basin','jinsha_basin.geojson'))),
-])
+const projected=await sourceProjection(source)
+await Promise.all(Object.entries(projected).map(([file,value])=>saveJson('source/'+file,value)))
+await saveJson('source/rain-reference.json',await readRainReference(projected['stations.json'].stations))
 
-for (const name of ['public-api.js','snapshot-io.js','browser-state.js','browser-workflow.js','browser-records.js']) await copyFile(join(workbench,'public-export',name),'runtime',name)
+for (const name of ['public-api.js','recovery-reader.js','snapshot-io.js','browser-state.js','browser-workflow.js','browser-records.js']) await copyFile(join(workbench,'public-export',name),'runtime',name)
 const browserIo = [['node:fs/promises','./snapshot-io.js'],['node:path','./snapshot-io.js']]
+await browserModule('study-window',[])
+await browserModule('recovery-common',[])
+await browserModule('recovery-routes',[['./recovery-common.ts','./recovery-common.js']])
 await browserModule('assessment-integrity',[])
 await browserModule('workflow-core',[])
 await browserModule('climate-review-types',[])
-await browserModule('field-core',[['./workflow-core.ts','./workflow-core.js']])
+await browserModule('observation-csv',[])
+await browserModule('field-core',[['./observation-csv.ts','./observation-csv.js'],['./workflow-core.ts','./workflow-core.js']])
 await browserModule('climate-review-core',[['./workflow-core.ts','./workflow-core.js'],['./climate-review-types.ts','./climate-review-types.js']])
-await browserModule('ecology',[...browserIo,['./assessment-integrity.ts','./assessment-integrity.js']])
+await browserModule('assessment-review',[])
+await browserModule('assessment-history',[['./ecology.ts','./ecology.js']])
+await browserModule('ecology',[...browserIo,['./assessment-integrity.ts','./assessment-integrity.js'],['./assessment-review.ts','./assessment-review.js'],['./rain-reference.ts','./snapshot-io.js']])
 await browserModule('forecast-model',[])
 await browserModule('scientific',browserIo)
 await browserModule('agent-knowledge',[])
+await browserModule('annual-study',[])
+await browserModule('year-types',[])
+await browserModule('period-assessment',[['./year-types.ts','./year-types.js']])
+await browserModule('agent-study',[['./annual-study.ts','./annual-study.js'],['./recovery-common.ts','./recovery-common.js'],['./period-assessment.ts','./period-assessment.js']])
 await browserModule('agent',[
-  ['./ecology.ts','./ecology.js'],['./scientific.ts','./scientific.js'],['./workflow.ts','./snapshot-io.js'],['./agent-knowledge.ts','./agent-knowledge.js'],
+  ['./agent-study.ts','./agent-study.js'],['./ecology.ts','./ecology.js'],['./scientific.ts','./scientific.js'],['./workflow.ts','./snapshot-io.js'],['./agent-knowledge.ts','./agent-knowledge.js'],
   [/process\.env\.JINSHA_AGENT_MODEL\s*\?\?\s*"[^"]+"/g,'"off"'],
 ])
 await save(join(output,'.nojekyll'),'')
-const sourceFiles=['package.json','package-lock.json','scripts/export_web.mjs','server/ecology.ts','server/assessment-integrity.ts','server/agent.ts','server/agent-knowledge.ts','server/agent-sources.ts','server/forecast-model.ts',
-  'server/workflow-core.ts','server/field-core.ts','server/climate-review-core.ts','server/climate-review-types.ts',
+const sourceFiles=['package.json','package-lock.json','scripts/export_web.mjs','scripts/project_release.mjs','server/archives.ts','server/evidence.ts','server/ecology.ts','server/assessment-integrity.ts','server/agent.ts','server/agent-knowledge.ts','server/agent-sources.ts','server/forecast-model.ts',
+  'server/workflow-core.ts','server/field-core.ts','server/observation-csv.ts','server/climate-review-core.ts','server/climate-review-types.ts',
   ...(await readdir(join(workbench,'public-export'))).map(file=>'public-export/'+file),
   ...(await readdir(join(workbench,'src'),{withFileTypes:true})).filter(entry=>entry.isFile()).map(entry=>'src/'+entry.name)]
-sourceFiles.push('public/remote-sensing/manifest.json')
-sourceFiles.push(...(await readdir(join(workbench,'public','nearby','v1'))).map(file=>'public/nearby/v1/'+file))
+sourceFiles.push('server/assessment-review.ts','server/rain-reference.ts','public/remote-sensing/manifest.json','data/recovery/manifest.json','server/study-window.ts','server/agent-study.ts','server/annual-study.ts','scripts/recovery_grid.py','scripts/fetch_recovery.py',
+  ...(await readdir(join(workbench,'server'))).filter(f=>/^recovery.*\.ts$/.test(f)).map(f=>'server/'+f))
+sourceFiles.push('server/assessment-history.ts','server/period-assessment.ts','server/year-types.ts',...(await readdir(join(workbench,'public','nearby','v1'))).map(file=>'public/nearby/v1/'+file))
+sourceFiles.push('scripts/release_audit.mjs')
 const sourceHashes=Object.fromEntries(await Promise.all(sourceFiles.map(async file=>[file,createHash('sha256').update(await readFile(join(workbench,file))).digest('hex')])))
 const commit=spawnSync('git',['rev-parse','HEAD'],{cwd:workbench,encoding:'utf8'})
+const recovery=await exportRecovery(data,saveJson,commit.status===0?commit.stdout.trim():null)
+console.log('Verified independent forest outcomes:',recovery)
+const audit=await auditRelease(snapshot,{web:true})
+console.log('Verified study years in published tables and compressed archives:',audit)
 const status=spawnSync('git',['status','--porcelain','--','.'],{cwd:workbench,encoding:'utf8'})
-await save(join(output,'RELEASE.json'),JSON.stringify({product:'金沙江生态研究工作台',version:(await readJson(join(workbench,'package.json'))).version,
-  mode:'browser-workspace',builtAt:new Date().toISOString(),gitCommit:commit.status===0?commit.stdout.trim():null,
+await save(join(output,'RELEASE.json'),JSON.stringify({product:'金沙江生态研究工作台',studyWindow,windowId,recovery,version:(await readJson(join(workbench,'package.json'))).version,
+  mode:'browser-workspace',audit,builtAt:new Date().toISOString(),gitCommit:commit.status===0?commit.stdout.trim():null,
   sourceDirty:status.status===0?Boolean(status.stdout.trim()):null,sourceHashes},null,2))
 await save(join(output,'SOURCES.txt'),['Satellite base: NASA EOSDIS GIBS, BlueMarble_ShadedRelief_Bathymetry (Visible Earth).',
   'Coverage: 97.6 E to 105.4 E; 25.9 N to 32.5 N. WMS Web Mercator subset; feathered edges.',
   'Relief: USGS SRTM / Mapzen Terrain Tiles, plus the project published Terrarium DEM.',
   'Soil: ISRIC SoilGrids v2.0, CC BY 4.0; land cover: ESA WorldCover v200, CC BY 4.0.',
   'HydroRIVERS: WWF and HydroSHEDS, open data terms. https://www.hydrosheds.org/products/hydrorivers',
+  `Forest study: NASA ORNL DAAC MOD13Q1 & MCD12Q1 (sinusoidal grid), UCSB CHIRPS v2 via IRI, ${studyWindow.from}-${studyWindow.to}.`,
+  'Per-batch URLs, hashes, reference frames, masks and methods: ./snapshot/recovery/catalog.json and individual run info.',
   'Additional data provenance and links: ./snapshot/api/catalog.json',
   'Near-view packages: ./nearby/v1/manifest.json; imagery mosaics and WebP encoding, elevation RGB samples unchanged.',
   'EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024), CC BY-NC-SA 4.0.',

@@ -1,11 +1,12 @@
+import {axisInk as ink,gridLine,tooltipStyle} from './chart-palette.ts'
 import { lazy, Suspense, useMemo } from 'react'
 import type { EChartsOption } from 'echarts'
 import type { Point } from './data'
 
 const AnnualChart=lazy(()=>import('./DashboardChart').then(module=>({default:module.DashboardChart})))
 
-export function TrendChart({ points, year, color, onSelect, label='年度趋势', unit, light=false }: {
-  points: Point[], year: number, color: string, onSelect: (year: number) => void; label?:string; unit?:string; light?:boolean
+export function TrendChart({ points, year, color, onSelect, label='年度趋势', unit }: {
+  points: Point[], year: number, color: string, onSelect: (year: number) => void; label?:string; unit?:string
 }) {
   const {samples,years,validYears}=useMemo(()=>{
     const samples=new Map(points.flatMap(p=>Number.isInteger(p.year) && p.value!=null && Number.isFinite(p.value)?[[p.year,p.value] as const]:[]))
@@ -16,21 +17,19 @@ export function TrendChart({ points, year, color, onSelect, label='年度趋势'
   },[points])
   const selected=samples.get(year)
   const option=useMemo<EChartsOption>(()=>{
-    const ink=light?'#415f56':'#c9dfed'
     return {
       animation:false,grid:{left:64,right:26,top:14,bottom:30},
-      tooltip:{trigger:'axis',renderMode:'richText',confine:true,backgroundColor:'#143e38',
-        textStyle:{color:'#fff',fontSize:14},valueFormatter:value=>typeof value==='number'?value.toLocaleString('zh-CN',{maximumFractionDigits:4})+(unit?' '+unit:''):'缺测'},
+      tooltip:{trigger:'axis',renderMode:'richText',confine:true,...tooltipStyle,valueFormatter:value=>typeof value==='number'?value.toLocaleString('zh-CN',{maximumFractionDigits:4})+(unit?' '+unit:''):'缺测'},
       xAxis:{type:'category',data:years.map(String),boundaryGap:false,axisTick:{show:false},
         axisLine:{onZero:false},axisLabel:{color:ink,fontSize:13,hideOverlap:true}},
       yAxis:{type:'value',scale:true,splitNumber:3,axisLabel:{color:ink,fontSize:13,hideOverlap:true},
-        splitLine:{lineStyle:{color:light?'#d6e3dc':'#355564',type:'dashed'}}},
+        splitLine:{lineStyle:{color:gridLine,type:'dashed'}}},
       series:[{type:'line',name:label,itemStyle:{color},lineStyle:{color,width:2},symbol:'circle',
         data:years.map(y=>({value:samples.get(y) ?? null,symbolSize:y===year?10:5})),connectNulls:false,
         markLine:{silent:true,symbol:'none',label:{show:false},lineStyle:{color:ink,type:'dashed'},
           data:years.includes(year)?[{xAxis:String(year)}]:[]}}]
     }
-  },[samples,years,year,color,label,unit,light])
+  },[samples,years,year,color,label,unit])
   if (!samples.size) return <div className="empty-chart" role="status">{label}：所选范围暂无可绘制的年值</div>
   const valueText = selected!==undefined ? `${year}年：${selected.toLocaleString('zh-CN',{maximumFractionDigits:3})}${unit?' '+unit:''}` : `${year}年暂无有效值，使用方向键选择有效年份`
   return <div className="annual-trend" role="slider" tabIndex={0} aria-label={label+(unit?'，单位'+unit:'')+'，点击或使用左右方向键、Home、End选择年份'}

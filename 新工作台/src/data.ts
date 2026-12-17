@@ -101,6 +101,7 @@ export interface RseiLayer {
   coverage: Record<string,number>
 }
 export interface Dashboard {
+  rseiYears?:number[]
   stations: Station[]
   climate: ClimatePoint[]
   ndvi: Point[]

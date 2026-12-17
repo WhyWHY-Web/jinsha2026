@@ -22,12 +22,12 @@
 .global-agent-content :is(.eco-suggestions button,.eco-text-button,.agent-command) {
   background:var(--ui-soft);color:var(--ui-ink);border-color:var(--ui-line)
 }
-.global-agent-content .eco-content .eco-primary,.global-agent-content .agent-command {background:var(--ui-accent);border-color:var(--ui-accent);color:white}
+.global-agent-content .eco-content .eco-primary,.global-agent-content .agent-command {background:var(--ui-action);border-color:var(--ui-action);color:white}
 .global-agent :is(.eco-suggestions,.agent-window-tools) button:hover {background:var(--ui-active);color:var(--ui-accent)}
 .global-agent .eco-content .eco-notice {color:var(--ui-accent)}
 .global-agent .eco-content .eco-error {color:var(--ui-alert)}
 .global-agent .eco-content button:not(.eco-primary,.agent-command):not(:disabled):hover {background:var(--ui-active);color:var(--ui-accent)}
-.global-agent .eco-content .eco-primary:not(:disabled):hover {background:var(--ui-deep);color:white}
+.global-agent .eco-content .eco-primary:not(:disabled):hover {background:var(--ui-action-hover);color:white}
 .global-agent :focus-visible,.help-dialog :focus-visible {outline:2px solid var(--ui-focus);outline-offset:1px}
 .global-agent .eco-form :is(input,textarea)::placeholder {color:var(--ui-muted)}
 .research-workbench:has(.analysis-inspector.inspector-open) .agent-companion {visibility:hidden}
@@ -98,7 +98,7 @@
 .global-agent .agent-conditions .eco-note {font-size:13px}
 .agent-thread {min-width:0;overflow-wrap:anywhere}
 .global-agent .agent-thread {
-  overflow:auto;overscroll-behavior:contain;scrollbar-color:#96b4a7 transparent;
+  overflow:auto;overscroll-behavior:contain;scrollbar-color:var(--ui-edge) transparent;
   padding:16px var(--agent-pad);outline-offset:-3px;
 }
 .global-agent .agent-thread:focus-visible {outline-offset:-3px}
@@ -120,7 +120,7 @@
 .global-agent .agent-thread .eco-details summary {color:var(--ui-accent);font-size:15px;padding:8px 0}
 .global-agent .agent-thread .eco-evidence {padding-left:20px;font-size:14px}
 .global-agent .agent-thread .eco-evidence a {color:var(--ui-accent);text-underline-offset:3px}
-.global-agent .agent-thread .eco-error {background:#fff3eb;border:0;border-radius:6px;padding:12px}
+.global-agent .agent-thread .eco-error {background:var(--ui-warning);border:0;border-radius:6px;padding:12px}
 .agent-metric-results {margin:12px 0;font-variant-numeric:tabular-nums}
 .agent-metric-results table {min-width:0;width:100%;font-size:14px}
 .agent-metric-results :is(th,td) {padding:10px 8px;white-space:nowrap;line-height:1.5}
@@ -144,7 +144,7 @@
 .global-agent .eco-form.agent-composer textarea {
   font:inherit;font-size:16px;line-height:1.55;
   field-sizing:content;resize:none;min-height:124px;max-height:max(124px,24cqh);padding:12px;
-  border:1px solid #96b4a7;border-radius:8px;caret-color:var(--ui-accent);background:var(--ui-soft)
+  border:1px solid var(--ui-edge);border-radius:8px;caret-color:var(--ui-accent);background:var(--ui-soft)
 }
 .global-agent .eco-form.agent-composer textarea:focus {background:var(--ui-paper)}
 .global-agent .agent-composer-footer {flex-wrap:nowrap}

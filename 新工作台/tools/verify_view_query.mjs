@@ -36,3 +36,12 @@ console.log('view query roundtrip passed')
 const remote=readViewQuery('?scene=dashboard&remote=58d4fee4-c0b4-49ee-9365-2ea401b93e5b&opacity=0.4&boardMetric=coverage&scope=zone:下游库区&compareYear=2020')
 assert.deepEqual(readViewQuery(writeViewQuery(remote,new URL('https://example.org/')).search),remote)
 assert.equal(readViewQuery('?opacity=4&remote=invalid').dashboard.opacity,undefined)
+for(const stale of ['year=baseline&year=1999','from=2000','endYear=2026','baseYear=2001','monitorYear=2010','targetYear=3000']){
+  const address=new URL('https://example.org/?'+stale+'&extra=keep')
+  const reset=readViewQuery(address.search)
+  assert.equal(reset.windowReset,true,stale)
+  const restored=readViewQuery(writeViewQuery({...reset,year:2022},address).search)
+  assert.equal(restored.year,2022,stale)
+  assert.equal(restored.windowReset,undefined)
+  assert.equal(address.searchParams.get('extra'),'keep')
+}

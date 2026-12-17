@@ -1,11 +1,31 @@
 .rsei-pair { margin:10px 0; display:grid; gap:7px; }
 .rsei-pair-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
-.rsei-pair-grid figure { margin:0; min-width:0; background:#153643; border:1px solid #456573; border-radius:5px; }
-.rsei-pair-grid figcaption { text-align:center; padding:5px 3px; color:#d5e8ee; font-size:11px; }
+.rsei-pair-grid figure { margin:0; min-width:0; background:var(--ui-deep,#0c192b); border:1px solid var(--line,#324961); border-radius:5px; }
+.rsei-pair-grid figcaption { text-align:center; padding:5px 3px; color:var(--ink,#eff5ff); font-size:13px; }
 .rsei-pair-grid canvas { display:block; width:100%; height:clamp(82px,15vw,190px); cursor:crosshair; }
-.rsei-pair-legend { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:10px; color:#c7dce3; }
+.rsei-pair-legend { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:12px; color:var(--muted,#b5c9de); }
 .rsei-pair-legend span { display:flex; gap:3px; align-items:center; }
 .rsei-pair-legend i { width:9px; height:9px; border-radius:2px; }
 .rsei-pair select { max-width:100%; }
 .rsei-pair meter { width:100%; height:8px; }
 .rsei-pair .eco-metrics { margin:0; }
+.rsei-pair { container-type:inline-size; min-width:0;grid-template-columns:minmax(0,1fr) }
+.rsei-display { display:flex;gap:5px;flex-wrap:wrap;align-items:center }
+.rsei-display button:last-child { margin-left:auto }
+.rsei-pair .rsei-display button[aria-pressed=true] { color:var(--ui-accent,#5ee1d3);background:var(--ui-active,#153940);border-color:#39827d }
+.rsei-change {grid-template-columns:1.25fr 1fr;gap:16px}
+.rsei-check {display:flex;flex-direction:column;gap:10px;justify-content:center;min-width:0;font-size:14px}
+.rsei-pair p {margin:0;line-height:1.55}
+.rsei-pair .rsei-caution,.rsei-pair .rsei-flip {color:var(--alert,#ffce82)}
+.rsei-pair .rsei-flip {align-self:flex-start}
+.rsei-swatch {display:flex;overflow:hidden;border-radius:3px;height:9px}
+.rsei-swatch i {flex:1}
+.rsei-scale {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:-6px 7.1429% 0;font-size:12px;text-align:center}
+.rsei-support {display:grid;gap:5px;border-left:3px solid var(--ui-edge,#42617b);padding:3px 10px}
+.rsei-support:has(.rsei-caution) {border-color:var(--alert,#ffce82)}
+@container (max-width:640px) {
+  .rsei-change {grid-template-columns:minmax(0,1fr);gap:10px}
+  .rsei-pair .rsei-change canvas {height:210px}
+  .rsei-check {font-size:13px}
+  .rsei-display button:last-child {margin-left:0}
+}

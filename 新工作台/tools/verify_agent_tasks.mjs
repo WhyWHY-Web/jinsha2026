@@ -46,10 +46,10 @@ for(const metric of ['EEI','气温','降水','林地占比']) {
   assert.ok(reply.evidence.some(row=>row.detail.includes('SHA-256')))
   assert.ok(reply.facts.count>0)
 }
-const a=await evaluateEcology(sourceData,new URLSearchParams({scope:'basin',year:'2025',compareYear:'2015'}))
+const a=await evaluateEcology(sourceData,new URLSearchParams({scope:'basin',year:'2025',compareYear:'2016'}))
 const b=await evaluateEcology(sourceData,new URLSearchParams({scope:'basin',year:'2025',compareYear:'2020'}))
 assert.equal(assessmentComparisonValues(a,'current').eei,assessmentComparisonValues(b,'current').eei)
-assert.equal(assessmentComparisonValues(a,'change').eei,.8869)
+assert.equal(assessmentComparisonValues(a,'change').eei,-.0803)
 assert.equal(assessmentComparisonValues(b,'change').eei,-1.0772)
 const reply={answer:'Preserved result',evidence:[],mode:'local'}
 const saved={id:'fixture',prompt,input,createdAt:'2026-12-03',steps:[{id:'locate',label:'定位',state:'done',reply},{id:'compare',label:'比较',state:'running'}]}

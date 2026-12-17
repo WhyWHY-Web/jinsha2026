@@ -11,7 +11,7 @@ export const warningIndicators: Record<WarningIndicator,{ name:string; unit:stri
     const raw = station.cover?.['林地']
     return typeof raw === 'number' && Number.isFinite(raw) ? (raw <= 1 ? raw * 100 : raw) : null
   } },
-  eei:{ name:'历史 EEI', unit:'分', digits:1, direction:'low', value:station=>{
+  eei:{ name:'全期 EEI 均值', unit:'分', digits:1, direction:'low', value:station=>{
     const raw = station.assessment?.eei
     return typeof raw === 'number' && Number.isFinite(raw) ? raw : null
   } }

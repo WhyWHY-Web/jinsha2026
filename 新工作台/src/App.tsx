@@ -1,3 +1,8 @@
+import {metricColor} from './chart-palette.ts'
+import {filterQuery} from '../server/recovery-common.ts'
+import {inStudyYear,studyWindow,windowLabel} from '../server/study-window.ts'
+import type {YearMetric} from '../server/year-types.ts'
+import {newStudy,projectMetricFor,stationView,yearContext,yearMetricFor,type StudyView} from './recovery-view'
 import type { LearningPrediction } from './learning'
 import type { RemoteResult, RemoteStatus } from '../server/remote-types'
 import { remoteArtifact } from './remote-results'
@@ -36,11 +41,12 @@ const ForecastPane = lazy(()=>import('./ForecastPane').then(module=>({default:mo
 const ResearchCenter = lazy(()=>import('./ResearchCenter').then(module=>({default:module.ResearchCenter})))
 const AnalysisWorkspace = lazy(()=>import('./AnalysisWorkspace').then(module=>({default:module.AnalysisWorkspace})))
 const MonitoringOverview = lazy(()=>import('./MonitoringOverview').then(module=>({default:module.MonitoringOverview})))
+const RecoveryWorkspace = lazy(()=>import('./RecoveryWorkspace'))
 const EcologicalDashboard = lazy(()=>import('./EcologicalDashboard').then(module=>({default:module.EcologicalDashboard})))
 const AssessmentVisual = lazy(()=>import('./AssessmentVisual').then(module=>({default:module.AssessmentVisual})))
 
-const sceneGroup = (value: Scene) => value==='dashboard'?'态势大屏':['ecology','forecast','warning'].includes(value) ? '生态评估' : ['overview','vegetation'].includes(value) ? '监测检索' : value==='results' ? '成果中心' : '数据管理'
-const navScenes = [{id:'dashboard',name:'态势大屏',purpose:'研究专题与站点地图',icon:LayoutDashboard},{id:'overview',name:'监测检索',purpose:'查指标与站点',icon:ChartNoAxesCombined},{id:'ecology',name:'生态评估',purpose:'状态、变化与情景',icon:Leaf},
+const sceneGroup = (value: Scene) => value==='dashboard'?'研究工作台':['ecology','forecast','warning'].includes(value) ? '生态评估' : ['overview','vegetation'].includes(value) ? '监测检索' : value==='results' ? '成果中心' : '数据管理'
+const navScenes = [{id:'dashboard',name:'研究工作台',purpose:'干旱与森林恢复、年度选站和地图',icon:LayoutDashboard},{id:'overview',name:'监测检索',purpose:'查指标与站点',icon:ChartNoAxesCombined},{id:'ecology',name:'生态评估',purpose:'状态、变化与情景',icon:Leaf},
   {id:'methods',name:'数据管理',purpose:'核对来源与修正',icon:Database},{id:'results',name:'成果中心',purpose:'保存与导出证据',icon:FolderIcon}] as const
 const sceneCaptions: Record<Scene,string> = {
   dashboard:'生态态势大屏',overview:'监测检索与指标对比', ecology:'生态评估工作台', vegetation:'植被演变', water:'模型径流', engineering:'梯级工程',
@@ -110,7 +116,7 @@ function StationInformation({ station, point }: { station: Station, point?: Poin
   const rows = [
     ['海拔', format(station.elevation), 'm'],
     ['林地占比', format(coverFor(station),1), '%'],
-    ['历史台账 EEI', isNumber(eei) ? format(eei,1) : '—', typeof grade === 'string' ? grade+'级' : ''],
+    [windowLabel+' 年 EEI 均值', isNumber(eei) ? format(eei,1) : '—', typeof grade === 'string' ? grade+'级' : ''],
     ['坐标', format(station.lon,3) + ' E', format(station.lat,3) + ' N']
   ]
   return <div className="station-detail">
@@ -167,6 +173,10 @@ export default function App() {
   const [monitorNeedsStation,setMonitorNeedsStation]=useState(false)
   const [boardView,setBoardView]=useState(initialQuery.dashboard!)
   const studyOpen=dashboard && boardView.view==='study'
+  const recoveryOpen=studyOpen && !!boardView.recovery
+  const yearsOpen=recoveryOpen && boardView.recovery?.page==='years'
+  const lastForest=useRef<StudyView|undefined>(undefined)
+  const agentAnnual=useJson<{revision:number}>(studyOpen && !recoveryOpen && agentOpen?'/api/monitoring/climate-series?source='+(boardView.climateSource??'annual'):null,dataRetry)
   const [boardCount,setBoardCount]=useState<number|null>(null)
   const [openStationEvidence,setOpenStationEvidence]=useState(Boolean(initialQuery.stationEvidence))
   const [returnToDashboard,setReturnToDashboard]=useState(false)
@@ -211,7 +221,7 @@ export default function App() {
     ?? remoteResponse?.data?.jobs.find(job=>job.result?.artifactId===boardView.remote)?.result
   const [focusTick,setFocusTick] = useState(0)
   const [exporting,setExporting] = useState(false)
-  const [exportMessage,setExportMessage] = useState('')
+  const [exportMessage,setExportMessage] = useState(initialQuery.windowReset?'链接年份超出 '+windowLabel+' 年，已恢复为最近两年。':'')
   useEffect(()=>{
     if(!exportMessage || exporting)return
     const timer=window.setTimeout(()=>setExportMessage(''),5000)
@@ -224,7 +234,19 @@ export default function App() {
   const eco = scene === 'ecology'
   const future=scene==='forecast'
   const analysisWorkspace=eco || future
-  const ecology = useEcology(eco || future || sheet && managementTab==='methods' || agentOpen, selected?.id,initialQuery)
+  const ecology = useEcology(eco || future || sheet && (managementTab==='methods' || managementTab==='algorithms') || agentOpen, selected?.id,initialQuery)
+  const trend=yearsOpen?yearContext(boardView.recovery!):null
+  const trendId=trend&&data?(data.stations.some(s=>s.id===trend.id)?trend.id:'shigu'):null
+  useEffect(()=>{
+    if(!trend||!trendId)return
+    setSelectedId(trendId)
+    setYear(trend.year)
+    ecology.setScope('station:'+trendId)
+    ecology.setYear(String(trend.year))
+    ecology.setCompareYear(trend.before===null?'':String(trend.before))
+    ecology.setScenario('baseline')
+    setAnalysis(trend.before===null?'current':'change')
+  },[trendId,trend?.year,trend?.before])
   const monitorContext=useCallback((id:string|null,selectedYear:number,bounds:string,needsStation:boolean)=>{
     setSelectedId(id);setYear(selectedYear);ecology.setYear(String(selectedYear));ecology.setBbox(bounds);ecology.setScope(bounds?'bbox':'basin');setMonitorNeedsStation(needsStation)
   },[ecology.setYear,ecology.setBbox,ecology.setScope])
@@ -303,7 +325,7 @@ export default function App() {
       scenario:ecology.scenario,compareYear:ecology.compareYear,analysis,forecastBatch,forecastDay,forecastStation,run:expectedRun,online:onlineImagery,flat:flatMap,model:basinModel,rseiMask:ecology.rseiMask,workspaceView,
       stationIds:ecology.stationIds,region:ecology.region,rseiCompareYear:ecology.rseiCompareYear,dashboard:boardView,stationEvidence:eco && openStationEvidence}
     const url = writeViewQuery(view)
-    if (url.href !== window.location.href) window.history.replaceState(null,'',url)
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state,'',url)
   },[data,scene,selectedId,year,metric,relief,rivers,border,expanded,entire,mapIndicator,ecology.year,ecology.rseiLayer,ecology.rseiYear,replay.event,mapView,
     ecology.scope,ecology.bbox,ecology.scenario,ecology.compareYear,analysis,forecastBatch,forecastDay,forecastStation,expectedRun,onlineImagery,flatMap,basinModel,ecology.rseiMask,workspaceView,
     ecology.stationIds,ecology.region,ecology.rseiCompareYear,boardView,openStationEvidence])
@@ -379,8 +401,21 @@ export default function App() {
   })
 
   function openPrimary(value:typeof navScenes[number]['id']) {
-    if(value==='ecology' && studyOpen && selected)assessFromDashboard(selected.id,year)
+    if(value==='overview' && (yearsOpen || eco || dashboard&&!recoveryOpen) && selected && inStudyYear(year))openMonitoring()
+    else if(value==='ecology' && studyOpen && selected)assessFromDashboard(selected.id,year)
+    else if(value==='ecology' && overview && selected)annualAssessment(selected.id,year)
+    else if(value==='dashboard' && boardView.recovery?.page==='years' && selected && (overview || eco && ecology.year)) {
+      const monitoring=overview?readMonitoringQuery(window.location.search,years,[]):null
+      openYears(selected.id,year,monitoring?yearMetricFor(monitoring.projectMetric):undefined,eco?Number(ecology.compareYear):undefined)
+    }
     else changeScene(value)
+  }
+
+  function openYears(id:string,selectedYear:number,metric?:YearMetric,base?:number) {
+    const recovery=stationView(boardView.recovery??lastForest.current??newStudy(),id,selectedYear,metric,base)
+    if(dashboard)window.history.pushState(null,'')
+    else changeScene('dashboard')
+    setBoardView({...boardView,view:'study',recovery})
   }
 
   function changeScene(value: Scene, updateRoute = true) {
@@ -408,10 +443,25 @@ export default function App() {
   }
 
   useEffect(() => {
-    const onRoute = () => window.location.reload()
+    const onRoute = () => {
+      const next=readViewQuery()
+      if(next.scene==='dashboard' && scene==='dashboard' && next.dashboard) {
+        setBoardView(next.dashboard)
+        setSelectedId(next.station)
+        setYear(next.year ?? studyWindow.to)
+        ecology.setYear(String(next.year ?? studyWindow.to))
+        ecology.setCompareYear(next.compareYear)
+        ecology.setScope(next.scope)
+        ecology.setBbox(next.bbox)
+        ecology.setStationIds(next.stationIds ?? '')
+        ecology.setRegion(next.region ?? '')
+        return
+      }
+      window.location.reload()
+    }
     window.addEventListener('popstate',onRoute)
     return () => window.removeEventListener('popstate',onRoute)
-  },[])
+  },[scene])
 
   function focusStation(station: Station) {
     setSelected(station)
@@ -434,7 +484,7 @@ export default function App() {
     ecology.setScenario('baseline');ecology.setCompareYear('');setExpectedRun('');setAnalysis('current');changeScene('ecology');setWorkspaceView('results')
   }
   function assessFromDashboard(id:string|null,selectedYear:number) {
-    const compare=ecology.compareYear || (studyOpen?String(selectedYear-1):'')
+    const compare=ecology.compareYear || (studyOpen && selectedYear>studyWindow.from?String(selectedYear-1):'')
     if(id) {
       annualAssessment(id,selectedYear,undefined,true)
       ecology.setCompareYear(compare)
@@ -450,8 +500,10 @@ export default function App() {
   function openMonitoring() {
     if(!data)return
     const monitoring=readMonitoringQuery(window.location.search,data.ndvi.map(row=>row.year),data.stations.map(row=>row.zone))
-    window.history.replaceState(null,'',writeMonitoringQuery({...monitoring,network:'project',year,station:selectedId,search:'',zone:'all',quality:'all',bbox:''},new URL(window.location.href)))
     changeScene('overview')
+    const projectMetric=yearsOpen?projectMetricFor(boardView.recovery?.trendMetric):monitoring.projectMetric
+    window.history.replaceState(window.history.state,'',writeMonitoringQuery({...monitoring,network:'project',year,station:selectedId,
+      projectMetric,tab:'trend',search:'',zone:'all',quality:'all',bbox:'',lon:'',lat:'',zoom:''},new URL(window.location.href)))
   }
   function startTask(task:'current'|'change'|'future') {
     closeHelp();setExpectedRun('');ecology.setScenario('baseline');ecology.setScope('station:shigu');ecology.setBbox('');setSelectedId('shigu');ecology.setYear('2025')
@@ -464,9 +516,13 @@ export default function App() {
     if(!result.ok)throw new Error('资料检查未能提交，请重试')
     live.refresh()
   }
-  function openData(tab:AgentAction['tab']='sources') {
+  function openData(tab:AgentAction['tab']='sources',climate=false) {
     setManagementTab(tab);changeScene('methods')
-    const url=new URL(window.location.href);url.searchParams.set('dataTab',tab);window.history.replaceState(null,'',url)
+    const url=new URL(window.location.href)
+    url.searchParams.set('dataTab',tab)
+    if(climate)url.searchParams.set('climateAudit','1')
+    else url.searchParams.delete('climateAudit')
+    window.history.replaceState(window.history.state,'',url)
   }
   async function agentRefresh() {
     try{await refreshLive();setExportMessage('已提交后台检查，可在采集记录查看实际结果')}
@@ -594,7 +650,9 @@ export default function App() {
   }
 
   async function copyLink() {
-    try {await navigator.clipboard.writeText(window.location.href);setExportMessage('链接已复制')}
+    const share=new URL(window.location.href)
+    if(recoveryOpen)share.searchParams.delete('review')
+    try {await navigator.clipboard.writeText(share.href);setExportMessage('链接已复制')}
     catch {setExportMessage('复制失败，请从地址栏复制链接')}
   }
   const mapCanvas=data && <Suspense fallback={<p className="stage-message" role="status">正在加载地图</p>}><TerrainMap config={data.map} stations={data.stations} selected={future?forecastDetail:selected} scene={scene} relief={relief} rivers={rivers}
@@ -607,7 +665,14 @@ export default function App() {
     drawing={drawing} bbox={['bbox','stations'].includes(ecology.activeScope)?ecology.bbox:undefined} onBounds={value=>{ecology.setBbox(value);ecology.setScope('bbox');setSelected(null);setDrawing(false)}}/></Suspense>
   const ecologyPane=(side:'setup'|'results'|'right'|'summary'|'station-evidence'|'assistant'|'correction')=><EcologyPane key={side} side={side} ecology={ecology} stations={data?.stations}
     onSelectStation={id=>{id?focusById(id):setSelected(null)}} onOpenData={openData} onRefreshData={agentRefresh} onViewCommand={agentViewCommand} onDataChanged={()=>setDataRetry(value=>value+1)}
-    agentView={{camera:mapView,layers:{online:onlineImagery,relief,rivers,border,model:basinModel,flat:flatMap}}}
+    agentView={{camera:mapView,layers:{online:onlineImagery,relief,rivers,border,model:basinModel,flat:flatMap},
+      period:yearsOpen?{scope:boardView.recovery?.trendScope??'station'}:undefined,
+      study:studyOpen&&!yearsOpen?{year,base:ecology.compareYear?+ecology.compareYear:Math.max(studyWindow.from,year-1),plan:boardView.plan??'decline',
+        budget:boardView.budget??3,drop:boardView.drop??.02,source:boardView.climateSource??'annual',revision:agentAnnual?.data?.revision,
+        recovery:boardView.recovery?{runId:boardView.recovery.runId,frame:boardView.recovery.frame,cell:boardView.recovery.cell,
+          eventSet:boardView.recovery.page==='events'?boardView.recovery.eventSet:undefined,
+          page:boardView.recovery.page,layer:boardView.recovery.layer,groupA:boardView.recovery.groupA,groupB:boardView.recovery.groupB,
+          selection:boardView.recovery.runId+'?'+filterQuery(boardView.recovery.filter),where:String(filterQuery(boardView.recovery.filter))}:undefined}:undefined}}
     onShowAssessment={side==='assistant'?()=>{changeScene('ecology');setWorkspaceView('map')}:undefined}/>
   const forecastPane=(side:'setup'|'results'|'right'|'summary')=><ForecastPane side={side} ecology={ecology} stations={data?.stations ?? []} reply={forecast?.data?{...forecast.data,sourceStatus:forecastSource ?? forecast.data.sourceStatus}:null} error={forecast?.error ?? false}
     day={forecastDay} onDay={setForecastDay} scoped={forecastScoped} analysis={forecastAnalysis} usable={forecastView} fresh={forecastValid} onStation={setForecastStation}
@@ -616,7 +681,7 @@ export default function App() {
   const ecologicalTasks=<div className="ecology-tasks">
     <div className="task-actions" aria-label="生态评估内的分析任务">{(['current','change','future','sensitivity'] as const).map(task=><button key={task} type="button" aria-pressed={task==='future'?future:eco && analysis===task} onClick={()=>{
       if(task==='future')changeScene('forecast')
-      else {changeScene('ecology');setAnalysis(task);if(task==='change'){ecology.setScenario('baseline');if(!ecology.compareYear)ecology.setCompareYear('2020');if(!ecology.year)ecology.setYear('2025')}
+      else {changeScene('ecology');setAnalysis(task);if(task==='change'){ecology.setScenario('baseline');if(!ecology.compareYear)ecology.setCompareYear('2024');if(!ecology.year)ecology.setYear('2025')}
         if(task==='current'){ecology.setCompareYear('');ecology.setScenario('baseline')}
         if(task==='sensitivity'){ecology.setCompareYear('');if(ecology.scenario==='baseline')ecology.setScenario('restoration')}}
       setWorkspaceView('map')
@@ -639,7 +704,7 @@ export default function App() {
           {!analysisWorkspace && !sheet && !overview && !dashboard && <><button type="button" onClick={()=>void runExport('png')} disabled={!data || exporting} title="导出当前视图 PNG"><Download size={14}/>PNG</button>
           <button type="button" onClick={()=>void runExport('pdf')} disabled={!data || exporting} title="导出 PDF 简报"><FileText size={14}/>PDF</button></>}
           <button type="button" className="help-launch" aria-label="功能指南" title="功能指南" onClick={()=>setHelpOpen(true)}><HelpCircle size={16}/><span>功能指南</span></button>
-          <button type="button" className="assistant-launch" onClick={()=>{setAgentTool('assistant');setAgentOpen(true)}}><Sparkles size={17}/>生态智能体</button>
+          <button type="button" className="assistant-launch" onClick={()=>{setAgentTool('assistant');setAgentOpen(true)}}><Sparkles size={17}/>{recoveryOpen?'证据助手':'生态智能体'}</button>
         </div>
         {exportMessage && <span className="export-message" role="status"><span>{exportMessage}</span><button type="button" aria-label="关闭提示" onClick={()=>setExportMessage('')}><X size={15}/></button></span>}
         <div className="connection-state"><span>{data ? readOnly ? '浏览器工作台' : '研究数据服务' : response?.error ? '数据连接异常' : '连接数据服务'}</span><small>实际遥测未接入</small></div>
@@ -650,19 +715,38 @@ export default function App() {
       {drawer && !analysisWorkspace && !overview && !dashboard && <button type="button" className="drawer-scrim" aria-label="关闭面板" onClick={()=>setDrawer(null)}/>}
       {!sheet && !analysisWorkspace && !overview && !dashboard && mapCanvas}
       <div className="stage-shade" aria-hidden="true" hidden={analysisWorkspace || sheet || overview || dashboard}/>
-      {dashboard && data && <Suspense fallback={<p className="stage-message" role="status">正在准备生态态势大屏</p>}><EcologicalDashboard data={data} live={live} year={year} onYear={selectYear} onStationCount={setBoardCount} selected={selected} onSelect={setSelected}
-        board={boardView} onBoard={setBoardView} online={onlineImagery} onOnline={setOnlineImagery} dataVersion={dataRetry}
+      {recoveryOpen && <Suspense fallback={<p className="stage-message" role="status">正在载入森林恢复研究台…</p>}>
+        <RecoveryWorkspace view={boardView.recovery!} map={data?.map} update={next=>setBoardView(v=>({...v,recovery:next}))}
+          onMonitor={openMonitoring} onAssess={()=>assessFromDashboard(selectedId,year)} onClimate={()=>openData('methods',true)}
+          onExit={(view,study)=>{
+            lastForest.current=boardView.recovery
+            window.history.pushState(null,'')
+            if(yearsOpen){ecology.setScope('basin');ecology.setBbox('');ecology.setStationIds('');ecology.setRegion('')}
+            setBoardView({...boardView,view,study,fold:undefined,recovery:undefined})
+          }}
+          onData={openData} onAssistant={()=>{setAgentTool('assistant');setAgentOpen(true)}}/>
+      </Suspense>}
+      {dashboard && data && !recoveryOpen && <Suspense fallback={<p className="stage-message" role="status">正在准备生态态势大屏</p>}><EcologicalDashboard data={data} live={live} year={year} onYear={selectYear} onStationCount={setBoardCount} selected={selected} onSelect={setSelected}
+        board={boardView} onBoard={next=>{
+          const saved=lastForest.current
+          if(!next.recovery||!saved){setBoardView(next);return}
+          const {trendStation,trendYear,trendMetric,trendMode,trendBase,trendScope}=next.recovery
+          setBoardView({...next,recovery:next.recovery.page==='years'
+            ?{...saved,page:'years',trendStation,trendYear,trendMetric,trendMode,trendBase,trendScope}:{...saved,page:'map'}})
+        }} online={onlineImagery} onOnline={setOnlineImagery} dataVersion={dataRetry}
         scope={ecology.scope} onScope={ecology.setScope} compareYear={ecology.compareYear} onCompareYear={ecology.setCompareYear} bbox={ecology.bbox} onBbox={ecology.setBbox}
         camera={mapView} onCamera={setMapView} flat={flatMap} onFlat={setFlatMap} model={basinModel} onModel={setBasinModel}
         stationIds={ecology.stationIds} regionId={ecology.region} expectedRun={expectedRun} onRun={setExpectedRun}
         onAssess={assessFromDashboard}
         onMonitor={openMonitoring} onData={openData} onManage={()=>changeScene('methods')} onResults={()=>changeScene('results')}/></Suspense>}
-      {overview && data && <Suspense fallback={<p className="stage-message">正在准备监测总览</p>}><MonitoringOverview data={data} live={live} onContext={monitorContext}
+      {overview && data && <Suspense fallback={<p className="stage-message">正在准备监测总览</p>}><MonitoringOverview data={data} live={live} onContext={monitorContext} onYears={openYears}
         onAssess={annualAssessment} online={onlineImagery} onOnline={setOnlineImagery}
         onManage={()=>changeScene('methods')}/></Suspense>}
       {analysisWorkspace && <Suspense fallback={<p className="stage-message">正在准备生态研究工作区</p>}><AnalysisWorkspace compact={compact} tasks={ecologicalTasks}
         context={<>
-          {returnToDashboard && <button type="button" onClick={()=>window.history.back()}>返回态势大屏</button>}
+          {eco && selected && ecology.year && <button type="button" onClick={()=>openYears(selected.id,Number(ecology.year),undefined,Number(ecology.compareYear))}>
+            {boardView.recovery?.page==='years'?'返回历年变化':'本站历年变化'}</button>}
+          {returnToDashboard && boardView.recovery?.page!=='years' && <button type="button" onClick={()=>window.history.back()}>返回态势大屏</button>}
           <label>范围<select aria-label="工作区分析范围" value={ecology.activeScope} onChange={event=>{const value=event.target.value;ecology.setScope(value);if(value.startsWith('station:'))focusById(value.slice(8));else setSelected(null)}}>
             <option value="basin">全流域研究站点</option>
             <optgroup label="项目研究站">{data?.stations.map(station=><option key={station.id} value={'station:'+station.id}>{station.name} · {station.zone}</option>)}</optgroup>
@@ -689,14 +773,14 @@ export default function App() {
         </>}
         trend={!future && ecology.year && <>
           <div className="trend-title"><b>{selected?.name ?? (ecology.activeScope==='basin'?'全流域站点':'所选范围')} · 年度证据</b><select aria-label="评估时序指标" value={metric} onChange={event=>setMetric(event.target.value as Metric)}>{Object.entries(metrics).map(([id,meta])=><option key={id} value={id}>{meta.name}</option>)}</select><span>{activeMetric.unit}</span></div>
-          {(selected || ecology.activeScope==='basin')?<><TrendChart light points={seriesPoints} year={year} color={metric==='ndvi'?'#086c54':'#236d98'} onSelect={selectYear} label={(selected?.name ?? '全流域')+' · '+activeMetric.name} unit={activeMetric.unit}/><p className="trend-caption">{selected?.name ?? (metric==='ndvi'?'站点均值':'流域面平均')} · {year} 年 · {format(current?.value,activeMetric.digits)} {activeMetric.unit}{series?.error?' · 该站暂无此指标':''} · 年度证据，非 EEI 时序</p></>:<p className="trend-caption">所选范围暂无对应年度时序。请点选研究站点查看，不以全流域曲线替代。</p>}
+          {(selected || ecology.activeScope==='basin')?<><TrendChart points={seriesPoints} year={year} color={metric==='ndvi'?metricColor.ndvi:metric==='temperature'?metricColor.temp:metricColor.precip} onSelect={selectYear} label={(selected?.name ?? '全流域')+' · '+activeMetric.name} unit={activeMetric.unit}/><p className="trend-caption">{selected?.name ?? (metric==='ndvi'?'站点均值':'流域面平均')} · {year} 年 · {format(current?.value,activeMetric.digits)} {activeMetric.unit}{series?.error?' · 该站暂无此指标':''} · 年度证据，非 EEI 时序</p></>:<p className="trend-caption">所选范围暂无对应年度时序。请点选研究站点查看，不以全流域曲线替代。</p>}
         </>}
 
         setup={future?forecastPane('setup'):ecologyPane('setup')} results={future?forecastPane('right'):ecologyPane('results')} primaryResults={future?forecastPane('results'):undefined}
         tools={ecologyPane('right')} map={mapCanvas} view={workspaceView} onView={setWorkspaceView} onSave={()=>void saveCurrent()} onExport={kind=>void runExport(kind)} pending={exporting}
         canSave={future?forecastValid && Boolean(forecastAnalysis?.days.some(row=>!forecastDay || row.date===forecastDay)):Boolean(ecology.report)}
         onMethods={()=>changeScene('methods')} onAlgorithms={()=>openData('algorithms')} mapControls={<><button type="button" aria-pressed={drawing} onClick={()=>setDrawing(!drawing)}>{drawing?'取消框选':'地图框选'}</button>
-          {eco && <button type="button" aria-pressed={ecology.rseiLayer} onClick={()=>{if(!ecology.rseiYear)ecology.setRseiYear('2025');ecology.setRseiLayer(!ecology.rseiLayer)}}>RSEI · {ecology.rseiMask==='common'?'八期共同覆盖':'当期覆盖'}</button>}
+          {eco && <button type="button" aria-pressed={ecology.rseiLayer} onClick={()=>{if(!ecology.rseiYear)ecology.setRseiYear('2025');ecology.setRseiLayer(!ecology.rseiLayer)}}>RSEI · {ecology.rseiMask==='common'?'三期共同覆盖':'当期覆盖'}</button>}
           {eco && ecology.rseiLayer && <span role="status">{ecology.rseiYear} 年 · {ecologicalLayer?.data ? '全流域有效面积 '+format(ecologicalLayer.data.coverageKm2)+' km²' : ecologicalLayer?.error ? '图层读取失败' : '读取图层中'}</span>}
           <label><input type="checkbox" checked={onlineImagery} onChange={event=>setOnlineImagery(event.target.checked)}/>在线增强</label>
           <button type="button" onClick={()=>{setEntire(!entire);if(!entire){setExpanded(true);setBorder(true)}}}>{entire?'研究窗口':'查看全流域'}</button>
@@ -704,8 +788,8 @@ export default function App() {
           {drawing && <span>在地图按住并拖动，或在分析条件中输入范围坐标</span>}</>}/></Suspense>}
       {sheet && <Suspense fallback={<p className="stage-message">正在读取研究工作区</p>}><ResearchCenter key={scene} mode={scene} status={live.status} error={live.error} report={ecology.report} map={data?.map} mapView={mapCanvas}
         mapControls={managementTab==='remote' && contextResult?<div className="context-remote-controls" aria-label="当前遥感成果图层"><b>Sentinel-2 NDVI · {contextResult.observedAt.slice(0,10)}</b><label><input type="checkbox" checked={contextRemoteVisible} onChange={event=>setContextRemoteVisible(event.target.checked)}/>显示成果</label><label>透明度<input aria-label="左侧遥感成果透明度" type="range" min="0" max="1" step="0.05" value={boardView.opacity ?? .85} onChange={event=>setBoardView({...boardView,opacity:Number(event.target.value)})}/><output>{Math.round((boardView.opacity ?? .85)*100)}%</output></label><button type="button" onClick={()=>setContextRemoteTick(tick=>tick+1)}>定位成果范围</button><span>低 NDVI <i/> 高 NDVI · 透明区域为缺测或掩膜</span></div>:undefined}
-        selectedStation={selectedId} onBacktestPreview={setBacktestPredictions} onTestSelect={focusById}
-        onAssessment={task=>{ecology.setScenario('baseline');if(!ecology.year)ecology.setYear('2025');ecology.setCompareYear(task==='change'?(ecology.compareYear || '2020'):'');setAnalysis(task==='change'?'change':'current');changeScene('ecology');setWorkspaceView('results')}}
+        researchScope={ecology.scope} selectedStation={selectedId} onBacktestPreview={setBacktestPredictions} onTestSelect={focusById}
+        onAssessment={task=>{ecology.setScenario('baseline');if(!ecology.year)ecology.setYear('2025');ecology.setCompareYear(task==='change'?(ecology.compareYear || '2024'):'');setAnalysis(task==='change'?'change':'current');changeScene('ecology');setWorkspaceView('results')}}
         onRemote={(id,result)=>{setContextRemote(result);setContextRemoteVisible(true);setContextRemoteTick(tick=>tick+1);setBoardView({...boardView,remote:id});setSelected(null)}}
         onBacktest={(id,testYear)=>{setYear(testYear);ecology.setYear(String(testYear));focusById(id)}}
         selectedTab={managementTab} onTab={setManagementTab} data={data ?? null} onNavigate={changeScene} onRefresh={refreshLive} onCorrection={()=>{setAgentTool('correction');setAgentOpen(true)}}/></Suspense>}
@@ -781,7 +865,7 @@ export default function App() {
         {opsScene && <span><i className="monitor-dot"/> 梯级水电工程</span>}
         {flood && <span className="flood-legend"><i className="monitor-dot"/> 历史模拟站点</span>}
         {warning && <span><i className="monitor-dot"/> 相对分位筛查 · 非实时</span>}
-        {eco && (ecologicalLayer?.data ? <span className="rsei-key" title="颜色分级从低到高，灰色表示无有效像元"><i/> {ecologicalLayer.data.year} RSEI · {ecologicalLayer.data.mask==='common'?'八期共同覆盖':'各期覆盖'}</span> : <span><i className="monitor-dot"/> 评估站点</span>)}
+        {eco && (ecologicalLayer?.data ? <span className="rsei-key" title="颜色分级从低到高，灰色表示无有效像元"><i/> {ecologicalLayer.data.year} RSEI · {ecologicalLayer.data.mask==='common'?'三期共同覆盖':'各期覆盖'}</span> : <span><i className="monitor-dot"/> 评估站点</span>)}
         {location && <span><i className="location-dot"/> 档案位置</span>}
         <span className="map-provenance">DEM · Mapzen / SRTM · 地形 1×；河流符号非实宽</span>
         {scene==='vegetation' && <span>站点颜色表示 {year} 年 NDVI</span>}
@@ -849,13 +933,13 @@ export default function App() {
   </main>
   <AgentWindow open={agentOpen} hidden={helpOpen || dashboard && boardView.view!=='map' && !agentOpen} modal={agentTool==='correction'} onElement={setAgentElement}
     onOpen={()=>{setAgentTool('assistant');setAgentOpen(true)}} onClose={()=>setAgentOpen(false)} title={agentTool==='assistant'?'生态协同智能体':'区域修正与复核'}
-    context={<>{selected?.name ?? ecology.report?.scope.name ?? '全流域研究站点'} · {ecology.year || '台账基准'} · {readOnly?'浏览器工作台':'研究数据服务'}</>}>
+    context={<>{recoveryOpen&&!yearsOpen?'森林恢复 · '+(boardView.recovery?.cell ?? '样区'):selected?.name ?? ecology.report?.scope.name ?? '全流域研究站点'} · {recoveryOpen&&!yearsOpen?windowLabel:ecology.year || '台账基准'} · {readOnly?'浏览器工作台':'研究数据服务'}</>}>
     <Suspense fallback={<p role="status">正在加载研究工具…</p>}><div hidden={agentTool!=='assistant'}>{ecologyPane('assistant')}</div>{agentTool==='correction' && ecologyPane('correction')}</Suspense>
   </AgentWindow>
   {helpOpen && <div className="help-backdrop"><section ref={setHelpElement} role="dialog" aria-modal="true" aria-labelledby="help-title" className="help-dialog">
     <button type="button" className="guide-close" aria-label="关闭功能指南" onClick={closeHelp}><X size={20}/></button>
     <span className="eyebrow">功能指南 · 按问题选择入口</span><h2 id="help-title">你想了解什么？</h2><p>查资料 → 选范围和年份 → 看结论与依据 → 保存成果。计算结果会随条件自动更新。</p>
-    <div className="feature-guide">{navScenes.map(({id,name,purpose,icon:Icon})=><button type="button" key={id} onClick={()=>{closeHelp();changeScene(id)}}><Icon size={20}/><b>{name}</b><span>{purpose}</span><small>{{dashboard:'比较降水与绿度，检验选站方案，生成外业清单。',overview:'选择指标和站网，联动查看趋势、同期比较和明细。',ecology:'选站或区域，检查年度状态、两期变化与情景。',methods:'核对来源时间，处理遥感或导入真实现场资料。',results:'保存评估后，在这里导出 JSON、CSV 和 PDF。'}[id]}</small></button>)}</div>
+    <div className="feature-guide">{navScenes.map(({id,name,purpose,icon:Icon})=><button type="button" key={id} onClick={()=>{closeHelp();changeScene(id)}}><Icon size={20}/><b>{name}</b><span>{purpose}</span><small>{{dashboard:'查看偏干事件，比较林格与同季基线，检验年度选站方案。',overview:'选择指标和站网，联动查看趋势、同期比较和明细。',ecology:'选站或区域，检查年度状态、两期变化与情景。',methods:'核对来源时间，处理遥感或导入真实现场资料。',results:'保存评估后，在这里导出 JSON、CSV 和 PDF。'}[id]}</small></button>)}</div>
     <h3>也可以直接开始一个研究任务</h3>
     <div className="help-tasks"><button type="button" onClick={()=>startTask('current')}><Leaf size={25}/><b>了解当前生态状况</b><span>从石鼓站 2025 年历史研究资料开始，查看 EEI 与输入依据。</span></button>
       <button type="button" onClick={()=>startTask('change')}><ChartNoAxesCombined size={25}/><b>比较两期变化</b><span>比较 2020 与 2025 的共同样本，核对固定背景与年度输入。</span></button>

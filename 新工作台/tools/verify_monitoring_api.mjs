@@ -15,5 +15,5 @@ for(const metric of Object.keys(projectMetrics)) {
     assert.equal(layer.values[dashboard.stations[0].id],series.values.find(row=>row.year===2025)?.value ?? null)
   }
 }
-for(const query of ['year=NaN&metric=ndvi','year=2025&metric=unknown','year=1800&metric=eei'])assert.equal((await fetch(origin+'/api/monitoring/annual?'+query)).status,400)
+for(const query of ['year=NaN&metric=ndvi','year=2025&metric=unknown','year=1800&metric=eei'])assert.equal((await fetch(origin+'/api/monitoring/annual?'+query)).status,query==='year=2025&metric=unknown'?400:422)
 console.log('Live API checks passed: all 10 annual layers match series, confirmed model values and cover data; invalid input rejected.')

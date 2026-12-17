@@ -1,13 +1,16 @@
+import {readStudyView,writeStudyView,type StudyView} from './recovery-view.ts'
+import {studyWindow,windowIssue,inStudyYear} from '../server/study-window.ts'
 import type { Metric, Scene } from './data'
 
 export type CameraView = { lon:number; lat:number; zoom:number }
 export const studyPages=['overview','site','test','field','sources'] as const
-export const studyDrops=[0,.01,.02,.05] as const
+export const studyDrops=[0,.01,.02,.03,.04,.05] as const
 export type DashboardView = { view:'charts'|'map'|'study'; metric:'risk'|'ndvi'|'eei'|'coverage'|'rsei'; level:string; ndvi?:'station'|'history'|'annual'; remote?:string; opacity?:number
+  recovery?:StudyView; plot?:'scatter'; queue?:'candidate'|'missing'; climateSource?:'ledger'; lost?:'1'; fold?:string
   study?:typeof studyPages[number]; drop?:number; budget?:number; plan?:'decline'|'rain'|'low' }
 export const dashboardLevels = ['全部','高','中','低','无法评估']
 export type ViewQuery = {
-  scene:Scene; station:string | null; year:number | null; metric:Metric;
+  windowReset?:boolean; scene:Scene; station:string | null; year:number | null; metric:Metric;
   relief:boolean; rivers:boolean; border:boolean; expanded:boolean; entire:boolean;
   mapIndicator:'precipitation'|'temperature'|'forest'|'eei'; rsei:boolean; rseiYear:string;
   camera:CameraView | null
@@ -28,8 +31,28 @@ const validNumber = (value:string | null, min:number, max:number) => value !== n
 export function readViewQuery(search = window.location.search, onlineDefault = true): ViewQuery {
   const q = new URLSearchParams(search)
   const lon = validNumber(q.get('lon'),-180,180), lat = validNumber(q.get('lat'),-85,85), zoom = validNumber(q.get('zoom'),0,24)
-  const year = validNumber(q.get('year'),1900,2100)
+  const checked=new URLSearchParams(q)
+  checked.delete('year','baseline')
+  const reset=!!windowIssue(checked)
+  if(reset) {
+    q.set('year',String(studyWindow.to))
+    q.set('compareYear',String(studyWindow.to-1))
+    for(const key of ['rseiYear','rseiCompareYear','monitorYear','run','fold','trendYear','trendBase'])q.delete(key)
+  }
+  const year = validNumber(q.get('year'),studyWindow.from,studyWindow.to)
+  const fold=q.get('fold')?.split('.')
+  const validFold=fold?.length===3 && inStudyYear(Number(fold[0])) && inStudyYear(Number(fold[1])) && Number(fold[0])<Number(fold[1]) && Number(fold[1])<(year ?? studyWindow.to) && /^[a-z0-9_-]{1,64}$/.test(fold[2])
   const scene=scenes.find(value=>value===q.get('scene')) ?? 'dashboard'
+  const home=scene==='dashboard'&&!['board','boardMetric','remote','study','station','year','plan','drop','scope','budget','mode','pane','runId'].some(k=>q.has(k))
+  const recovery=q.get('mode')==='recovery'||home
+  const studyView=recovery?readStudyView(q):undefined
+  if(home&&studyView){
+    studyView.page='years'
+    studyView.trendYear??=studyWindow.to
+    studyView.trendBase??=studyWindow.from
+    studyView.trendMode??='difference'
+    studyView.trendScope??='all'
+  }
   const station=q.get('station') || null
   const scope=q.get('scope') || 'basin'
   const study=studyPages.find(page=>page===q.get('study'))
@@ -39,7 +62,7 @@ export function readViewQuery(search = window.location.search, onlineDefault = t
   const legacyStationScope=(scene==='ecology' || scene==='forecast') && station && scope!=='stations'
     && !scope.startsWith('station:') && q.get('inspect')!=='1'
   return {
-    scene,station,year:year !== null && Number.isInteger(year) ? year : null,
+    ...(reset?{windowReset:true}:{}),scene,station,year:year !== null && Number.isInteger(year) ? year : null,
     metric:metrics.find(value=>value===q.get('metric')) ?? 'ndvi',
     relief:q.get('relief') !== '0', rivers:q.get('rivers') !== '0', border:q.get('border') === '1',
     expanded:q.get('expanded') === '1', entire:q.get('entire') === '1',
@@ -60,6 +83,11 @@ export function readViewQuery(search = window.location.search, onlineDefault = t
     rseiCompareYear:/^\d{4}$/.test(q.get('rseiCompareYear') ?? '') ? q.get('rseiCompareYear')! : '',
     stationIds:q.get('stationIds') ?? '', region:q.get('region') ?? '',
     dashboard:{view:q.get('board')==='charts'?'charts':q.get('board')==='study'?'study':q.has('board') || q.has('remote') || q.has('boardMetric')?'map':'study',
+      ...(studyView?{recovery:studyView}:{}),
+      ...(q.get('plot')==='scatter'?{plot:'scatter'}:{}),
+      ...(q.get('queue')==='candidate'?{queue:'candidate'}:q.get('queue')==='missing'?{queue:'missing'}:{}),
+      ...(q.get('climateSource')==='ledger'?{climateSource:'ledger'}:{}),
+      ...(q.get('lost')==='1'?{lost:'1'}:{}),...(validFold && study==='test'?{fold:fold.join('.')}:{}),
       ...(plan?{plan}:{}),...(study?{study}:{}),...(drop!==undefined?{drop}:{}),...(budget && Number.isInteger(budget)?{budget}:{}),
       metric:(['ndvi','eei','coverage','rsei'] as const).find(value=>value===q.get('boardMetric')) ?? 'risk',
       ...(/^[a-f0-9-]{36}$/.test(q.get('remote') ?? '')?{remote:q.get('remote')!}:{}),...(validNumber(q.get('opacity'),0,1)!==null?{opacity:Number(q.get('opacity'))}:{}),
@@ -72,7 +100,12 @@ export function readViewQuery(search = window.location.search, onlineDefault = t
 
 export function writeViewQuery(view:ViewQuery, url = new URL(window.location.href)) {
   const q = url.searchParams
+  // A stale legacy range must not reset a new selection again on reload.
+  for(const field of ['from','to','startYear','endYear','monitorYear','baseYear','targetYear']){
+    if(q.getAll(field).some(v=>!/^\d{4}$/.test(v)||!inStudyYear(Number(v))))q.delete(field)
+  }
   q.set('scene',view.scene)
+  if(view.scene!=='methods')q.delete('climateAudit')
   if (view.station) q.set('station',view.station); else q.delete('station')
   q.set('year',view.year !== null ? String(view.year) : 'baseline')
   q.set('metric',view.metric)
@@ -87,8 +120,9 @@ export function writeViewQuery(view:ViewQuery, url = new URL(window.location.hre
   else q.delete('inspect')
   q.set('mask',view.rseiMask)
   q.set('view',view.workspaceView)
+  writeStudyView(q,view.dashboard?.recovery)
   if (view.dashboard) {
-    for(const key of ['study','drop','budget','plan'] as const) {
+    for(const key of ['study','drop','budget','plan','plot','queue','climateSource','lost','fold'] as const) {
       const value=view.dashboard[key]
       if(value!=null)q.set(key,String(value));else q.delete(key)
     }

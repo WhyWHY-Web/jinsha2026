@@ -22,7 +22,6 @@ PACKAGE = "金沙江生态评估工作台"
 HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 REQUIRED_SOURCE_FILES = [
     "data/stations.json",
-    "data/eco_services.json",
     "data/climate.json",
     "data/climate_annual.json",
     "data/climate_monthly.json",
@@ -103,7 +102,24 @@ def add(archive, path, destination, base, *, allow_empty=False):
     asset_hashes[destination] = {"bytes": selected.stat().st_size, "sha256": file_hash(selected)}
 
 
+def recovery_files():
+    folder = WORKBENCH / "data/recovery"
+    manifest = folder / "manifest.json"
+    files = read_json(manifest)
+    if "shigu.json.gz" not in files:
+        raise ValueError("Missing forest recovery reference area")
+    yield manifest
+    for name, digest in files.items():
+        if Path(name).name != name or not name.endswith((".json.gz", ".screen.json")):
+            raise ValueError("Invalid recovery filename")
+        path = validated_asset(folder / name, folder)
+        if file_hash(path) != digest:
+            raise ValueError(f"Recovery version mismatch at {name}")
+        yield path
+
+
 def preflight(source, node):
+    list(recovery_files())
     for filename in PROCESSOR_FILES:
         validated_asset(WORKBENCH / "tools" / filename, WORKBENCH / "tools")
     for relative in REQUIRED_SOURCE_FILES:
@@ -149,22 +165,25 @@ def add_build(archive):
     asset_hashes["app/package.json"] = {"bytes": len(metadata.encode()), "sha256": sha256(metadata.encode()).hexdigest()}
 
 
-def add_data(archive):
+def add_data(archive, projected):
     data = WORKBENCH / "data"
+    for product in recovery_files():
+        add(archive, product, 'app/data/recovery/' + product.name, data)
     for folder, names in WORKBENCH_DATA.items():
         for name in names:
             relative = f"{folder}/{name}"
-            add(archive, data / relative, f"app/data/{relative}", data)
+            root = projected if relative in ("ecology/rsei-support.json", "flood/glofas-daily.json.gz") else data
+            add(archive, root / relative, f"app/data/{relative}", root)
     for name in RIVER_FILES:
         add(archive, data / name, f"app/data/{name}", data)
     for folder in ARCHIVE_DIRS:
-        manifest_path = data / folder / "manifest.json"
+        manifest_path = projected / folder / "manifest.json"
         manifest = read_json(manifest_path)
         filename = manifest["file"]
         if Path(filename).name != filename or not filename.endswith(".csv.gz"):
             raise ValueError(f"Invalid archive manifest filename at {manifest_path}")
-        add(archive, manifest_path, f"app/data/{folder}/manifest.json", data)
-        add(archive, data / folder / filename, f"app/data/{folder}/{filename}", data)
+        add(archive, manifest_path, f"app/data/{folder}/manifest.json", projected)
+        add(archive, projected / folder / filename, f"app/data/{folder}/{filename}", projected)
     add(archive, data / "scientific/profiles.json", "app/data/scientific/profiles.json", data)
     remote = WORKBENCH / "public/remote-sensing"
     for path in sorted(remote.rglob("*")):
@@ -183,9 +202,9 @@ def add_data(archive):
     add(archive, data / "regional-dem/complete", "app/data/regional-dem/complete", data)
 
 
-def add_sources(archive, source):
+def add_sources(archive, source, projected):
     for relative in REQUIRED_SOURCE_FILES:
-        add(archive, source / relative, "sources/" + relative, source)
+        add(archive, projected / relative.removeprefix("data/"), "sources/" + relative, projected)
     tiles = sorted((source / "data/tiles_dem/10").glob("*/*.png"))
     if not tiles:
         raise ValueError("Missing original zoom-10 offline terrain tiles")
@@ -229,6 +248,9 @@ def prepare_geo_runtime(scratch):
 
 def write_package(zip_path, launcher, node, source, geo):
     asset_hashes.clear()
+    projected = zip_path.parent / "projection"
+    execute([node, "scripts/project_release.mjs", "--source", source / "data", "--data", WORKBENCH / "data",
+             "--output", projected], cwd=WORKBENCH)
     with ZipFile(zip_path, "w", compression=ZIP_DEFLATED, compresslevel=3) as archive:
         add(archive, launcher, PACKAGE + ".exe", launcher.parent)
         add(archive, WORKBENCH / "tools/portable-readme.txt", "使用说明.txt", WORKBENCH)
@@ -238,8 +260,8 @@ def write_package(zip_path, launcher, node, source, geo):
             if path.is_file() and "__pycache__" not in relative.parts:
                 add(archive, path, "runtime/python/" + relative.as_posix(), geo, allow_empty=True)
         add_build(archive)
-        add_data(archive)
-        add_sources(archive, source)
+        add_data(archive, projected / "data")
+        add_sources(archive, source, projected / "source")
         add_licenses(archive, node)
         add(archive, WORKBENCH / "README.md", "来源与项目说明.md", WORKBENCH)
         for name in ("status.json", "forecast-latest.json", "observations-latest.json"):
@@ -251,7 +273,7 @@ def write_package(zip_path, launcher, node, source, geo):
         manifest = {"product": PACKAGE, "version": read_json(WORKBENCH / "package.json")["version"],
                     "gitCommit": revision, "uncommittedChanges": dirty, "builtAt": datetime.now(timezone.utc).isoformat(),
                     "forecast": "Open-Meteo meteorological drivers; ecology stress model uncalibrated",
-                    "assets": asset_hashes}
+                    **read_json(projected / "window.json"), "assets": asset_hashes}
         archive.writestr(f"{PACKAGE}/BUILD.json", json.dumps(manifest, ensure_ascii=False, indent=2))
 
 
@@ -306,6 +328,7 @@ def exercise_portable_data(root, state, launcher_port):
                 "/api/engineering": ("projects", 4),
                 "/api/water-quality": ("sections", 8),
                 "/api/flood/replay": ("events", 8),
+                "/api/recovery/catalog": ("areas", 5),
                 "/api/scientific": ("datasets", None),
             }
             for route, (key, minimum) in requirements.items():

@@ -17,7 +17,7 @@ try {
     writeFile(join(scratch,'package.json'),'{"type":"module"}'),
     writeFile(join(scratch,'stations.json'),JSON.stringify({stations})),
     writeFile(join(scratch,'climate_annual.json'),JSON.stringify(climate)),
-    (async()=>writeFile(join(scratch,'workflow-core.js'),stripTypeScriptTypes(await readFile(new URL('../server/workflow-core.ts',import.meta.url),'utf8'))))(),
+    ...['study-window','workflow-core'].map(async name=>writeFile(join(scratch,name+'.js'),stripTypeScriptTypes(await readFile(new URL('../server/'+name+'.ts',import.meta.url),'utf8')).replaceAll('./study-window.ts','./study-window.js'))),
     (async()=>writeFile(join(scratch,'browser-workflow.js'),await readFile(new URL('../public-export/browser-workflow.js',import.meta.url),'utf8')))(),
     writeFile(join(scratch,'browser-state.js'),`
       const states=new Map();let tail=Promise.resolve();
@@ -46,9 +46,10 @@ async function checkWorkflow(workflow) {
   assert.deepEqual(await workflow.list(),{revision:0,entries:[]})
   assert.deepEqual(await workflow.preview(draft),{revision:0,count:1,previous:[{stationId:'shigu',name:'石鼓',original:700,value:700}]})
   for(const invalid of [
-    {stationIds:[]},{stationIds:['absent']},{year:1800},{year:2023},{year:new Date().getUTCFullYear()+1},
+    {stationIds:[]},{stationIds:['absent']},{year:2023},
     {field:'ndvi'},{value:-1},{value:Infinity},{source:''},{source:'x'.repeat(301)},{reason:'x'.repeat(601)},
   ])await rejects(()=>workflow.preview({...draft,...invalid}),400)
+  for(const year of [1800,2014,2026,new Date().getUTCFullYear()+1])await rejects(()=>workflow.preview({...draft,year}),422)
   await rejects(()=>workflow.commit({...draft,revision:-1}),400)
   await rejects(()=>workflow.commit({...draft,revision:1}),409)
   const first=await workflow.commit({...draft,stationIds:['shigu','shigu'],revision:0})

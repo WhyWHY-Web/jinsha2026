@@ -4,3 +4,5 @@
 系统/tools/hooks/install.sh text eol=lf
 .git-blame-ignore-revs text eol=lf
 *.sh text eol=lf
+新工作台/data/recovery/*.json text eol=lf
+新工作台/scripts/recovery_grid.py text eol=lf

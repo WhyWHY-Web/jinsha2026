@@ -104,7 +104,16 @@ export async function checkImprovements(page,origin,output) {
   await page.goto(new URL('?scene=methods&dataTab=algorithms&online=0',origin).href,{waitUntil:'domcontentloaded'})
   await page.getByRole('button',{name:'真实 NDVI 回测',exact:true}).click()
   // Failed worker construction must restore the run button and allow a retry.
-  await page.evaluate(()=>{window.jinshaOriginalWorker=window.Worker;window.Worker=class {constructor(){throw new Error('fixture worker unavailable')}}})
+  // The terrain map can still be starting its own workers during this test.
+  await page.evaluate(()=>{
+    window.jinshaOriginalWorker=window.Worker
+    window.Worker=class extends window.jinshaOriginalWorker {
+      constructor(url,options){
+        if(String(url).includes('learning.worker'))throw new Error('fixture worker unavailable')
+        super(url,options)
+      }
+    }
+  })
   try {
     await page.getByRole('button',{name:'运行训练与回测',exact:true}).click()
     await page.getByRole('alert').filter({hasText:'浏览器无法启动计算线程'}).waitFor()
@@ -125,7 +134,7 @@ export async function checkImprovements(page,origin,output) {
     assert.equal(result.model,model)
     assert.equal(result.predictions.length,result.testCount)
     assert.ok(result.run.id && result.inputs && result.parameters)
-    assert.equal(result.trainCount,360);assert.equal(result.testCount,100)
+    assert.equal(result.trainCount,120);assert.equal(result.testCount,40)
     await page.getByRole('combobox',{name:'回测地图站点'}).waitFor()
     await page.waitForFunction(()=>new URL(location.href).searchParams.get('station')===document.querySelector('[aria-label="回测地图站点"]').value)
     models.push({model,mae:result.metrics.mae,baselineMae:result.baseline.mae,trainCount:result.trainCount,testCount:result.testCount})
@@ -136,7 +145,12 @@ export async function checkImprovements(page,origin,output) {
   await page.getByRole('button',{name:'在左侧地图定位年度依据',exact:true}).waitFor()
   await page.screenshot({path:join(output,'improvement-backtest-1920.png')})
   await page.getByRole('combobox',{name:'回测地图站点'}).selectOption('shigu')
-  const otherZone=dashboard.stations.find(station=>station.zone!==dashboard.stations.find(row=>row.id==='shigu').zone && dashboard.stations.filter(row=>row.zone===station.zone).length>=2)?.zone
+  const small=dashboard.stations.find(s=>dashboard.stations.filter(r=>r.zone===s.zone).length===2).zone
+  await page.getByRole('combobox',{name:'算法研究范围'}).selectOption(small)
+  // Eleven annual observations leave eight three-year input windows per station.
+  await page.getByRole('status',{name:'回测运行前检查'}).filter({hasText:/8 个目标年份、16 条样本.*还差 0 年、24 条/}).waitFor()
+  assert.ok(await page.getByRole('button',{name:'运行训练与回测',exact:true}).isDisabled(),'Do not silently expand a two-station scope')
+  const otherZone=dashboard.stations.find(station=>station.zone!==dashboard.stations.find(row=>row.id==='shigu').zone && dashboard.stations.filter(row=>row.zone===station.zone).length>=6)?.zone
   assert.ok(otherZone,'A different multi-station zone is available for the selection regression')
   await page.getByRole('combobox',{name:'算法研究范围'}).selectOption(otherZone)
   assert.equal(await page.getByRole('table',{name:'逐折模型验证'}).count(),0,'Changing scope clears the previous result')

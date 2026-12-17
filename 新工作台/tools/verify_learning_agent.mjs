@@ -5,8 +5,8 @@ import { readAgentSources } from '../server/agent-sources.ts'
 import { fileURLToPath } from 'node:url'
 import { modelAnswerMatchesFacts } from '../server/agent-knowledge.ts'
 
-const history=Object.fromEntries(Array.from({length:8},(_,station)=>['s'+station,Array.from({length:20},(_,year)=>({year:2000+year,value:.03*station+.001*year}))]))
-const samples=buildLearningSamples({zero:[{year:2010,value:0},{year:2011,value:.2},{year:2012,value:.3},{year:2013,value:.4}],gap:[{year:2010,value:.1},{year:2011,value:null},{year:2012,value:.2},{year:2013,value:.3}]})
+const history=Object.fromEntries(Array.from({length:8},(_,station)=>['s'+station,Array.from({length:10},(_,year)=>({year:2016+year,value:.03*station+.001*year}))]))
+const samples=buildLearningSamples({zero:[{year:2016,value:0},{year:2017,value:.2},{year:2018,value:.3},{year:2019,value:.4}],gap:[{year:2016,value:.1},{year:2017,value:null},{year:2018,value:.2},{year:2019,value:.3}]})
 assert.equal(samples.length,1,'Missing years may not be filled or jumped over')
 assert.equal(samples[0].x[0],0,'A measured zero remains a valid feature')
 assert.equal(learningMetrics([1,1],[1,1]).r2,null,'Constant labels have no R²')

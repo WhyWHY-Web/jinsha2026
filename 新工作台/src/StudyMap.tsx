@@ -1,47 +1,12 @@
 import { useEffect,useLayoutEffect,useMemo,useRef,useState,type PointerEvent } from 'react'
 import { Crosshair,Minus,Plus,Route } from 'lucide-react'
-import type { FeatureCollection,LineString,MultiLineString,Polygon,MultiPolygon,Position } from 'geojson'
+import {cached,loadNetwork,fit,north,type Layers,type Bounds,type View} from './study-network'
 import type { MapConfig } from './data'
 import type { StudyRow } from './rain-study'
 import { gold,mint } from './study-charts'
 import { change } from './StudyPanels'
+import {drawAnchors,stationSymbols} from './station-symbols'
 
-// Longitude and Mercator northing in degrees, matching the offline regional raster.
-const north=(lat:number)=>180/Math.PI*Math.asinh(Math.tan(lat*Math.PI/180))
-type Bounds=[number,number,number,number]
-type View={x:number;y:number;scale:number}
-type Layers={basin:Path2D;river:Path2D;bounds:Bounds}
-let cached:Layers|undefined
-
-async function loadNetwork(signal:AbortSignal):Promise<Layers> {
-  const get=async (path:string)=>{
-    const response=await fetch('/api/layers/'+path,{signal})
-    if(!response.ok)throw Error()
-    return response.json()
-  }
-  const [areas,lines]:[FeatureCollection<Polygon|MultiPolygon>,FeatureCollection<LineString|MultiLineString>]=await Promise.all([get('basin'),get('river-network')])
-  const basin=new Path2D(),river=new Path2D()
-  let west=180,south=90,east=-180,top=-90
-  function trace(path:Path2D,points:Position[]) {
-    points.forEach(([lon,lat],index)=>{
-      if(index)path.lineTo(lon,-north(lat))
-      else path.moveTo(lon,-north(lat))
-      west=Math.min(west,lon);east=Math.max(east,lon);south=Math.min(south,lat);top=Math.max(top,lat)
-    })
-  }
-  for(const {geometry:g} of areas.features){
-    for(const ring of g.type==='Polygon'?g.coordinates:g.coordinates.flat()){trace(basin,ring);basin.closePath()}
-  }
-  for(const {geometry:g,properties} of lines.features){
-    if(properties?.role==='main')for(const coords of g.type==='LineString'?[g.coordinates]:g.coordinates)trace(river,coords)
-  }
-  return cached={basin,river,bounds:[west,south,east,top]}
-}
-
-function fit([w,s,e,n]:Bounds,width:number,height:number):View {
-  const y=(north(n)+north(s))/2
-  return {x:(w+e)/2,y,scale:Math.min(width/Math.max(1.8,e-w),height/Math.max(1.8,north(n)-north(s)))}
-}
 
 export default function StudyMap({config,rows,candidates,selected,pick,expanded,low}:{
   expanded:boolean;low:boolean;config:MapConfig;rows:StudyRow[];candidates:StudyRow[];selected?:string;pick:(name:string)=>void
@@ -66,8 +31,8 @@ export default function StudyMap({config,rows,candidates,selected,pick,expanded,
   const {x,y,scale}=view
   const px=(lon:number)=>w/2+(lon-x)*scale
   const py=(lat:number)=>h/2+(y-north(lat))*scale
-  const points=rows.map(row=>({station:row.station,flag:candidates.includes(row),active:row.station.id===selected,
-    left:px(row.station.lon),top:py(row.station.lat)})).sort((a,b)=>Number(a.active)-Number(b.active)||Number(a.flag)-Number(b.flag))
+  const points=stationSymbols(rows.map(row=>({station:row.station,flag:candidates.includes(row),active:row.station.id===selected,
+    left:px(row.station.lon),top:py(row.station.lat)})),16*unit).sort((a,b)=>Number(a.active)-Number(b.active)||Number(a.flag)-Number(b.flag))
   useEffect(()=>{
     if(layers || failed)return
     const controller=new AbortController()
@@ -99,27 +64,28 @@ export default function StudyMap({config,rows,candidates,selected,pick,expanded,
     ctx.translate(w/2-x*scale,h/2+y*scale)
     ctx.scale(scale,scale)
     ctx.lineJoin='round';ctx.lineCap='round'
-    ctx.fillStyle='rgba(58,155,110,.31)'
+    ctx.fillStyle='rgba(32,103,129,.25)'
     ctx.fill(layers.basin,'evenodd')
-    ctx.strokeStyle='rgba(32,104,80,.6)';ctx.lineWidth=unit/scale
+    ctx.strokeStyle='rgba(131,195,216,.65)';ctx.lineWidth=unit/scale
     ctx.stroke(layers.basin)
-    ctx.strokeStyle='#edfaff';ctx.lineWidth=3.9*unit/scale;ctx.stroke(layers.river)
-    ctx.strokeStyle='#2586be';ctx.lineWidth=2.3*unit/scale;ctx.stroke(layers.river)
+    ctx.strokeStyle='#227282';ctx.lineWidth=3.9*unit/scale;ctx.stroke(layers.river)
+    ctx.strokeStyle='#72ede4';ctx.lineWidth=2.3*unit/scale;ctx.stroke(layers.river)
     ctx.restore()
+    drawAnchors(ctx,points,5*unit)
     const labels:{l:number;r:number;t:number;b:number}[]=[]
     for(const p of points){
       const {left,top,active,flag}=p
       const radius=(active?8:flag?6.7:5.4)*unit
       ctx.save();ctx.translate(left,top)
       if(active){
-        ctx.strokeStyle='#154e43';ctx.lineWidth=1.5*unit
+        ctx.strokeStyle='#ffd286';ctx.lineWidth=1.5*unit
         ctx.beginPath();ctx.arc(0,0,radius+5*unit,0,2*Math.PI);ctx.stroke()
       }
       ctx.beginPath()
       if(flag){ctx.rotate(Math.PI/4);ctx.rect(-radius*.8,-radius*.8,1.6*radius,1.6*radius)}
       else ctx.arc(0,0,radius,0,2*Math.PI)
-      ctx.fillStyle=flag?gold:mint;ctx.strokeStyle='white';ctx.lineWidth=2*unit
-      ctx.shadowBlur=4;ctx.shadowColor='#173c3866';ctx.fill();ctx.shadowBlur=0;ctx.stroke();ctx.restore()
+      ctx.fillStyle=flag?gold:mint;ctx.strokeStyle='#0a1d31';ctx.lineWidth=2*unit
+      ctx.shadowBlur=4;ctx.shadowColor='#03122288';ctx.fill();ctx.shadowBlur=0;ctx.stroke();ctx.restore()
     }
     // Place the current and hovered names first, then fit other labels clear of every marker.
     const priority=(p:typeof points[number])=>p.station.id===hover?3:p.active?2:p.flag?1:0
@@ -134,11 +100,11 @@ export default function StudyMap({config,rows,candidates,selected,pick,expanded,
         if(l<2 || r>w-2 || t<3 || b>h-4 || labels.some(a=>l<a.r && r>a.l && t<a.b && b>a.t))continue
         if(points.some(a=>a!==p && a.left>l-8*unit && a.left<r+8*unit && a.top>t-8*unit && a.top<b+8*unit))continue
         if(highlight){
-          ctx.fillStyle='#123f38';ctx.beginPath();ctx.roundRect(l,t,width,height,5*unit);ctx.fill()
+          ctx.fillStyle='#ffd28b';ctx.beginPath();ctx.roundRect(l,t,width,height,5*unit);ctx.fill()
         }
         ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round'
-        if(!highlight){ctx.lineWidth=3*unit;ctx.strokeStyle='#ffffffdf';ctx.strokeText(label,l+width/2,t+height/2)}
-        ctx.fillStyle=highlight?'#fff':'#183c37';ctx.fillText(label,l+width/2,t+height/2)
+        if(!highlight){ctx.lineWidth=3*unit;ctx.strokeStyle='#081629f2';ctx.strokeText(label,l+width/2,t+height/2)}
+        ctx.fillStyle=highlight?'#13253a':'#eef5ff';ctx.fillText(label,l+width/2,t+height/2)
         labels.push({l:l-2,r:r+2,t:t-2,b:b+2})
         break
       }
@@ -201,4 +167,68 @@ export default function StudyMap({config,rows,candidates,selected,pick,expanded,
     </div>}
     <small className="js-map-credit">HydroSHEDS · {source && 'Mapzen · '}研究站点</small>
   </>
+}
+
+
+// Recovery areas share the existing local basin and river projection. Markers
+// identify an AOI center, never a station buffer or an independent field site.
+export function RecoveryAreas({areas,current,pick}:{areas:{area:string;name:string;bounds:number[][];counts:{candidates:number}}[];current:string;pick:(id:string)=>void}){
+  const ref=useRef<HTMLCanvasElement>(null)
+  const [size,setSize]=useState({width:0,height:0})
+  const [layers,setLayers]=useState<Layers|undefined>(cached)
+  const [error,setError]=useState(false)
+  useEffect(()=>{
+    if(layers)return
+    const signal=new AbortController()
+    loadNetwork(signal.signal).then(data=>{if(!signal.signal.aborted)setLayers(data)})
+      .catch(()=>{if(!signal.signal.aborted)setError(true)})
+    return ()=>signal.abort()
+  },[layers])
+  useLayoutEffect(()=>{
+    const watch=new ResizeObserver(([entry])=>setSize(entry.contentRect))
+    if(ref.current)watch.observe(ref.current)
+    return ()=>watch.disconnect()
+  },[])
+  const {width:w,height:h}=size
+  // Keep the real centres on the map. The labels occupy a separate column,
+  // ordered by latitude so the tightly clustered valley sites stay distinct.
+  const inset=w<400?94:120
+  const layout=useMemo(()=>{
+    if(!layers||w<inset+32||!h)return
+    const camera=fit(layers.bounds,w-inset-30,h-38)
+    const positions=areas.map(area=>{
+      const [lon,lat]=area.bounds.slice(0,4).reduce(([x,y],[u,v])=>[x+u/4,y+v/4],[0,0])
+      return {...area,x:(w-inset)/2+(lon-camera.x)*camera.scale,y:h/2+(camera.y-north(lat))*camera.scale}
+    }).sort((a,b)=>a.y-b.y)
+    return {camera,positions}
+  },[layers,w,h,inset,areas])
+  useLayoutEffect(()=>{
+    const el=ref.current,ctx=el?.getContext('2d')
+    if(!el||!ctx||!layers||!layout)return
+    const {x,y,scale}=layout.camera,dpr=Math.min(2,devicePixelRatio)
+    el.width=Math.round(w*dpr);el.height=Math.round(h*dpr)
+    ctx.scale(dpr,dpr);ctx.save();ctx.translate((w-inset)/2-x*scale,h/2+y*scale);ctx.scale(scale,scale)
+    ctx.lineJoin='round';ctx.fillStyle='#12374b';ctx.fill(layers.basin,'evenodd')
+    ctx.strokeStyle='#508fa0';ctx.lineWidth=.9/scale;ctx.stroke(layers.basin)
+    ctx.strokeStyle='#72ede4';ctx.lineWidth=1.8/scale;ctx.stroke(layers.river)
+    ctx.restore()
+    const markers=layout.positions.map((p,i)=>({...p,top:8+(i+.5)*(h-16)/areas.length,active:p.area===current}))
+      .sort((a,b)=>Number(a.active)-Number(b.active))
+    for(const p of markers){
+      ctx.beginPath();ctx.moveTo(p.x,p.y)
+      ctx.lineTo(w-inset-8,p.top);ctx.lineTo(w-inset+2,p.top)
+      ctx.lineWidth=p.active?2:1;ctx.strokeStyle=p.active?'#64e1cb':'#88a3bf';ctx.stroke()
+    }
+    for(const p of markers){
+      ctx.beginPath();ctx.arc(p.x,p.y,p.active?5.5:3.8,0,Math.PI*2)
+      ctx.fillStyle=p.active?'#f6c967':'#fff';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#103e36';ctx.stroke()
+    }
+  },[layers,w,h,layout,current,inset,areas])
+  return <div className="rg-area-map" style={{minHeight:areas.length*58+16}}><canvas ref={ref} aria-label="金沙江流域与样区位置" role="img"/>
+    {error&&<p>流域概览暂不可用，请用样区选择框。</p>}
+    {layout&&<div style={{width:inset-8}}>{layout.positions.map(area=>
+      <button key={area.area} aria-pressed={area.area===current} onClick={()=>pick(area.area)} aria-label={area.name+'，'+area.counts.candidates+' 个候选林格'}>
+        {area.name}<small>{area.counts.candidates} 格</small>
+      </button>)}</div>}
+  </div>
 }

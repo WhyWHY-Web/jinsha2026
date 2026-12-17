@@ -1,9 +1,10 @@
+import {inStudyYear,climateYears} from './study-window.js'
 import { amendmentFrom,amendmentPreview,revisionFrom,workflowOverrides,workflowStationSeries,WorkflowError } from './workflow-core.js'
 import { readState,updateState } from './browser-state.js'
 
 const key='climate-amendments'
 const initial={revision:0,entries:[]}
-const history=state=>({revision:state.revision,entries:state.entries.slice(-100).reverse()})
+const history=state=>({revision:state.revision,entries:state.entries.filter(entry=>inStudyYear(entry.year)).slice(-100).reverse()})
 function matchingRevision(state,expected) {
   if(state.revision!==expected)throw new WorkflowError('记录已更新，请重新预览后提交',409)
 }
@@ -12,7 +13,7 @@ export function createBrowserWorkflow(readJson) {
   let initializedSources
   function sources() {
     if(!initializedSources)initializedSources=Promise.all([readJson('source/stations.json'),readJson('source/climate_annual.json')])
-      .then(([registry,climate])=>({stations:registry.stations,climate}))
+      .then(([registry,climate])=>({stations:registry.stations,climate:climateYears(climate)}))
       .catch(error=>{initializedSources=undefined;throw error})
     return initializedSources
   }
@@ -43,7 +44,7 @@ export function createBrowserWorkflow(readJson) {
     const expected=revisionFrom(input)
     const state=await updateState(key,initial,state=>{
       matchingRevision(state,expected)
-      const target=state.entries.find(entry=>entry.id===id && !entry.reverted)
+      const target=state.entries.find(entry=>entry.id===id && inStudyYear(entry.year) && !entry.reverted)
       if(!target)throw new WorkflowError('修正记录不存在或已经撤销',404)
       return {revision:state.revision+1,entries:state.entries.map(entry=>entry.id===id?{...entry,reverted:true,revertedAt:new Date().toISOString()}:entry)}
     })

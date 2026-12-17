@@ -1,3 +1,4 @@
+import {studyFlood} from './study-window.ts'
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -29,7 +30,8 @@ type ArchiveData = { dates: string[]; grids: SourceGrid[]; replay: FloodArchive 
 type Cache = { path: string; modified: number; size: number; data: Promise<ArchiveData> }
 let cache: Cache | undefined
 
-function buildArchive(grids: SourceGrid[]): ArchiveData {
+function buildArchive(input: SourceGrid[]): ArchiveData {
+  const grids=studyFlood(input)
   const dates = grids[0]?.daily.time
   if (!dates?.length || grids.length !== stations.length || grids.some(grid =>
     grid.utc_offset_seconds !== 0 || grid.daily_units.river_discharge !== 'm³/s'

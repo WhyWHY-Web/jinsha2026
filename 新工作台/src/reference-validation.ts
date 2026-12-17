@@ -1,22 +1,15 @@
+import {csvRow as cells} from '../server/observation-csv.ts'
+import {inStudyYear,windowLabel} from '../server/study-window.ts'
 import type { AssessmentReport } from './ecology-types'
 import { assessmentDigest } from '../server/assessment-integrity.ts'
 
 export const referenceColumns=['station_id','year','metric','value','unit','support','method','source'] as const
 const specs={eei:{unit:'分',method:'jinsha-legacy-ecology-v1',min:-Infinity,max:Infinity},ndvi:{unit:'1',method:'NDVI',min:-1,max:1},temperature:{unit:'°C',method:'annual_mean',min:-90,max:65},precipitation:{unit:'mm',method:'annual_total',min:0,max:Infinity}} as const
 type Metric=keyof typeof specs
-function cells(line:string) {
-  const result:string[]=[];let value='',quoted=false
-  for(let i=0;i<line.length;i++) {
-    const ch=line[i]
-    if(ch==='"'){if(quoted && line[i+1]==='"'){value+='"';i++}else quoted=!quoted}
-    else if(ch===',' && !quoted){result.push(value.trim());value=''}else value+=ch
-  }
-  if(quoted)throw new Error('引号未闭合；不支持跨行单元格')
-  result.push(value.trim());return result
-}
 export async function compareReference(csv:string,report:AssessmentReport,confirmedSupport:boolean) {
   if(!confirmedSupport)throw new Error('请先确认参照资料与目标站点、年度和空间支持一致')
   if(report.year===null || report.scenario.id!=='baseline')throw new Error('参照比较仅使用单个年度的基准输入，不使用台账均值或情景外推')
+  if(!inStudyYear(report.year))throw new Error('参照年份限 '+windowLabel+' 年')
   if(new TextEncoder().encode(csv).length>64_000)throw new Error('参照 CSV 最多 64 KB')
   const lines=csv.replace(/^\uFEFF/,'').split(/\r?\n/),header=cells(lines[0])
   if(header.join(',')!==referenceColumns.join(','))throw new Error('请使用参照 CSV 模板的字段顺序')

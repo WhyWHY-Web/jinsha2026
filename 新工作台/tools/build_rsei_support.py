@@ -5,11 +5,15 @@ from hashlib import sha256
 from itertools import combinations
 import json
 from pathlib import Path
+import re
 
 import numpy as np
 from pyproj import Geod
 import rasterio
 from rasterio.features import rasterize
+
+WINDOW = json.loads(re.search(r"export const studyWindow = (\{.*?\}) as const",
+    (Path(__file__).resolve().parents[1]/"server/study-window.ts").read_text("utf-8"))[1])
 
 
 def digest(path):
@@ -49,8 +53,10 @@ def build(data):
     boundaries = json.loads(boundaries_path.read_text(encoding="utf-8-sig"))["features"]
     arrays, valid, sources = {}, {}, []
     grid = None
-    for path in sorted((data / "rsei").glob("rsei_*_1km.tif")):
-        year = int(path.stem.split("_")[1])
+    for year in range(WINDOW["from"], WINDOW["to"]+1):
+        path = data / "rsei" / f"rsei_{year}_1km.tif"
+        if not path.is_file():
+            continue
         with rasterio.open(path) as raster:
             signature = (raster.transform, raster.width, raster.height)
             if raster.crs.to_epsg() != 4326 or (grid and signature != grid):
@@ -103,7 +109,7 @@ def build(data):
         regions[identifier] = summarize_region(identifier, region_grid == label)
 
     return {
-        "version": "rsei-common-support-v1",
+        "version": "rsei-common-support-v2",
         "source": "项目 Landsat RSEI 历史归档",
         "boundarySha256": digest(boundaries_path),
         "rasterSources": sources,

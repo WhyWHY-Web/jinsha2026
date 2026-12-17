@@ -38,6 +38,16 @@ try {
   assert.deepEqual(pairs,original,'Human annotations must not rewrite climate input values')
   assert.deepEqual(await createClimateReviewStore(file,async()=>pairs).list(),pending,'Every state transition survives restart')
   assert.deepEqual(JSON.parse(await readFile(file,'utf8')),pending)
+  const legacy=join(scratch,'mixed.json')
+  const old={...pending.entries[0],year:2014}
+  await writeFile(legacy,JSON.stringify({revision:1,entries:[old]}))
+  const scoped=createClimateReviewStore(legacy,async()=>pairs)
+  assert.deepEqual(await scoped.list(),{revision:1,entries:[]})
+  await assert.rejects(scoped.append({...draft,revision:1,year:2014}),error=>error.status===422)
+  const visible=await scoped.append({...draft,revision:1})
+  assert.deepEqual(visible.entries.map(row=>row.id),[2])
+  assert.equal(visible.entries[0].previousId,null)
+  assert.deepEqual(JSON.parse(await readFile(legacy,'utf8')).entries,[old,...visible.entries])
 
   pairs[0].annual.version='fixture-v2';pairs[0].annual.temp=3
   await assert.rejects(store.append({...draft,revision:3}),error=>error.status===409,'A previous preview must not annotate a changed archive')

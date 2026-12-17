@@ -1,5 +1,5 @@
-import { fieldPreview,fieldImportReason } from './field-core.js'
-import { appendClimateReview,validateClimateReviewState } from './climate-review-core.js'
+import { fieldPreview,fieldImportReason,fieldWindow } from './field-core.js'
+import { appendClimateReview,validateClimateReviewState,visibleClimateReviews } from './climate-review-core.js'
 import { assessmentDigest } from './assessment-integrity.js'
 import { WorkflowError } from './workflow-core.js'
 import { readState,updateState } from './browser-state.js'
@@ -21,7 +21,7 @@ export function createBrowserRecords(_readJson,readPairs) {
     return {...value,previewHash:await assessmentDigest(value)}
   }
   const fieldData={
-    list:fieldState,
+    list:async()=>fieldWindow(await fieldState()),
     preview,
     async commit(input) {
       const state=await fieldState(),value=await preview(input.csv,state)
@@ -36,10 +36,11 @@ export function createBrowserRecords(_readJson,readPairs) {
     },
   }
   const climateReviews={
-    async list(){return validateClimateReviewState(await readState('climate-reviews',emptyReviews))},
+    async list(){return visibleClimateReviews(validateClimateReviewState(await readState('climate-reviews',emptyReviews)))},
     async append(input) {
       const pairs=await readPairs()
-      return updateState('climate-reviews',emptyReviews,current=>appendClimateReview(validateClimateReviewState(current),input,pairs))
+      const saved=await updateState('climate-reviews',emptyReviews,current=>appendClimateReview(validateClimateReviewState(current),input,pairs))
+      return visibleClimateReviews(saved)
     },
   }
   return {fieldData,climateReviews}

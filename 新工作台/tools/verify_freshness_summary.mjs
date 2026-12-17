@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {windowIssue,inStudyYear,inStudyDate} from '../server/study-window.ts'
 import { readFile } from 'node:fs/promises'
 import { forecastFreshness,forecastSummary,forecastUsable,snapshotLiveStatus } from '../server/forecast-model.ts'
 
@@ -26,6 +27,18 @@ assert.equal(snapshotLiveStatus({...status,sources:[{...source,state:'failed'}]}
 // Execute the actual public adapter and transport cache against small HTTP fixtures.
 const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor
 const ioCode=(await readFile(new URL('../public-export/snapshot-io.js',import.meta.url),'utf8')).replaceAll('import.meta.url',JSON.stringify('https://fixture.test/jinsha2026/runtime/snapshot-io.js')).replace(/^export /gm,'')
+let attempts=0
+const fixtureIO=await new AsyncFunction('window',ioCode+'\nreturn {readFile,abortable};')({fetch:async(_url,options)=>{
+  attempts++
+  if(attempts===1)return new Response('<html>Not ready</html>')
+  if(attempts===2)return new Response('',{status:403})
+  assert.ok(options.signal instanceof AbortSignal)
+  return new Response('{"ok":true}')
+}})
+await assert.rejects(fixtureIO.readFile('recovery/catalog.json'),{status:503})
+await assert.rejects(fixtureIO.readFile('recovery/catalog.json'),{status:403})
+assert.equal(await fixtureIO.readFile('recovery/catalog.json'),'{"ok":true}')
+assert.equal(attempts,3)
 const apiCode=(await readFile(new URL('../public-export/public-api.js',import.meta.url),'utf8')).replace(/^import[^\r\n]*(?:\r?\n|$)/gm,'').replaceAll('import.meta.url',JSON.stringify('https://fixture.test/jinsha2026/runtime/public-api.js'))
 async function publicFixture(withSummary=true) {
   const calls=[]
@@ -34,11 +47,11 @@ async function publicFixture(withSummary=true) {
     const path=new URL(input).pathname.split('/snapshot/')[1];calls.push(path)
     return Object.hasOwn(fixtures,path)?new Response(JSON.stringify(fixtures[path]),{status:200}):new Response('',{status:404})
   }}
-  const io=await new AsyncFunction('window',ioCode+'\nreturn {readFile};')(window)
-  await new AsyncFunction('window','document','location','readFile','forecastUsable','snapshotLiveStatus','runEcologyAgent','createBrowserWorkflow','createBrowserRecords',apiCode)(
+  const io=await new AsyncFunction('window',ioCode+'\nreturn {readFile,abortable};')(window)
+  await new AsyncFunction('window','document','location','readFile','forecastUsable','snapshotLiveStatus','runEcologyAgent','createBrowserWorkflow','createBrowserRecords','windowIssue','inStudyYear','inStudyDate','abortable',apiCode)(
     window,{baseURI:'https://fixture.test/jinsha2026/'},{origin:'https://fixture.test'},io.readFile,forecastUsable,snapshotLiveStatus,
     async(_input,context)=>({mode:'local',answer:JSON.stringify(await context.readStatus()),evidence:[]}),
-    ()=>({snapshot:async()=>({overrides:()=>({})})}),()=>({fieldData:{},climateReviews:{}})
+    ()=>({snapshot:async()=>({overrides:()=>({})})}),()=>({fieldData:{},climateReviews:{}}),windowIssue,inStudyYear,inStudyDate,io.abortable
   )
   const request=async(path,body)=>{const response=await window.fetch(path,body?{method:'POST',body:JSON.stringify(body)}:undefined);assert.equal(response.status,200);return response.json()}
   return {calls,request}

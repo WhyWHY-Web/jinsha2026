@@ -6,7 +6,7 @@ const project=fileURLToPath(new URL('../',import.meta.url))
 export async function checkDeploymentData(root=project,{built=false}={}) {
   const source=join(root,'系统','data'),data=join(root,'新工作台','data')
   const required=[
-    ...['stations.json','climate.json','climate_annual.json','climate_monthly.json','eco_services.json','hydro.json','hydro_annual.json','hydro_monthly.json',
+    ...['stations.json','climate.json','climate_annual.json','climate_monthly.json','hydro.json','hydro_annual.json','hydro_monthly.json',
       'gee/annual.json','basin/jinsha_basin.geojson','rsei/rsei_all.json'].map(file=>join(source,file)),
     ...['ecology/rsei-support.json','engineering/catalog.json','flood/glofas-daily.json.gz','scientific/profiles.json','water-quality/reports.ts',
       'public-map/blue-marble.webp','map-context/relief.webp','source-assets/satellite-3d.jpg','source-assets/satellite-3d-hd.jpg',
@@ -15,6 +15,11 @@ export async function checkDeploymentData(root=project,{built=false}={}) {
     join(root,'新工作台','public','nearby','v1','manifest.json'),
   ]
   const problems=[]
+  const recovery=join(data,'recovery')
+  const files=Object.keys(JSON.parse(await readFile(join(recovery,'manifest.json'),'utf8')))
+  if(!files.includes('shigu.json.gz')||files.some(f=>!/^[a-z]+\.(?:json\.gz|screen\.json)$/.test(f)))
+    throw new Error('森林恢复发布清单无效')
+  required.push(...files.map(file=>join(recovery,file)))
   for(const directory of ['ghcn','precipitation','landcover','scientific']) {
     const file=join(data,directory,'manifest.json')
     required.push(file)

@@ -1,4 +1,4 @@
-.eco-card .panel-title { min-width:0; }
+.eco-card .panel-title { min-width:0;flex-wrap:wrap; }
 .eco-card .panel-title h2 { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 .eco-card .panel-title span { flex:none; }
 .eco-content { padding:8px 10px;color:#c6dceb;font-size:11px; }
@@ -77,7 +77,7 @@
 .eco-content > .eco-text-button + .eco-form { margin-top:6px; }
 .eco-research-panel { margin-top:8px;padding-top:7px;border-top:1px solid #305368; }
 .eco-research-panel h3 { margin:0 0 6px;font-weight:650;color:#d7edf6;font-size:11px; }
-.eco-rsei-years { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin:5px 0; }
+.eco-rsei-years { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:5px 0; }
 .eco-rsei-years button { display:grid;grid-template-rows:18px auto;gap:3px;align-items:end;text-align:center;padding:4px 2px; }
 .eco-rsei-years button[aria-pressed="true"] { background:#194249;border-color:#70aea2;color:#ebfff8; }
 .eco-rsei-years button span { height:var(--rsei-height);background:#53a89d;border-top:1px solid #94dfc9; }
@@ -89,10 +89,10 @@
 /* 生态评估的结果区与条件面板。地图画布和浮层沿用地图自己的深色样式。 */
 .analysis-workspace {
   color:var(--ui-ink);
-  color-scheme:light;
+  color-scheme:dark;
   accent-color:var(--ui-accent);
   --eco-control-line:#b6cec3;
-  --eco-caution:#fff3e5;
+  --eco-caution:var(--ui-warning);
 }
 .analysis-workspace .analysis-map-canvas {color-scheme:dark;color:#e5f0f2}
 .analysis-workspace :focus-visible:not(.analysis-map-canvas *) {outline:2px solid var(--ui-focus);outline-offset:1px}
@@ -115,9 +115,9 @@
 }
 .analysis-workspace .eco-hero>div {border-radius:5px;padding:9px}
 .analysis-workspace .eco-hero>div strong {color:var(--ui-accent)}
-.analysis-workspace :is(.eco-hero>div:nth-child(2),.eco-error) {color:var(--ui-alert);background:var(--eco-caution);border-color:#efd6b7}
+.analysis-workspace :is(.eco-hero>div:nth-child(2),.eco-error) {color:var(--ui-alert);background:var(--eco-caution);border-color:var(--ui-warning-line)}
 .analysis-workspace .eco-hero>div:nth-child(2) strong {color:var(--ui-alert)}
-.analysis-workspace .eco-rsei-years button span {background:var(--ui-accent);border-color:var(--ui-accent)}
+.analysis-workspace .eco-rsei-years button span {background:var(--ui-action);border-color:var(--ui-action)}
 .analysis-workspace .eco-form input[type=checkbox] {width:auto;min-height:0;accent-color:var(--ui-accent)}
 .analysis-workspace .eco-switches input {accent-color:var(--ui-accent)}
 .analysis-workspace :is(.station-search input,.analysis-trend select,.eco-form select,.eco-form input:not([type=checkbox]),.eco-form textarea,.research-content select,.forecast-period-controls select) {
@@ -135,10 +135,10 @@
 .analysis-workspace .forecast-bar-value {background:var(--ui-accent)}
 .analysis-workspace .forecast-bar-value.negative {background:var(--ui-alert)}
 .analysis-workspace :is(.station-list,.inspector-heading,.analysis-settings,.analysis-inspector,.forecast-analysis-view,.forecast-summary,.assessment-visual) button:not(:disabled):hover {
-  background:var(--ui-active);color:var(--ui-deep);border-color:var(--ui-accent)
+  background:var(--ui-active);color:var(--ui-accent);border-color:var(--ui-accent)
 }
-.analysis-workspace .eco-content .eco-primary {color:white;background:var(--ui-accent);border-color:var(--ui-accent)}
-.analysis-workspace .eco-content .eco-primary:not(:disabled):hover {color:white;background:var(--ui-deep)}
+.analysis-workspace .eco-content .eco-primary {color:white;background:var(--ui-action);border-color:var(--ui-action)}
+.analysis-workspace .eco-content .eco-primary:not(:disabled):hover {color:white;background:var(--ui-action-hover)}
 .analysis-workspace :is(.research-table,.data-table) :is(th,td) {border-color:var(--ui-line);color:var(--ui-ink)}
 .analysis-workspace :is(.research-table,.data-table) th {background:var(--ui-soft)}
 .analysis-workspace :is(.data-table th button span,.data-table-footer) {color:var(--ui-muted);border-color:var(--ui-line)}

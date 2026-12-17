@@ -1,3 +1,4 @@
+import {inStudyYear,windowLabel} from '../server/study-window.ts'
 import type { Point } from './data'
 import { csvField } from './assessment-export.ts'
 
@@ -34,7 +35,7 @@ function randomSequence(seed:number) {return ()=>{seed=(Math.imul(seed,1664525)+
 export function buildLearningSamples(history:Record<string,Point[]>) {
   const samples:LearningSample[]=[]
   for(const [station,points] of Object.entries(history)) {
-    const valid=new Map(points.filter(point=>Number.isInteger(point.year) && typeof point.value==='number' && Number.isFinite(point.value) && point.value>=-1 && point.value<=1).map(point=>[point.year,point.value as number]))
+    const valid=new Map(points.filter(point=>inStudyYear(point.year) && typeof point.value==='number' && Number.isFinite(point.value) && point.value>=-1 && point.value<=1).map(point=>[point.year,point.value as number]))
     for(const year of [...valid.keys()].sort((a,b)=>a-b)) {
       const x=[year-3,year-2,year-1].map(at=>valid.get(at))
       if(x.every((value):value is number=>value!==undefined))samples.push({station,year,x,y:valid.get(year)!})
@@ -206,7 +207,7 @@ export function planLearningValidation(history:Record<string,Point[]>,options:Le
   const validation=options.validation ?? 'holdout'
   if(!['holdout','rolling','subbasin'].includes(validation))throw new Error('请选择有效的回测验证方式')
   const samples=buildLearningSamples(history),years=[...new Set(samples.map(row=>row.year))].sort((a,b)=>a-b)
-  if(years.length<6 || samples.length<40)throw new Error('需要至少 6 个目标年份、40 条连续三年输入样本；请扩大研究范围。')
+  if(years.length<6 || samples.length<40)throw new Error(`${windowLabel} 年内有 ${years.length} 个目标年份、${samples.length} 条样本。需要至少 6 个目标年份、40 条连续三年输入样本，还差 ${Math.max(0,6-years.length)} 年、${Math.max(0,40-samples.length)} 条。可手动扩大研究范围。`)
   const testYears=years.slice(-Math.max(1,Math.ceil(years.length*.2))),cutoff=testYears[0]
   let folds:LearningPartition[]
   if(validation==='holdout')folds=[{id:'holdout',name:'末期年份留出',train:samples.filter(row=>row.year<cutoff),test:samples.filter(row=>row.year>=cutoff)}]

@@ -1,4 +1,5 @@
 import { WorkflowError } from './workflow-core.ts'
+import {inStudyYear,windowLabel} from './study-window.ts'
 import { climateReviewKey,climateReviewSignature } from './climate-review-types.ts'
 import type { ClimateReviewEntry,ClimateReviewPair,ClimateReviewState,ClimateReviewStatus } from './climate-review-types.ts'
 
@@ -16,10 +17,16 @@ export function validateClimateReviewState(loaded:ClimateReviewState) {
   return {revision:loaded.revision,entries:loaded.entries}
 }
 
+// Filter after validating and writing the full journal. Revisions and predecessor
+// IDs remain stable even when a previous observation is no longer in scope.
+export function visibleClimateReviews(state:ClimateReviewState):ClimateReviewState {
+  return {revision:state.revision,entries:state.entries.filter(row=>inStudyYear(row.year))}
+}
 export function appendClimateReview(state:ClimateReviewState,input:Record<string,unknown>,pairs:readonly ClimateReviewPair[],at=new Date().toISOString()) {
   if(!Number.isInteger(input.revision) || Number(input.revision)<0)throw new WorkflowError('请提供有效核查修订号')
   if(input.revision!==state.revision)throw new WorkflowError('核查记录已变化，请重取历史后再提交',409)
   if(typeof input.stationId!=='string' || !Number.isInteger(input.year))throw new WorkflowError('请选择同站同年的对账记录')
+  if(!inStudyYear(input.year))throw new WorkflowError('核查限 '+windowLabel+' 年',422)
   const pair=pairs.find(row=>row.stationId===input.stationId && row.year===input.year)
   if(!pair)throw new WorkflowError('该同站同年记录不存在于当前气候对账中',404)
   const recordSignature=climateReviewSignature(pair)

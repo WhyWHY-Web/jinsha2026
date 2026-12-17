@@ -1,7 +1,9 @@
-import { climateReconciliation, ecologyOptions, ecologyRsei, ecologyRseiSeries, ecologyRseiLayer, ecologyRseiPair, evaluateEcology } from './ecology.js'
+import {windowIssue,inStudyDate,inStudyYear} from './study-window.js'
+import {ecologyHistory} from './assessment-history.js'
+import { climateReconciliation, studyArchive, ledgerSeries, ecologyOptions, ecologyRsei, ecologyRseiSeries, ecologyRseiLayer, ecologyRseiPair, assessWithRevisions } from './ecology.js'
 import { agentCapabilities,runEcologyAgent } from './agent.js'
 import { searchProductSources } from './agent-knowledge.js'
-import { readFile } from './snapshot-io.js'
+import { abortable,readFile } from './snapshot-io.js'
 import { forecastUsable, snapshotLiveStatus } from './forecast-model.js'
 import { createBrowserWorkflow } from './browser-workflow.js'
 import { researchClimate } from './workflow-core.js'
@@ -97,7 +99,8 @@ async function archivePage(id, params, signal) {
         }
         if (!line || query && !line.toLowerCase().includes(query)) continue
         const row=splitCsv(line)
-        if (row.length !== columns.length || year && (dateIndex<0 ? String(archive.startYear)!==year : row[dateIndex].slice(0,4)!==year)) continue
+        if (row.length!==columns.length || dateIndex>=0&&!inStudyDate(row[dateIndex]))continue
+        if (year && (dateIndex<0 ? String(archive.startYear)!==year : row[dateIndex].slice(0,4)!==year))continue
         if (matches++<offset) continue
         if (rows.length===limit) return json({archive,columns,rows,nextOffset:offset+limit})
         rows.push(row)
@@ -121,11 +124,23 @@ async function readScience(basin) {
 async function browserAgent(body,signal) {
   if (typeof body?.prompt!=='string' || !body.prompt.trim() || body.prompt.length>700) return error('请使用 1–700 个字符输入问题',400)
   const { stations } = await dashboard()
-  const {overrides}=await workflow.snapshot()
-  const reply = await runEcologyAgent(body,{sourceData,newData,stations,signal,overrides,readStatus:publicStatus,readKnowledge:async prompt=>searchProductSources(prompt,await read('api/agent-sources.json'))})
+  const {overrides,revision}=await workflow.snapshot()
+  const reply = await runEcologyAgent(body,{sourceData,newData,stations,signal,overrides,readStatus:publicStatus,
+    readHistory:()=>ecologyHistory(sourceData,new URLSearchParams(),revision,overrides),
+    recovery:async()=>(await import('./recovery-reader.js')).snapshotRecovery(read,signal),
+    readAnnual:async(q,ledger)=>{
+      const archive=await studyArchive(sourceData,q)
+      const {stationSeries,revision}=await workflow.snapshot()
+      const climate=ledger?await ledgerSeries(sourceData):researchClimate(await workflow.sources(),stationSeries,revision)
+      return {...archive,climate}
+    },readKnowledge:async prompt=>searchProductSources(prompt,await read('api/agent-sources.json'))})
   if(reply.action?.type==='refreshData')return json({...reply,answer:'此网址尚未连接在线采集服务，当前资料来自发布快照。数据修正、核查和现场导入可以直接在本网页完成。'})
   const evidence = reply.evidence.map(item=>{
     if (item.url==='/api/catalog') return {...item,url:publicFile('snapshot/api/catalog.json')}
+    if(item.url?.startsWith('/api/ecology/assess?')){
+      const params=new URL(item.url,location.origin).searchParams
+      return {...item,url:'?scene=ecology&'+params}
+    }
     if (item.url?.startsWith('/api/')) {
       const {url,...localEvidence} = item
       return localEvidence
@@ -138,6 +153,12 @@ async function browserAgent(body,signal) {
 async function route(url, method, body, signal) {
   const key=url.pathname.slice('/api/'.length)
   const params=url.searchParams
+  const issue=windowIssue(params) ?? (body?windowIssue(body):null)
+  if(issue)return json(issue,422)
+  if(key.startsWith('recovery/')){
+    const {recoverySnapshotRoute}=await import('./recovery-reader.js')
+    return json(await recoverySnapshotRoute(read,signal,key.slice('recovery/'.length),params,body))
+  }
   if(key==='agent/capabilities') return json({...agentCapabilities,model:'off',mode:'browser-workspace'})
   if (method==='POST' && key==='ecology/agent') return browserAgent(body,signal)
   if (method==='POST') {
@@ -170,11 +191,15 @@ async function route(url, method, body, signal) {
   if (key==='health') return json({ok:true,service:'jinsha-workbench',engine:'browser',mode:'browser-workspace'})
   if (Object.hasOwn(geography,url.pathname)) return originalFetch(new URL('map/'+geography[url.pathname],dataRoot),{signal})
   if (key==='ecology/options') return json(await ecologyOptions(sourceData))
+  if (key==='ecology/history'){
+    const {revision,overrides}=await workflow.snapshot()
+    return json(await ecologyHistory(sourceData,params,revision,overrides))
+  }
   if (key==='ecology/climate-reconciliation') return json(await climateReconciliation(sourceData))
   if (key==='ecology/climate-reviews') return json(await climateReviews.list())
   if (key==='ecology/assess') {
     const {overrides}=await workflow.snapshot()
-    return json(await evaluateEcology(sourceData,params,overrides(Number(params.get('year'))),overrides(Number(params.get('compareYear')))))
+    return json(await assessWithRevisions(sourceData,params,overrides))
   }
   if (key==='ecology/rsei') return json(await ecologyRsei(sourceData,newData,params.get('scope') ?? 'basin'))
   if (key==='layers/rsei') return json(await ecologyRseiLayer(newData,Number(params.get('year')),params.get('mask') ?? 'common'))
@@ -219,7 +244,7 @@ async function route(url, method, body, signal) {
         resolved={...resolved,source:resolved.source+' · 工作台修正档案',values:[...values].map(([year,value])=>({year,value})).sort((a,b)=>a.year-b.year)}
       }
     }
-    return json({...resolved,values:resolved.values.filter(row=>(!from||row.year>=Number(from))&&(!to||row.year<=Number(to)))})
+    return json({...resolved,values:resolved.values.filter(row=>inStudyYear(row.year) && (!from||row.year>=Number(from))&&(!to||row.year<=Number(to)))})
   }
   if (key==='climate/months') {
     const year=params.get('year') || ''
@@ -235,6 +260,9 @@ async function route(url, method, body, signal) {
     return json({rows,scope,source:'NASA POWER · MERRA-2',unit:'mm'})
   }
   if (key==='monitoring/climate-series') {
+    const source=params.get('source') ?? 'annual'
+    if(source==='ledger')return json(await ledgerSeries(sourceData))
+    if(source!=='annual')return error('请选择年度档案或台账档案',422)
     const [data,{stationSeries,revision}]=await Promise.all([workflow.sources(),workflow.snapshot()])
     return json(researchClimate(data,stationSeries,revision))
   }
@@ -243,7 +271,7 @@ async function route(url, method, body, signal) {
     if (!Number.isInteger(year) || year<1900 || year>2100 || !['ndvi','temperature','precipitation','evapotranspiration','forest','eei','carbon','water','habitat','risk'].includes(metric)) return error('请选择有效的年度和监测指标',400)
     const {stations}=await dashboard()
     const {overrides,stationSeries}=await workflow.snapshot()
-    const assessment=['eei','carbon','water','habitat','risk'].includes(metric)?await evaluateEcology(sourceData,new URLSearchParams({scope:'basin',year:String(year),scenario:'baseline'}),overrides(year)):null
+    const assessment=['eei','carbon','water','habitat','risk'].includes(metric)?await assessWithRevisions(sourceData,new URLSearchParams({scope:'basin',year:String(year),scenario:'baseline'}),overrides):null
     const lookup=!assessment && metric!=='forest'?await read('api/series.json'):null
     const values=Object.fromEntries(stations.map(station=>{
       const forest=station.cover?.['林地']
@@ -279,12 +307,12 @@ window.fetch = async (input, init) => {
     if(raw && new TextEncoder().encode(raw).byteLength>16384)return error('提交内容过长',413)
     const body=raw?JSON.parse(raw):null
     if(method==='POST' && (!body || typeof body!=='object' || Array.isArray(body)))return error('需要一个 JSON 对象',400)
-    const response=await route(url,method,body,signal)
+    const response=await abortable(route(url,method,body,signal),signal)
     signal?.throwIfAborted()
     return method==='HEAD' ? new Response(null,{status:response.status,headers:response.headers}) : response
   } catch (failure) {
     signal?.throwIfAborted()
     return failure instanceof SyntaxError ? error('请求格式不正确',400)
-      : failure.status ? error(failure.message,failure.status) : error('网页资料暂不可用',503)
+      : failure.status ? json({error:failure.message,code:failure.code},failure.status) : error('网页资料暂不可用',503)
   }
 }

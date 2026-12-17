@@ -4,11 +4,11 @@ import { fileURLToPath } from 'node:url'
 import { buildLearningSamples,learningMetrics,learningResultsCsv,planLearningValidation,runLearningExperiment } from '../src/learning.ts'
 import { ecologyOptions } from '../server/ecology.ts'
 
-const history=Object.fromEntries(Array.from({length:8},(_,station)=>['s'+station,Array.from({length:20},(_,year)=>({year:2000+year,value:.03*station+.001*year}))]))
+const history=Object.fromEntries(Array.from({length:10},(_,station)=>['s'+station,Array.from({length:10},(_,year)=>({year:2016+year,value:.03*station+.001*year}))]))
 const groups=[{id:'subbasin:1',name:'子流域 1',kind:'subbasin',stationIds:['s0']},
-  {id:'subbasin:2',name:'子流域 2',kind:'subbasin',stationIds:['s1','s2','s3']},
-  {id:'subbasin:3',name:'子流域 3',kind:'subbasin',stationIds:['s4','s5','s6','s7']}]
-assert.equal(buildLearningSamples({gap:[{year:2000,value:0},{year:2001,value:null},{year:2002,value:.4},{year:2003,value:.5}]}).length,0)
+  {id:'subbasin:2',name:'子流域 2',kind:'subbasin',stationIds:['s1','s2','s3','s8']},
+  {id:'subbasin:3',name:'子流域 3',kind:'subbasin',stationIds:['s4','s5','s6','s7','s9']}]
+assert.equal(buildLearningSamples({gap:[{year:2016,value:0},{year:2017,value:null},{year:2018,value:.4},{year:2019,value:.5}]}).length,0)
 const zero=Object.fromEntries(Object.keys(history).map(id=>[id,history[id].map(row=>({...row,value:0}))]))
 const zeroResult=runLearningExperiment(zero,'forest')
 assert.equal(zeroResult.metrics.mae,0);assert.equal(zeroResult.baseline.mae,0);assert.equal(zeroResult.metrics.r2,null)
@@ -20,14 +20,14 @@ assert.throws(()=>planLearningValidation(history,{validation:'subbasin',groups:[
 assert.throws(()=>planLearningValidation({s0:history.s0},{validation:'rolling'}),/40 条/)
 const warned=planLearningValidation({...history,empty:[]},{validation:'subbasin',groups})
 assert.ok(warned.warnings.some(warning=>warning.includes('empty')))
-assert.ok(warned.warnings.some(warning=>warning.includes('子流域 1') && warning.includes('仅 4 条')))
+assert.ok(warned.warnings.some(warning=>warning.includes('子流域 1') && warning.includes('仅 2 条')))
 for(const model of ['forest','mlp']) {
   for(const validation of ['holdout','rolling','subbasin']) {
     const options={validation,groups},result=runLearningExperiment(history,model,options)
     assert.equal(result.validation,validation)
-    assert.equal(result.testCount,32);assert.equal(result.testStations.length,8)
-    assert.equal(result.folds.length,validation==='holdout'?1:validation==='rolling'?4:3)
-    assert.equal(new Set(result.predictions.map(row=>row.station+'|'+row.year)).size,32,'No station/year may be counted twice in combined test metrics')
+    assert.equal(result.testCount,20);assert.equal(result.testStations.length,10)
+    assert.equal(result.folds.length,validation==='holdout'?1:validation==='rolling'?2:3)
+    assert.equal(new Set(result.predictions.map(row=>row.station+'|'+row.year)).size,20,'No station/year may be counted twice in combined test metrics')
     const actual=result.predictions.map(row=>row.actual)
     assert.deepEqual(result.metrics,learningMetrics(actual,result.predictions.map(row=>row.predicted)))
     const worst=result.folds.find(fold=>fold.id===result.worstFoldId)
@@ -53,7 +53,7 @@ for(const model of ['forest','mlp']) {
     assert.deepEqual(result.predictions.map(row=>row.predicted),rerun.predictions.map(row=>row.predicted),'Unseen final-year targets must not affect any fitted model, scaler or prediction')
     if(validation==='subbasin') {
       const spatial=structuredClone(history)
-      for(const row of spatial.s0)if(row.year<=2012)row.value=.9
+      for(const row of spatial.s0)if(row.year<=2020)row.value=.9
       const changed=runLearningExperiment(spatial,model,options)
       assert.deepEqual(result.folds[0].predictions.map(row=>row.predicted),changed.folds[0].predictions.map(row=>row.predicted),'Earlier labels from a held-out basin must not influence its model; its three test input years remain unchanged')
     }
@@ -79,12 +79,37 @@ const realPlan=planLearningValidation(actualHistory,{validation:'subbasin',group
 assert.equal(realPlan.folds.length,7)
 for(const model of ['forest','mlp']) {
   const holdout=runLearningExperiment(actualHistory,model)
-  assert.equal(holdout.trainCount,360);assert.equal(holdout.testCount,100)
-  assert.equal(Number(holdout.metrics.mae.toFixed(5)),model==='forest'?.02830:.02751,'The existing default baseline experiment remains numerically compatible')
-  assert.equal(Number(holdout.baseline.mae.toFixed(5)),.03231)
+  assert.equal(holdout.trainCount,120);assert.equal(holdout.testCount,40)
+  assert.equal(Number(holdout.metrics.mae.toFixed(5)),model==='forest'?.02564:.02708,'The fixed-window baseline matches the review')
+  assert.equal(Number(holdout.baseline.mae.toFixed(5)),.02600)
+}
+const previous=Object.fromEntries(Object.entries(actualHistory).map(([id,rows])=>[id,rows.filter(p=>p.year>=2016)]))
+const archived={
+  holdout:[.02767,.02570,.02522,.02907,.02424],
+  rolling:[.02717,.02379,.02457,.02795,.02478],
+  subbasin:[.02565,.02648,.02467,.03189,.02335],
+}
+const benchmark={
+  holdout:[.02564,.02708,.02424,.02946,.02409],
+  rolling:[.02521,.02677,.02397,.02816,.02331],
+  subbasin:[.03006,.02577,.02374,.03014,.02201],
+}
+for(const [validation,expected] of Object.entries(benchmark)){
+  for(const [i,model] of ['forest','mlp','svr','boost','lstm'].entries()){
+    const replay=runLearningExperiment(previous,model,{validation,groups:actualGroups})
+    assert.ok(Math.abs(replay.metrics.mae-archived[validation][i])<=.000005001,'2016—2025 original benchmark')
+    const result=runLearningExperiment(actualHistory,model,{validation,groups:actualGroups})
+    assert.equal(result.testCount,40)
+    assert.deepEqual([...new Set(result.predictions.map(p=>p.year))].sort(),[2024,2025])
+    assert.ok(result.predictions.every(p=>Math.min(...p.inputYears)>=2015))
+    assert.ok(Math.abs(result.metrics.mae-expected[i])<=.000005001,model+' '+validation+': MAE differs from 2015—2025 benchmark')
+    assert.ok(Math.abs(result.baseline.mae-.026)<1e-9)
+    if(validation==='subbasin'&&['lstm','svr'].includes(model))
+      assert.equal(result.folds.filter(f=>f.metrics.mae<f.baseline.mae).length,model==='lstm'?4:6)
+  }
 }
 const spatial=runLearningExperiment(actualHistory,'forest',{validation:'subbasin',groups:actualGroups})
-assert.equal(spatial.testCount,100);assert.equal(spatial.testStations.length,20)
+assert.equal(spatial.testCount,40);assert.equal(spatial.testStations.length,20)
 assert.equal(new Set(spatial.folds.flatMap(fold=>fold.testStations)).size,20)
 console.log('Learning validation passed: default RF/MLP compatibility, rolling years, seven actual hydrological basin holdouts, temporal and spatial leakage isolation, missing/zero handling, small-sample preflight, full fold exports and CSV safety.')
 console.log(JSON.stringify({spatialFolds:spatial.folds.length,stations:spatial.testStations.length,modelMae:spatial.metrics.mae,baselineMae:spatial.baseline.mae,worstFold:spatial.worstFoldId,warnings:spatial.warnings}))

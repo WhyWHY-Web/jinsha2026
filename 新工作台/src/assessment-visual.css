@@ -19,14 +19,14 @@
   .pair-dot,.pair-key { width:8px; height:8px; border-radius:100%; border:1px solid #ffffff; }
   .pair-dot { transform:translate(-50%,-50%); }
   .pair-key { display:inline-block; margin-right:3px; }
-  .pair-dot.before,.pair-key.before { background:#b95a1f; }
+  .pair-dot.before,.pair-key.before { background:var(--ui-negative); }
   .pair-dot.after,.pair-key.after,.contribution-track i,.delta-track i { background:var(--ui-accent); }
   .contribution-track i,.delta-track i { height:6px; border-radius:2px; }
   .contribution-track i { left:0; }
   .delta-track { display:inline-block; min-width:36px; width:42%; vertical-align:middle; margin-right:4px; }
-  .delta-track::before { position:absolute; content:''; height:100%; border-left:1px solid var(--ui-muted); left:50%; }
+  .delta-track::before { position:absolute; content:''; height:100%; width:1px; background:var(--ui-muted); left:50%; }
   .delta-track i { left:50%; }
-  .delta-track i[data-negative="true"] { left:auto; right:50%; background:#b95a1f; }
+  .delta-track i[data-negative="true"] { left:auto; right:50%; background:var(--ui-negative); }
   .impact-up { color:var(--ui-accent); }.impact-down { color:var(--ui-alert); }
   .station-eei { margin-top:8px; }
   @media(max-width:600px) { .assessment-plot-scroll table { min-width:340px; } }

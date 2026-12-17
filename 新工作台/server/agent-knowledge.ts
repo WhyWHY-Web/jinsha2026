@@ -25,7 +25,7 @@ export const backendTopics = [
     text:'常驻 Node 服务每 6 小时检查 Open-Meteo 七天逐小时预报，每日重扫 NOAA GHCN 的 11 个站。项目站、NOAA 站和预报格点分别登记。预报超过 12 小时未更新时降为只读；有效期结束后停止展示未来驱动。P−ET₀ 是气象差值，不是土壤水量或灾害概率。后台采集在网页关闭后继续，服务退出后停止。',
     routes:'/api/live/forecast · /api/live/observations · POST /api/live/refresh',source:'server/live.ts · server/forecast-model.ts'},
   {id:'rsei',title:'RSEI 与土壤空间支持',match:/RSEI|PCA|主成分|土壤|SoilGrids|子流域|共同像元|共同掩膜/iu,
-    text:'RSEI 档案默认八期共同有效掩膜，两期对照使用共同像元；可切换各期覆盖。RSEI 与 SoilGrids 面积统计支持全流域/指定水文子流域，站点或 bbox 不用全域统计替代。土壤为模型栅格样点统计，未直接驱动 EEI。跨传感器与各期独立 PCA 载荷会影响 RSEI 对照。',
+    text:'RSEI 档案为 2015、2020 和 2025 年，默认三期共同有效像元，可切换各期覆盖。两期比较采用所选年份交集。RSEI 与 SoilGrids 面积统计支持全流域/指定水文子流域，站点或 bbox 不用全域统计替代。土壤为模型栅格样点统计，未直接驱动 EEI。跨传感器与各期独立 PCA 载荷会影响 RSEI 对照。',
     routes:'/api/ecology/rsei · /api/layers/rsei-pair · /api/scientific',source:'server/ecology.ts · server/scientific.ts'},
   {id:'storage',title:'存储、成果与完整性',match:/存储|保存|SQLite|数据库|状态库|哈希|证据|JSON|CSV|PDF|导出|备份/iu,
     text:'服务版修订和成果保存在 ecology-workflow.sqlite，采集/现场/遥感运行文件在独立 live-data。Pages 网页的修正、现场导入、核查与成果保存在当前浏览器，刷新后保留，其他电脑各自独立；清除网站数据会移除这些记录。在线后端部署为受保护的共享项目，多台电脑登录同一实例可操作同一份资料。成果 JSON 包含输入、条件、方法、结果与 SHA-256，重开时比较运行哈希；旧证据保留原数值。不要移动系统/data，不提交 SQLite、bin、tiles 或密钥。',

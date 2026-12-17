@@ -1,15 +1,34 @@
+import {axisInk,gridLine,tooltipStyle} from './chart-palette.ts'
 import type { EChartsOption } from 'echarts'
-import type { StudyRow,Plan } from './rain-study'
+import type { StudyRow,Plan,replayStudy } from './rain-study'
 
-export const mint='#087e68',gold='#eb7824',blue='#327bc4',violet='#8359b4'
-const textStyle={color:'#425b58',fontFamily:'Microsoft YaHei, sans-serif',fontSize:14}
+export const mint='#64e1cb',gold='#ff986a',blue='#6abfff',violet='#cba7ff'
+const textStyle={color:axisInk,fontFamily:'Microsoft YaHei, sans-serif',fontSize:14}
 const base:EChartsOption={
   textStyle,animationDuration:250,aria:{enabled:true},
-  tooltip:{renderMode:'richText',confine:true,backgroundColor:'#0d1628',borderColor:'#456083',textStyle:{color:'#f4f8ff',fontSize:15,lineHeight:23}},
+  tooltip:{renderMode:'richText',confine:true,...tooltipStyle},
   grid:{left:57,right:30,top:34,bottom:40},
 }
-const axis={axisLine:{show:false},axisTick:{show:false},axisLabel:{color:'#425b58',fontSize:14,hideOverlap:true},
-  splitLine:{lineStyle:{color:'#d8e5e1',type:'dashed' as const}}}
+const axis={axisLine:{show:false},axisTick:{show:false},axisLabel:{color:axisInk,fontSize:14,hideOverlap:true},
+  splitLine:{lineStyle:{color:gridLine,type:'dashed' as const}}}
+export function annualGapChart(folds:ReturnType<typeof replayStudy>['folds']):EChartsOption {
+  const difference=(f:typeof folds[number])=>(f.jointHits-f.simpleHits)*100/f.joint.length
+  const tick=Math.max(10,Math.ceil(Math.max(0,...folds.filter(f=>f.included).map(f=>Math.abs(difference(f))))/20)*10)
+  return {...base,grid:{left:48,right:16,top:36,bottom:52},
+    tooltip:{...base.tooltip,trigger:'item',formatter:params=>{
+      const f=folds[(Array.isArray(params)?params[0]:params).dataIndex],n=f.joint.length
+      return [f.year+' 年 · 两组各 '+n+' 站','增雨且降绿  '+f.jointHits+' / '+n,'仅按降幅  '+f.simpleHits+' / '+n,
+        '差值  '+(difference(f)>0?'+':'')+Number(difference(f).toFixed(1))+' 个百分点'].join('\n')
+    }},
+    xAxis:{type:'category',axisLine:{onZero:false},axisTick:{show:false},data:folds.map(f=>String(f.year)),
+      axisLabel:{...axis.axisLabel,fontSize:12,lineHeight:17,formatter:(name,i)=>name+'\n'+(folds[i].included?'n='+folds[i].joint.length:'未纳入')}},
+    yAxis:{...axis,type:'value',name:'差值（百分点）',nameLocation:'end',nameGap:12,nameTextStyle:{align:'left'},
+      min:-2*tick,max:2*tick,interval:tick,axisLabel:{...axis.axisLabel,formatter:(v:number)=>(v>0?'+':'')+v}},
+    series:[{name:'联合命中率 − 仅按降幅命中率',type:'scatter',symbolSize:13,
+      markLine:{silent:true,symbol:'none',label:{show:false},lineStyle:{color:'#839591',type:'solid'},data:[{yAxis:0}]},
+      data:folds.map(f=>!f.included?'-':{value:difference(f),itemStyle:{color:f.jointHits>f.simpleHits?mint:f.jointHits<f.simpleHits?gold:'#536976'}})}]}
+}
+
 export function rainScatter(rows:StudyRow[],drop:number,plan:Plan,candidates:StudyRow[],selected?:string):EChartsOption {
   const low=plan==='low'
   const measure=(row:StudyRow)=>low?row.gap!:row.ndvi!
@@ -39,8 +58,8 @@ export function rainScatter(rows:StudyRow[],drop:number,plan:Plan,candidates:Stu
         const color=flagged?gold:mint
         return {name:row.station.name,value:[row.rain!,measure(row)],symbol:flagged?'diamond':'circle',
           symbolSize:active?20:flagged?16:12,
-          itemStyle:{color,opacity:1,borderColor:active?'#143e38':'#fff',borderWidth:active?2:1,shadowBlur:0},
-          label:{show:active,formatter:'{b}',color:'#fff',backgroundColor:'#143e38',fontSize:14,padding:[4,7],borderRadius:4,
+          itemStyle:{color,opacity:1,borderColor:active?'#ffcd82':'#0c192b',borderWidth:active?2:1,shadowBlur:0},
+          label:{show:active,formatter:'{b}',color:'#fff',backgroundColor:'#0c192b',fontSize:14,padding:[4,7],borderRadius:4,
             position:measure(row)>0?'bottom' as const:'top' as const,fontWeight:600}}
       })
     }]}

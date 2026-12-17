@@ -10,6 +10,11 @@
 
 | 路径 | 返回内容 |
 | --- | --- |
+| /api/ecology/history?baseYear=2015 | 2015—2025 年同一修订下的逐站指标、变化核查及指纹。省略基年则逐年同比 |
+| /api/recovery/catalog | 纳入及排除样区、数据版本、支持的试验编号与复核能力。primary 按样区和起止月份列出主试验摘要、状态计数、运行号和随访末帧 |
+| /api/recovery/events?area=shigu&rain=p20 | 指定样区逐雨格月序列、阈值、候选事件 |
+| /api/recovery/runs/{runId} | 研究配置、时间、分母、结果、证据来源。追加 cells、groups、validation 或 export 获取明细 |
+| /api/recovery/holdouts | 事件时间块及留出检验 |
 | /api/health | 本地服务与站点台账可用状态 |
 | /api/live/status | 各源观测/抓取/有效期、更新状态、覆盖和最近采集记录 |
 | /api/live/forecast?batch=批次ID | 七天逐小时气象快照；指定批次不静默替换；过期标记 |
@@ -35,10 +40,10 @@
 | /api/ecology/options | 区域、年份、指标和情景选择 |
 | /api/ecology/assess | 按区域评估，并可指定年份、对照年份和情景 |
 | /api/ecology/climate-reconciliation | 两套气候档案逐对原值、差值、版本、高程与待核实登记；不重算或覆盖源资料 |
-| GET /api/ecology/climate-reviews | 用户核查批注及完整历史；与原始气候资料及评估证据分开保存 |
+| GET /api/ecology/climate-reviews | 研究时段内的核查批注与修订历史，完整原始记录独立留存 |
 | POST /api/ecology/climate-reviews | 绑定 revision 和原记录签名，登记待核实、已解释或退回，资料变化或版本冲突返回 409 |
 | /api/ecology/rsei | 遥感档案、共同覆盖统计与可复核参数 |
-| /api/layers/rsei?year=2025&mask=common | 子流域绘图值和覆盖率；common 八期共同覆盖，annual 当期覆盖 |
+| /api/layers/rsei?year=2025&mask=common | 子流域绘图值和覆盖率；common 研究窗内三期共同覆盖，annual 当期覆盖 |
 | /api/layers/rsei-pair?startYear=2020&endYear=2025&mask=pair | 同尺度双图的全流域、子流域统计。pair 使用两期共同有效像元，annual 列出各期有效覆盖 |
 | /api/scientific | 按全流域或子流域查询土壤剖面统计 |
 | POST /api/ecology/agent | 自然语言查询、定位、评估和修正草稿 |

@@ -1,20 +1,21 @@
 import assert from 'node:assert/strict'
+import {fieldWindow} from '../server/field-core.ts'
 import {mkdtemp,rm,rename} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join,dirname,resolve} from 'node:path'
 import {createFieldDataStore,fieldColumns,previewFieldCsv} from '../server/field-data.ts'
 
 const header=fieldColumns.join(',')+'\n'
-const date='2026-01-01T08:00:00+08:00'
+const date='2025-01-01T08:00:00+08:00'
 const csv=header+['sensor','fixture-1','fixture',date,'100','28','','','','','precipitation','0','mm','fixture-source'].join(',')
 const preview=previewFieldCsv(csv)
 assert.equal(preview.records[0].value,0)
 assert.equal(preview.records[0].quality,'manual_pending_review')
-assert.equal(preview.records[0].observedAt,'2026-01-01T00:00:00.000Z')
+assert.equal(preview.records[0].observedAt,'2025-01-01T00:00:00.000Z')
 assert.equal(previewFieldCsv(csv.replace(',0,mm,',',,mm,')).records[0].value,null)
 assert.equal(previewFieldCsv(csv.replace(',0,mm,',',0,cm,')).errors.length,1)
 assert.equal(previewFieldCsv(csv.replace(date,'2099-01-01T00:00:00Z')).errors.length,1)
-for(const invalid of ['2025-02-29T08:00:00+08:00','2025-02-30T08:00:00+08:00','2025-04-31T08:00:00+08:00','2025-01-01T24:00:00Z']) {
+for(const invalid of ['2014-12-31T10:00:00Z','2026-01-01T08:00:00+08:00','2015-01-01T01:00:00+08:00','2025-12-31T23:00:00-08:00','2025-02-29T08:00:00+08:00','2025-02-30T08:00:00+08:00','2025-04-31T08:00:00+08:00','2025-01-01T24:00:00Z']) {
  const rejected=previewFieldCsv(csv.replace(date,invalid))
  assert.equal(rejected.records.length,0,invalid+' must not roll into another date')
  assert.equal(rejected.errors[0].line,2)
@@ -56,3 +57,10 @@ try {
  assert.equal(dirname(resolve(scratch)),resolve(tmpdir()))
  await rm(scratch,{recursive:true,force:true})
 }
+const historical={revision:2,imports:[
+  {records:[{observedAt:'2014-12-31T23:30:00Z'},{observedAt:'2018-04-01T00:00:00Z'}]},
+  {records:[{observedAt:'2026-01-01T00:00:00Z'}]}
+]}
+const visible=fieldWindow(historical)
+assert.deepEqual(visible,{revision:2,imports:[{records:[{observedAt:'2018-04-01T00:00:00Z'}]}]})
+assert.equal(historical.imports[0].records.length,2,'Filtering must not change the stored archive')

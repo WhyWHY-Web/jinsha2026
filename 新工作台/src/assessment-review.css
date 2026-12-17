@@ -1,0 +1,13 @@
+.ar-panel,.ar-check{font-size:13px;line-height:1.65;overflow-wrap:anywhere;color:inherit}
+.ar-panel p,.ar-check p{margin:.55em 0}
+.ar-panel select{width:100%;margin:.45rem 0}
+.ar-panel summary,.ar-check summary{cursor:pointer;padding-block:7px;font-weight:600}
+.ar-title{display:flex;gap:.5em;align-items:center;margin-top:.7em}
+.ar-title svg{width:17px;height:17px}
+.ar-check ul{padding-block:6px;padding-inline:1.7em .6em;margin:.55em 0;background:#ebac3b1c;border-left:3px solid #e7a641}
+.ar-check table{border-collapse:collapse;width:100%;font-size:inherit;line-height:1.45;font-variant-numeric:tabular-nums}
+.ar-check table :is(td,th){padding:6px 3px;text-align:right;white-space:normal;border-bottom:1px solid #84929f45}
+.ar-check table th:first-child{text-align:left;font-weight:500}
+.ar-check tbody tr:nth-child(4n+1){background:#648e9420}
+.ar-check details{margin-block:.45em}
+.ar-check code{font-size:.9em;word-break:break-all}

@@ -38,10 +38,10 @@ def download(job):
             time.sleep(attempt + 1)
 
 
-def mosaic(station, kind, zoom, count):
+def mosaic(station, kind, zoom, count, output=OUTPUT):
     scale = 2 ** zoom
-    x = math.floor((station["lon"] + 180) / 360 * scale) - count // 2 + 1
-    y = math.floor((1 - math.asinh(math.tan(math.radians(station["lat"]))) / math.pi) / 2 * scale) - count // 2 + 1
+    x = math.floor((station["lon"] + 180) / 360 * scale) - (count - 1) // 2
+    y = math.floor((1 - math.asinh(math.tan(math.radians(station["lat"]))) / math.pi) / 2 * scale) - (count - 1) // 2
     pattern = ("https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg"
                if kind == "imagery" else "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png")
     jobs = [(xx, yy, pattern.format(z=zoom, x=xx, y=yy)) for xx in range(x, x + count) for yy in range(y, y + count)]
@@ -53,10 +53,10 @@ def mosaic(station, kind, zoom, count):
             sources.append(source)
     file = station["id"] + ("-imagery.webp" if kind == "imagery" else "-elevation.png")
     if kind == "imagery":
-        canvas.save(OUTPUT / file, "WEBP", quality=82, method=6)
+        canvas.save(output / file, "WEBP", quality=82, method=6)
     else:
-        canvas.save(OUTPUT / file, "PNG", optimize=True)  # Keep Terrarium RGB samples bit for bit.
-    raw = (OUTPUT / file).read_bytes()
+        canvas.save(output / file, "PNG", optimize=True)  # Keep Terrarium RGB samples bit for bit.
+    raw = (output / file).read_bytes()
     return {"file": file, "zoom": zoom, "x": x, "y": y, "count": count,
             "bounds": [x / scale * 360 - 180, latitude(y + count, scale), (x + count) / scale * 360 - 180, latitude(y, scale)],
             "sha256": sha256(raw).hexdigest(), "bytes": len(raw), "sources": sources}

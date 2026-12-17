@@ -1,3 +1,4 @@
+import {checkRecovery} from './check_recovery_browser.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -96,22 +97,22 @@ try {
   report.checks.push('rendered multi-station and multi-metric result tables include both values, units, difference and source evidence')
 
   const reconciliation=await (await fetch(new URL('/api/ecology/climate-reconciliation',origin))).json()
-  const example=reconciliation.records.find(row=>row.station==='金江街' && row.year===2012)
-  await page.goto(new URL('?scene=ecology&online=0&year=2012&scope=station:'+example.stationId+'&station='+example.stationId+'&evidence=1',origin).href,{waitUntil:'domcontentloaded'})
+  const example=reconciliation.records.find(row=>row.station==='金江街' && row.year===2023)
+  await page.goto(new URL('?scene=ecology&online=0&year=2023&scope=station:'+example.stationId+'&station='+example.stationId+'&evidence=1',origin).href,{waitUntil:'domcontentloaded'})
   await page.getByRole('button',{name:'查看两套气候档案全部对账',exact:true}).first().click()
   const auditPanel=page.getByRole('region',{name:'气候档案逐项对账'})
-  await auditPanel.getByRole('button',{name:'导出气候对账 CSV（520 对）',exact:true}).waitFor()
-  assert.match(await auditPanel.textContent(),/520.*156.*已解释 0.*待核实 520/s)
+  await auditPanel.getByRole('button',{name:'导出气候对账 CSV（220 对）',exact:true}).waitFor()
+  assert.match(await auditPanel.textContent(),/220.*66.*已解释 0.*待核实 220/s)
   const auditDownload=page.waitForEvent('download')
-  await auditPanel.getByRole('button',{name:'导出气候对账 CSV（520 对）',exact:true}).click()
+  await auditPanel.getByRole('button',{name:'导出气候对账 CSV（220 对）',exact:true}).click()
   const auditCsv=await readFile(await (await auditDownload).path(),'utf8')
-  assert.equal(auditCsv.split('\r\n').length,521)
+  assert.equal(auditCsv.split('\r\n').length,221)
   assert.match(auditCsv,/climate_annual\.json/)
   const filter=auditPanel.getByRole('textbox',{name:'筛选气候对账站名或年份'})
-  await filter.fill('金江街 2012');assert.match(await auditPanel.locator('tbody').textContent(),/12\.16.*20\.88/s)
+  await filter.fill('金江街 2023');assert.match(await auditPanel.locator('tbody').textContent(),/13\.08.*21\.58/s)
   await filter.fill('雷波 2020');assert.match(await auditPanel.locator('tbody').textContent(),/1530\.7.*1247\.5/s)
   await page.screenshot({path:join(output,'climate-reconciliation.png')})
-  report.checks.push('all 520 climate pairs exported with sources, versions and pending status; both real discrepancy examples are searchable on the page')
+  report.checks.push('all 220 climate pairs exported with sources, versions and pending status; both real discrepancy examples are searchable on the page')
 
   await page.goto(new URL('?scene=methods&dataTab=field&online=0',origin).href,{waitUntil:'domcontentloaded'})
   await page.getByRole('button',{name:'手动添加一条记录',exact:true}).click()
@@ -181,7 +182,7 @@ try {
   await composer.fill('先定位石鼓，再比较2020年和2025年的NDVI，最后列出来源')
   await page.getByRole('button',{name:'发送',exact:true}).click()
   await page.getByRole('button',{name:'继续未完成步骤',exact:true}).waitFor()
-  const checkpoint=await page.evaluate(()=>JSON.parse(localStorage.getItem('jinsha-agent-task-v1')))
+  const checkpoint=await page.evaluate(()=>JSON.parse(localStorage.getItem('jinsha-2015-2025-v1-agent-task')))
   assert.deepEqual(checkpoint.steps.slice(0,2).map(step=>step.state),['done','done'])
   if(child){child.kill();await once(child,'exit');await startServer()}
   await page.reload({waitUntil:'domcontentloaded'});await bot.click()
@@ -210,7 +211,7 @@ try {
   await page.getByRole('button',{name:'发送',exact:true}).click();await held.promise
   await page.getByRole('button',{name:'停止后续步骤',exact:true}).click()
   await page.getByRole('button',{name:'继续未完成步骤',exact:true}).waitFor()
-  const stopped=await page.evaluate(()=>JSON.parse(localStorage.getItem('jinsha-agent-task-v1')))
+  const stopped=await page.evaluate(()=>JSON.parse(localStorage.getItem('jinsha-2015-2025-v1-agent-task')))
   assert.equal(stopped.steps[0].state,'done');assert.equal(stopped.steps[1].state,'queued')
   holdCompare=false;release.resolve()
   await page.getByRole('button',{name:'继续未完成步骤',exact:true}).click()
@@ -223,6 +224,7 @@ try {
   const failedZoom=Number(await page.locator('.terrain').getAttribute('data-zoom'))
   await page.getByRole('button',{name:'重试失败地块',exact:true}).click()
   assert.ok(Math.abs(Number(await page.locator('.terrain').getAttribute('data-zoom'))-failedZoom)<.05)
+  await page.locator('.map-source-note summary').filter({hasText:/随包真实近景/}).waitFor()
   assert.match(await page.locator('.map-source-note summary').textContent(),/随包真实近景/)
   await page.getByRole('checkbox',{name:'在线增强',exact:true}).uncheck();await bot.click()
   report.checks.push('online tile failures preserve packaged imagery and retry preserves the camera')
@@ -245,6 +247,7 @@ try {
   report.checks.push('390 px bottom panel, input and minimize control stay accessible')
   report.improvements=await checkImprovements(page,origin,output)
   report.remoteContext=await checkRemoteContext(page,origin,output)
+  report.recovery=await checkRecovery(browser,origin,output,{isolated:!!child,inject:true})
   assert.deepEqual(errors,[],'No browser runtime exceptions')
   await context.close()
   await writeFile(join(output,'browser-report.json'),JSON.stringify(report,null,2)+'\n')

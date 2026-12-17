@@ -1,4 +1,4 @@
-import { useEffect,useState } from 'react'
+import { useEffect,useRef,useState } from 'react'
 import type { ClimateReconciliation } from './ecology-types'
 import { csvField,downloadText } from './assessment-export'
 import { climateReviewKey,climateReviewNames,climateReviewSignature } from '../server/climate-review-types'
@@ -7,11 +7,22 @@ import './climate-review.css'
 
 const fmt=(value:number|null)=>value==null?'未记录':String(value)
 type Draft={status:ClimateReviewStatus;reviewer:string;source:string;reason:string}
-export function ClimateReconciliationPanel() {
+export function ClimateReconciliationPanel({origin}:{origin?:{id:string;year:number}|null}) {
   const [data,setData]=useState<ClimateReconciliation|null>(null),[reviews,setReviews]=useState<ClimateReviewState|null>(null)
   const [error,setError]=useState(''),[message,setMessage]=useState(''),[retry,setRetry]=useState(0),[busy,setBusy]=useState(false)
   const [search,setSearch]=useState(''),[filter,setFilter]=useState('all'),[page,setPage]=useState(0),[selected,setSelected]=useState('')
   const [draft,setDraft]=useState<Draft>({status:'pending',reviewer:'',source:'',reason:''})
+  const source=useRef<HTMLInputElement>(null)
+  const positioned=useRef(false)
+  useEffect(()=>{
+    if(!origin||!data||positioned.current||!source.current)return
+    const row=data.records.find(r=>r.stationId===origin.id&&r.year===origin.year)
+    positioned.current=true
+    if(row)setSearch(row.station+' '+row.year)
+    else setMessage('该站在所选年份没有配对档案，请核对来源。')
+    source.current.focus({preventScroll:true})
+    source.current.scrollIntoView({block:'center'})
+  },[origin,data])
   useEffect(()=>{
     const changed=()=>setRetry(value=>value+1)
     window.addEventListener('jinsha-workspace-change',changed)
@@ -71,7 +82,7 @@ export function ClimateReconciliationPanel() {
     <p>{audit.note}</p><p>核查标注保存人工解释与材料引用，不代表模型已经校准，不会自动选用另一份数值。</p>
     <p>{audit.sources.ledger.file} · {audit.sources.ledger.source} · {audit.sources.ledger.version}；{audit.sources.annual.file} · 版本随每条年度记录登记。模型 {audit.method}</p>
     {document.documentElement.dataset.jinshaMode==='public' && <p>核查记录保存在当前浏览器，刷新后保留。可导出核查 JSON 留存全部历史与来源。</p>}
-    <label>筛选气候对账站名或年份<input value={search} onChange={event=>{setSearch(event.target.value);setPage(0)}}/></label>
+    <label>筛选气候对账站名或年份<input ref={source} value={search} onChange={event=>{setSearch(event.target.value);setPage(0)}}/></label>
     <label>筛选气候核查状态<select value={filter} onChange={event=>{setFilter(event.target.value);setPage(0)}}><option value="all">全部状态</option>{Object.entries(climateReviewNames).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
     <button type="button" onClick={csv}>导出气候对账 CSV（{rows.length} 对）</button>
     <button type="button" disabled={busy} onClick={()=>{setMessage('');setRetry(n=>n+1)}}>重新读取对账与核查</button>

@@ -7,6 +7,7 @@ import { useEcology } from './ecology-state'
 import { assessmentComparisonCsv,assessmentComparisonNote,assessmentCsv,assessmentMeans } from './assessment-export'
 import { ClimateInputEvidence } from './ClimateInputEvidence'
 import { AssessmentCoverage } from './AssessmentCoverage'
+import { ReviewPanel } from './AssessmentReview'
 import { assessmentEvidence } from './saved-runs'
 import { DataTable } from './DataTable'
 import { dateTime } from './live-state'
@@ -204,6 +205,9 @@ function AssessmentResults({ report, onSelectStation }: { report:AssessmentRepor
         </div>
       </> : <p className="eco-note" role="status">该范围暂无满足评估条件的站点。{report.comparison && assessmentComparisonNote(report)}</p>}
       <p className="eco-note">运行 {report.run.id} · {report.method}</p>
+    </EcologyCard>
+    <EcologyCard title="年度输入与变化核查" tag={report.quality.review?.rules.version}>
+      <ReviewPanel key={report.run.id} review={report.quality.review}/>
     </EcologyCard>
     {report.stations.length > 1 && <EcologyCard title="站点明细与核查" tag={report.stations.length+' 站'} className="assessment-station-table">
       <DataTable name="本次评估站点" rows={report.stations} initialSort={{key:'eei',descending:true}} columns={[
@@ -407,8 +411,8 @@ function RseiEvidence({ ecology, basin }: { ecology:EcologyState; basin:string |
         <label><input type="checkbox" checked={ecology.rseiLayer} onChange={event=>{
           if (event.target.checked && !ecology.rseiYear) ecology.setRseiYear(String(record.year))
           ecology.setRseiLayer(event.target.checked)
-        }}/> 地图显示{common?'八期共同覆盖':'当期有效覆盖'} RSEI</label>
-        <label><input type="checkbox" checked={common} onChange={event=>setCommon(event.target.checked)}/> 统计使用八期共同掩膜</label>
+        }}/> 地图显示{common?'三期共同覆盖':'当期有效覆盖'} RSEI</label>
+        <label><input type="checkbox" checked={common} onChange={event=>setCommon(event.target.checked)}/> 统计使用三期共同掩膜</label>
       </div>}
       <div className="eco-rsei-years" aria-label="遥感档案年份">
         {data.records.map(item=>{
@@ -422,7 +426,7 @@ function RseiEvidence({ ecology, basin }: { ecology:EcologyState; basin:string |
         })}
       </div>
       <dl className="eco-metrics">
-        <div><dt>{record.year} 年 RSEI</dt><dd>{valueText(region ? summary?.value : record.value,3)}</dd></div>
+        <div><dt>{record.year} 年 RSEI</dt><dd>{valueText(region ? summary?.value : record.value,6)}</dd></div>
         <div><dt>传感器 / 影像量</dt><dd>{record.sensor} / {record.scenes}</dd></div>
         <div><dt>{common && region ? '共同有效覆盖' : '当期有效覆盖'}</dt><dd>{valueText(region ? summary?.coverageKm2 : record.coverageKm2,0)} km²</dd></div>
         {region && <div><dt>所选边界有效面积占比</dt><dd>{valueText((summary?.coverageKm2 ?? 0)/region.areaKm2*100,2)}%</dd></div>}
@@ -440,10 +444,10 @@ function RseiEvidence({ ecology, basin }: { ecology:EcologyState; basin:string |
         <div><dt>共同覆盖面积</dt><dd>{valueText(comparison.coverageKm2,0)} km²</dd></div>
         <div><dt>两期共同覆盖率</dt><dd>{valueText(region && region.areaKm2>0?comparison.coverageKm2/region.areaKm2*100:null,2)}%</dd></div>
         <div><dt>两期传感器</dt><dd>{comparisonRecord?.sensor ?? '—'} → {record.sensor}</dd></div>
-        <div><dt>RSEI 两期变化</dt><dd>{valueText(comparison.startValue,3)} → {valueText(comparison.endValue,3)}</dd></div>
-        <div><dt>差值</dt><dd>{valueText(comparison.delta,3)}</dd></div>
+        <div><dt>RSEI 两期变化</dt><dd>{valueText(comparison.startValue,6)} → {valueText(comparison.endValue,6)}</dd></div>
+        <div><dt>差值</dt><dd>{valueText(comparison.delta,6)}</dd></div>
       </dl>}
-      {comparison && <p className="eco-note">两期对照使用共同有效像元。指数沿用各期独立拟合的第一主成分载荷，跨传感器和载荷差异均可能影响对照。</p>}
+      {comparison && <p className="eco-note">两期对照单独计算所选两年的共同像元，覆盖面积可大于三期交集。指数沿用各期独立拟合的第一主成分载荷，跨传感器和载荷差异均可能影响对照。</p>}
       {comparisonRecord && comparison && <Suspense fallback={<p role="status">正在准备 RSEI 双图…</p>}>
         <RseiPairMaps key={basin ?? 'basin'} startYear={comparisonRecord.year} endYear={record.year} mask={common?'pair':'annual'}
           basin={basin} startSensor={comparisonRecord.sensor} endSensor={record.sensor}/>
@@ -501,7 +505,7 @@ function SoilEvidence({ basin }: { basin: string | null }) {
 }
 
 function ResearchEvidence({ ecology,initialOpen=false }: { ecology:EcologyState;initialOpen?:boolean }) {
-  const [opened,setOpened] = useState(initialOpen)
+  const [opened,setOpened] = useState(initialOpen||!!ecology.rseiCompareYear)
   const basin = ecology.activeScope.startsWith('subbasin:') ? ecology.activeScope.slice('subbasin:'.length) : null
   return <EcologyCard title="遥感与土壤证据" className="assessment-research">
     <button type="button" className="eco-text-button" aria-expanded={opened} onClick={()=>setOpened(!opened)}>
@@ -561,7 +565,8 @@ export function EcologyPane({ side, ecology, stations = noStations, onSelectStat
     const station=report?.run.parameters.scope===activeScope && report.year===year
       ? report.stations.find(item=>item.id===selectedStationId)
       : undefined
-    if(station)return <StationEvidence station={station} year={year} comparison={report?.comparison}/>
+    if(station)return <><StationEvidence station={station} year={year} comparison={report?.comparison}/>
+      <ReviewPanel review={report?.quality.review} station={station.id}/></>
     const message=!selectedStationId ? '请选择一个站点后查看本站依据。'
       : loading ? '正在读取本站依据…' : '当前站点在所选年份暂无可用依据。'
     return <p className="eco-note" role="status">{message}</p>

@@ -1,3 +1,4 @@
+import {metricColor} from './chart-palette.ts'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Check, Database, Download, Filter, Layers3, Leaf, LockKeyhole, MapPin, RefreshCw, Search, SlidersHorizontal, UnlockKeyhole, X } from 'lucide-react'
 import type { Dashboard, Point, Series, Station, StationMark } from './data'
@@ -7,6 +8,8 @@ import { TrendChart } from './TrendChart'
 import { NdviHistory } from './NdviHistory'
 import { csvField, downloadText } from './assessment-export'
 import type { CameraView } from './view-query'
+import type { YearMetric } from '../server/year-types.ts'
+import {yearMetricFor} from './recovery-view'
 import { monitoringQualityNames, observationRow, projectRow, projectMetrics, readMonitoringQuery, writeMonitoringQuery, type AnnualLayer, type ProjectMetric, type MonitoringQuality } from './monitoring-data'
 import './monitoring.css'
 
@@ -23,9 +26,10 @@ async function readMonitoring<T>(url:string, signal:AbortSignal):Promise<T> {
 
 export type MonitoringScope={bbox:string;region:string;stationIds:string[]}
 
-export function MonitoringOverview({data,live,onAssess,onManage,onContext,online,onOnline}:{
+export function MonitoringOverview({data,live,onAssess,onManage,onContext,onYears,online,onOnline}:{
   data:Dashboard;live:ReturnType<typeof useLiveStatus>;onAssess:(stationId:string|null,year:number,scope?:MonitoringScope)=>void;onManage:()=>void
   onContext:(stationId:string|null,year:number,bbox:string,needsStation:boolean)=>void
+  onYears:(id:string,year:number,metric:YearMetric)=>void
   online:boolean;onOnline:(value:boolean)=>void
 }) {
   const years=useMemo(()=>[...new Set([...data.ndvi,...data.climate].map(point=>point.year))].sort((a,b)=>a-b),[data.ndvi,data.climate])
@@ -138,6 +142,7 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,online
     return {...observationRow({...station,latest:record?{[element]:record}:{}},element,observationAt || Date.now()),source:observations!.source,time:compareAt || '无共同日期'}
   })
   const metric=network==='project'?meta.name:element==='PRCP'?'日降水量':'日均气温'
+  const trendMetric=yearMetricFor(projectMetric)
   const unit=network==='project'?meta.unit:element==='PRCP'?'mm':'°C'
   const rankedComparison=compareRows.slice().sort((a,b)=>a.value==null?b.value==null?0:1:b.value==null?-1:b.value-a.value)
   const comparisonValues=rankedComparison.flatMap(row=>row.value==null?[]:[row.value])
@@ -217,6 +222,7 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,online
             <p>评估范围 · {zone==='all'?'全流域':zone}{bbox?' ∩ 框选':''}{search?' · 匹配站名':''}{quality!=='all'?' · '+monitoringQualityNames[quality as MonitoringQuality]:''} · {rows.length} 站</p>
             <button type="button" className="monitor-primary" disabled={!rows.length || (quality!=='all' && !layerCurrent)} onClick={()=>onAssess(null,year,assessmentScope)}>评估当前范围</button>
             <button type="button" className="monitor-text-button" disabled={!selected} onClick={()=>selected && onAssess(selected.id,year)}>评估选中站</button>
+            {trendMetric&&<button type="button" className="monitor-text-button" disabled={!selected} onClick={()=>selected&&onYears(selected.id,year,trendMetric)}>本站历年变化</button>}
           </>:<button type="button" className="monitor-primary" onClick={()=>onAssess(null,year)}>返回全流域年度评估</button>}
         </div></section>
         <section className="monitor-card monitor-quality-card"><div className="monitor-card-title"><h3><SlidersHorizontal size={17}/>数据质量与来源</h3></div><div className="monitor-quality-summary"><span>变量缺测 <b>{rows.filter(row=>row.quality==='missing').length}</b></span><span>延迟 / 失败 <b>{rows.filter(row=>row.quality==='delayed' || row.quality==='failed').length}</b></span></div><div className="monitor-sources">{status?.sources.filter(source=>['ghcn','forecast','sentinel2'].includes(source.id)).map(source=><div key={source.id}><b>{source.label}</b><span data-state={source.state}>{freshnessNames[source.state]}</span></div>)}{!status && <p>资料状态尚未读取。</p>}</div><button type="button" className="monitor-text-button" onClick={onManage}>核对资料与管理数据</button></section>
@@ -226,7 +232,7 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,online
       <div className="monitor-evidence-heading"><div role="tablist" aria-label="监测证据视图">{([['trend','指标时序'],['comparison','同期站点对比'],['coverage','覆盖'],['table','数据明细']] as const).map(([id,title])=><button key={id} type="button" role="tab" aria-selected={tab===id} aria-controls={'monitor-'+id} id={'monitor-tab-'+id} onClick={()=>setTab(id)}>{title}</button>)}</div><span>{metric} · {unit} · {rows.length} 个对象</span></div>
       <div className="monitor-evidence-body" role="tabpanel" id={'monitor-'+tab} aria-labelledby={'monitor-tab-'+tab}>
         {tab==='comparison' && network==='noaa' && <p className="monitor-comparison-caption">下方对比与导出使用所选同一日期；地图、站点列表和右侧详情仍显示各站最新有效值。</p>}
-        {tab==='trend' && <>{network==='project'?<div className="monitor-trend"><div><b>{selected?.station.name ?? '全流域项目站均值'} · {metric}</b><span>{selected?series?.id===selected.id && series.metric===projectMetric?series.data.source:'':projectMetric==='ndvi' && rows.length===currentData.stations.length?'MODIS 年度档案 · 站点等权':'请选择一个站点，查看其独立年度证据'}</span></div>{selectedPoints.length?<TrendChart points={selectedPoints} year={year} color="#08745a" light onSelect={value=>{if(!locked)setYear(value)}} label={metric} unit={unit}/>:<p className="monitor-empty">{!hasSeries?meta.note+' 本指标显示所选年份或固定背景，点击「同期站点对比」查看站间差异。':locked?'当前锁定快照未包含该站趋势；解锁后可读取。':selected?'正在读取本站年度证据，或该站暂无序列。':'请选择一个站点查看对应年度曲线，不以全流域曲线替代筛选范围。'}</p>}</div>:<div className="monitor-daily"><b>{selected?.station.name ?? '选择一个 NOAA 站点查看日观测'} · {metric}</b>{recent.length?<><div className="monitor-daily-values">{recent.slice(-12).map(record=><div key={record.date}><span>{record.date.slice(5)}</span><b>{fmt(record.value,1)}</b></div>)}</div><p>NOAA 原生日观测 · {unit} · 缺测日期不补零；完整记录可在数据管理核对。</p></>:<p className="monitor-empty">{selected?'所选变量暂无近期有效记录。':'地图、站点列表和明细表共享当前筛选。'}</p>}</div>}</>}
+        {tab==='trend' && <>{network==='project'?<div className="monitor-trend"><div><b>{selected?.station.name ?? '全流域项目站均值'} · {metric}</b><span>{selected?series?.id===selected.id && series.metric===projectMetric?series.data.source:'':projectMetric==='ndvi' && rows.length===currentData.stations.length?'MODIS 年度档案 · 站点等权':'请选择一个站点，查看其独立年度证据'}</span></div>{selectedPoints.length?<TrendChart points={selectedPoints} year={year} color={trendMetric?metricColor[trendMetric]:metricColor.water} onSelect={value=>{if(!locked)setYear(value)}} label={metric} unit={unit}/>:<p className="monitor-empty">{!hasSeries?meta.note+' 本指标显示所选年份或固定背景，点击「同期站点对比」查看站间差异。':locked?'当前锁定快照未包含该站趋势；解锁后可读取。':selected?'正在读取本站年度证据，或该站暂无序列。':'请选择一个站点查看对应年度曲线，不以全流域曲线替代筛选范围。'}</p>}</div>:<div className="monitor-daily"><b>{selected?.station.name ?? '选择一个 NOAA 站点查看日观测'} · {metric}</b>{recent.length?<><div className="monitor-daily-values">{recent.slice(-12).map(record=><div key={record.date}><span>{record.date.slice(5)}</span><b>{fmt(record.value,1)}</b></div>)}</div><p>NOAA 原生日观测 · {unit} · 缺测日期不补零；完整记录可在数据管理核对。</p></>:<p className="monitor-empty">{selected?'所选变量暂无近期有效记录。':'地图、站点列表和明细表共享当前筛选。'}</p>}</div>}</>}
         {tab==='comparison' && <><div className="monitor-comparison-caption"><b>{network==='project'?(meta.kind==='固定背景'?'固定背景':year+' 年')+' · '+metric:'NOAA 同日观测'}</b>
           {network==='noaa' && <label>对比日期<select aria-label="NOAA 对比日期" value={compareAt} onChange={event=>setComparisonDate(event.target.value)}>
             {dates.map(date=><option key={date} value={date}>{date} · {observationsOnDate.get(date)}/{rows.length} 站</option>)}{!dates.length && <option value="">暂无共同日期</option>}

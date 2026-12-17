@@ -1,3 +1,5 @@
+import {csvRow} from './observation-csv.ts'
+import {inStudyYear,windowLabel} from './study-window.ts'
 import { WorkflowError } from './workflow-core.ts'
 import type { FieldRecord } from './field-types.ts'
 
@@ -6,16 +8,6 @@ const variables:Record<string,{unit:string;min:number;max:number}>={temperature:
 export type FieldImport={id:string;at:string;reason:string;records:FieldRecord[]}
 export type FieldState={revision:number;imports:FieldImport[]}
 const identity=(row:FieldRecord)=>[row.kind,row.source,row.recordId,row.variable,row.observedAt].join('|')
-function csvRow(line:string) {
-  const result:string[]=[];let cell='',quoted=false
-  for(let i=0;i<line.length;i++) {
-    const character=line[i]
-    if(character==='"'){if(quoted && line[i+1]==='"'){cell+='"';i++}else quoted=!quoted}
-    else if(character===',' && !quoted){result.push(cell.trim());cell=''}else cell+=character
-  }
-  if(quoted)throw new Error('引号未闭合；不支持单元格跨行')
-  result.push(cell.trim());return result
-}
 function observedTimestamp(value:string,now:number) {
   const parts=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.exec(value)
   if(parts) {
@@ -25,10 +17,22 @@ function observedTimestamp(value:string,now:number) {
     const validZone=zone==='Z' || Number(zone.slice(1,3))<=23 && Number(zone.slice(4,6))<=59
     if(m>=1 && m<=12 && d>=1 && d<=days[m-1] && Number(hour)<24 && Number(minute)<60 && Number(second)<60 && validZone) {
       const timestamp=Date.parse(value)
-      if(Number.isFinite(timestamp) && timestamp<=now+60_000 && timestamp>=Date.UTC(1900,0,1))return timestamp
+      if(!inStudyYear(y)||!inStudyYear(new Date(timestamp).getUTCFullYear()))
+        throw new Error('原始和 UTC 观测时间均须在 '+windowLabel+' 年内。原文 '+value)
+      if(Number.isFinite(timestamp) && timestamp<=now+60_000)return timestamp
     }
   }
   throw new Error('观测时间需为带时区的有效 ISO 时间，不能使用未来日期；原文：'+value)
+}
+// Keep the original revision and all source batches in storage, including legacy imports.
+export function fieldWindow(state:FieldState):FieldState {
+  const imports=state.imports.flatMap(batch=>{
+    const records=batch.records.filter(row=>{
+      try{observedTimestamp(row.observedAt,Infinity);return true}catch{return false}
+    })
+    return records.length?[{...batch,records}]:[]
+  })
+  return {revision:state.revision,imports}
 }
 export function fieldPreview(csv:unknown,state:FieldState={revision:0,imports:[]},now=Date.now()) {
   if(typeof csv!=='string' || new TextEncoder().encode(csv).byteLength>12000)throw new WorkflowError('CSV 文件每批最多 12 KB')

@@ -9,7 +9,7 @@ import { decisions,type Review,fieldTemplate,planCsv } from './study-export'
 import { studyDrops } from './view-query'
 import { coverComposition } from './dashboard-charts'
 import { downloadText } from './assessment-export'
-import { seriesChart,blue,mint,gold } from './study-charts'
+import { annualGapChart,seriesChart,blue,mint,gold } from './study-charts'
 
 const Charts=lazy(()=>import('./StudyCharts'))
 export function StudyChart(props:ComponentProps<typeof Charts>) {
@@ -62,27 +62,27 @@ export function SiteEvidence({data,settings,screen,active,regions,select,climate
   return <>
     <div className="js-note"><label>查看站点<select value={station.id} onChange={event=>select(screen.rows.find(row=>row.station.id===event.target.value)!.station)}>
       {screen.rows.map(r=><option value={r.station.id} key={r.station.id}>{r.station.name} · {r.station.zone}</option>)}</select></label>
-      <span>{station.lon}°E · {station.lat}°N · 海拔 {display(station.elevation,0,' m')} · {studyReason(active)}</span>
+      <span>{station.lon}°E · {station.lat}°N · DEM 站点高程 {display(station.elevation,0,' m')} · 坡向未登记 · {studyReason(active)}</span>
       <div className="js-actions"><button onClick={locate}><MapPinned/>定位地图</button><button onClick={remote}>遥感成果</button><button onClick={evaluate}>评估依据</button></div></div>
     <div className="js-grid">
       <section className="js-card">
         <header><h3>{station.name} · 年度植被绿度</h3><span>{settings.base} → {settings.year}　{change(active.ndvi,4)}</span></header>
         <StudyChart label={station.name+'历年 NDVI'} option={seriesChart(years.map(String),[{name:'MODIS NDVI',values:ndvi,color:mint}],'line')}/>
-        <details><summary>年度原值与气候修正</summary><div className="js-scroll"><table>
+        <p>MOD13Q1 站点缓冲区年均 NDVI · NASA POWER MERRA-2 {settings.source?'气候台账（独立对照）':'年度档案 · 修订 '+climate.revision}。缺测保留空白。</p><details><summary>年度原值与气候修正</summary><div className="js-scroll"><table>
           <thead><tr><th>年度</th><th>NDVI</th><th>降水 mm</th><th>气温 °C</th></tr></thead>
           <tbody>{years.map((y,i)=>{const c=climate.values[station.id]?.[y];return <tr key={y}><td>{y}</td><td>{display(ndvi[i],4)}</td><td>{display(c?.rain,1)}{c?.rainChanged?' 已修正':''}</td><td>{display(c?.temp,2)}{c?.tempChanged?' 已修正':''}</td></tr>}).reverse()}</tbody>
         </table></div></details>
       </section>
       <section className="js-card">
-        <header><h3>两期逐月降水</h3><span>年降水差 {change(active.rain,1)} mm</span></header>
+        <header><h3>两期逐月降水</h3><span>{settings.source?'台账':'年度档案'}年降水差 {change(active.rain,1)} mm</span></header>
         {left.failed || right.failed?<button onClick={()=>{left.retry();right.retry()}}>月档案读取失败，重试</button>:left.value && right.value?
           <><StudyChart label="各月降水，毫米" option={seriesChart(monthLabels,[{name:settings.base+' 年 (mm)',values:a,color:blue},{name:settings.year+' 年 (mm)',values:b,color:gold}],'bar')}/>
-          <details><summary>月档案独立于年值修正 · 缺测 {a.concat(b).filter(v=>v===null).length} 个月次</summary>
+          <details><summary>NASA POWER 月档案独立于年值修正 · 缺测 {a.concat(b).filter(v=>v===null).length} 个月次</summary>
             <div className="js-scroll"><table><thead><tr><th>月份</th><th>{settings.base} 年 mm</th><th>{settings.year} 年 mm</th></tr></thead>
               <tbody>{monthLabels.map((v,i)=><tr key={v}><td>{v}</td><td>{display(a[i],1)}</td><td>{display(b[i],1)}</td></tr>)}</tbody>
             </table></div></details></>:<p role="status">读取月档案…</p>}
       </section>
-      <section className="js-card"><header><h3>站点周边土地覆盖</h3><span>固定背景 · 非年度变化</span></header>
+      <section className="js-card"><header><h3>站点周边土地覆盖</h3><span>固定 5 km 背景 · 无逐年观测</span></header>
         <div className="js-body">{cover.length?cover.map(item=><div key={item.name} className="js-bar"><span>{item.name}</span>
           <progress max={1} value={item.value} aria-label={item.name}/><b>{display(item.value*100,2,'%')}</b></div>):'未取得有效覆盖组成'}
           <p>先核对林地、农田和水体是否混在站点缓冲区内。岸线移动和作物轮作都可能改变年均绿度。</p></div>
@@ -101,15 +101,16 @@ export function SiteEvidence({data,settings,screen,active,regions,select,climate
   </>
 }
 
-export function StudyReplay({data,climate,settings,years,setDrop,inspect}:{
+export function StudyReplay({data,climate,settings,years,setDrop,inspect,lossOnly,setLossOnly}:{
+  lossOnly:boolean;setLossOnly:(enabled:boolean)=>void
   inspect:(station:Station,end:number,start:number)=>void
   data:Dashboard;climate:StudyClimate;settings:StudySettings;years:number[];setDrop:(drop:number)=>void
 }) {
-  const [lossOnly,setLossOnly]=useState(false)
   const tests=studyDrops.map(drop=>({drop,...replayStudy(data,climate,{...settings,drop},years)}))
   const result=tests.find(t=>t.drop===settings.drop)!
   const {folds,used,count,joint,simple,common}=result
   const losses=folds.filter(f=>f.included && f.jointHits<f.simpleHits)
+  const wins=folds.filter(f=>f.included && f.jointHits>f.simpleHits).length
   const rate=(n:number,total:number)=>total?display(n/total*100,1,'%'):'—'
   const names=(list:typeof folds[number]['joint'])=>list.map(item=>item.name+(item.hit===null?'（缺测）':item.hit?' ✓':'')).join('、') || '—'
   return <>
@@ -126,10 +127,8 @@ export function StudyReplay({data,climate,settings,years,setDrop,inspect}:{
       <p>这项比较只能检验次年遥感表现。重复站点、重叠名单及事后气候修订会影响结果，不能用于宣称独立预测精度或修复效果。</p>
     </section>
     <div className="js-pair js-results">
-      <section className="js-card"><header><h3>逐年命中站次</h3><span>空白年份未纳入</span></header>
-        {count?<StudyChart label="两种选站方式逐年命中站次" option={seriesChart(folds.map(f=>String(f.year)),[
-          {name:'增雨且降绿',color:gold,values:folds.map(f=>f.included?f.jointHits:null)},
-          {name:'仅按降幅',color:mint,values:folds.map(f=>f.included?f.simpleHits:null)}],'bar')}/>:<p className="js-empty">请扩大站点范围或延后研究年。</p>}
+      <section className="js-card"><header><h3>加入降水后，命中率的变化</h3><span>提高 {wins} 轮 · 持平 {used-wins-losses.length} 轮 · 降低 {losses.length} 轮</span></header>
+        {count?<StudyChart label="增雨且降绿减去仅按降幅，逐年命中率差值（百分点），n 为每组站数" option={annualGapChart(folds)}/>:<p className="js-empty">请扩大站点范围或延后研究年。</p>}
       </section>
       <section className="js-card"><header><h3>降幅敏感性</h3><span>点击降幅切换</span></header>
         <table><thead><tr><th>最小降幅</th><th>联合命中</th><th>仅降幅</th><th>轮次</th></tr></thead>
@@ -142,7 +141,7 @@ export function StudyReplay({data,climate,settings,years,setDrop,inspect}:{
       <p>✓ 表示次年仍达到下降条件。点击最右列的站名，回看当年证据。{lossOnly && !losses.length?'当前范围没有命中变少的年份。':''}</p>
       <div className="js-scroll" tabIndex={0}><table><thead><tr><th>基期 → 选站年</th><th>增雨且降绿</th><th>仅按降幅</th><th>比较结果</th><th>联合筛选漏选的命中站</th></tr></thead>
         <tbody>{(lossOnly?losses:folds).slice().reverse().map(f=><tr key={f.year}><td>{f.base} → {f.year}</td><td>{names(f.joint)}</td><td>{names(f.simple)}</td>
-          <td>{f.missing?'次年缺测':!f.valid?'无可比站点':!f.included?'无联合候选':f.jointHits+' 比 '+f.simpleHits}</td><td>{f.included && f.simple.filter(s=>s.hit && !f.joint.some(j=>j.id===s.id)).map(s=><button key={s.id} onClick={()=>inspect(data.stations.find(row=>row.id===s.id)!,f.year,f.base)}>{s.name} ↗</button>)}</td></tr>)}</tbody>
+          <td>{f.missing?'次年缺测':!f.valid?'无可比站点':!f.included?'无联合候选':f.jointHits+' 比 '+f.simpleHits}</td><td>{f.included && f.simple.filter(s=>s.hit && !f.joint.some(j=>j.id===s.id)).map(s=><button key={s.id} data-fold={[f.base,f.year,s.id].join('.')} onClick={()=>inspect(data.stations.find(row=>row.id===s.id)!,f.year,f.base)}>{s.name} ↗</button>)}</td></tr>)}</tbody>
       </table></div>
     </section>
   </>
@@ -196,13 +195,16 @@ export function FieldPlan({screen,settings,revision,inspect,upload,plan,setPlan}
         {(Object.keys(plans) as Plan[]).map(key=><button key={key} aria-pressed={plan===key} onClick={()=>setPlan(key)}>{plans[key]}</button>)}</div></header>
       <p>{plan==='low'?'按低于此前连续五年最低值的幅度排序，独立于降幅门槛和历史对照。':'按降幅从大到小选站，候选不足时保留空额。'}点击“待判读”填写影像依据。判读仅保存在此浏览器，导出核查单可留档。</p>
       {unavailable && <p role="alert">无法读取本机判读记录。请检查浏览器存储，确认记录后再导出。</p>}
-      {list.length?<div className="js-scroll" tabIndex={0}><table><thead><tr><th>站点</th><th>Δ降水 mm</th><th>ΔNDVI</th><th>距前五年最低值</th><th>影像判读</th><th>同号非空记录</th><th>核查</th></tr></thead>
+      {list.length?<div className="js-scroll js-field-plan" tabIndex={0} aria-label="拟核查站点"><table><thead><tr><th>站点</th><th>Δ降水 mm</th><th>ΔNDVI</th><th>距前五年最低值</th><th>影像判读</th><th>同号非空记录</th><th>核查</th></tr></thead>
         <tbody>{list.map(row=>{
           const id=fieldId(row.station.id,settings,revision)
           const hits=records?.filter(item=>item.recordId===id && item.name===row.station.name && item.value!==null && item.kind==='sensor' && ['ndvi','soil_moisture'].includes(item.variable))
-          return <tr key={id}><td>{row.station.name}</td><td>{change(row.rain,1)}</td><td>{change(row.ndvi,4)}</td><td>{change(row.gap,4)}</td>
-            <td><ReviewEditor saved={reviews[row.station.id]} commit={review=>commit(row.station.id,review)}/></td>
-            <td>{hits?.length?<details><summary>{hits.length} 条待核查</summary>{hits.map((h,i)=><p key={i}>{h.variable==='ndvi'?'NDVI':'土壤湿度'} {h.value}{h.unit==='1'?'':h.unit} · {h.observedAt} · {h.source}</p>)}</details>:hits?'待采集':field.failed?'未能读取':'读取中'}</td>
+          return <tr key={id}><td>{row.station.name}</td>
+            <td><small aria-hidden="true">Δ降水 mm</small>{change(row.rain,1)}</td>
+            <td><small aria-hidden="true">ΔNDVI</small>{change(row.ndvi,4)}</td>
+            <td><small aria-hidden="true">距前五年最低</small>{change(row.gap,4)}</td>
+            <td className="js-field-decision"><small aria-hidden="true">影像判读</small><ReviewEditor saved={reviews[row.station.id]} commit={review=>commit(row.station.id,review)}/></td>
+            <td className="js-field-hits"><small aria-hidden="true">同号非空记录</small>{hits?.length?<details><summary>{hits.length} 条待核查</summary>{hits.map((h,i)=><p key={i}>{h.variable==='ndvi'?'NDVI':'土壤湿度'} {h.value}{h.unit==='1'?'':h.unit} · {h.observedAt} · {h.source}</p>)}</details>:hits?'待采集':field.failed?'未能读取':'读取中'}</td>
             <td><button onClick={()=>inspect(row.station)}>查证据</button></td></tr>
         })}</tbody></table></div>:<p className="js-empty">没有符合当前条件的站点。可以调整范围或选站方式。</p>}
       <p aria-live="polite">核查单保留全部 {list.length} 站。回填模板含 {visits.length} 站，已排除补充影像或暂缓外业的 {list.length-visits.length} 站。待判读站点出发前须复核。</p>

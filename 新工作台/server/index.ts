@@ -1,3 +1,8 @@
+import {archiveAssessment,studyArchive,assessWithRevisions} from './ecology.ts'
+import {recoveryService} from './recovery.ts'
+import {ecologyHistory} from './assessment-history.ts'
+import {recoveryRoute} from './recovery-routes.ts'
+import {climateYears,studyRows,studyNdvi,studyWindow,windowIssue,inStudyYear} from './study-window.ts'
 import { createReadStream } from "node:fs";
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
@@ -10,7 +15,7 @@ import { archiveCatalog, readArchive } from "./archives.ts";
 import { readFloodReplay, readFloodSeries } from "./flood.ts";
 import { getEngineeringCatalog } from "./operations.ts";
 import { sections as waterSections, snapshots as waterSnapshots } from "../data/water-quality/reports.ts";
-import { EcologyInputError, climateReconciliation, ecologyOptions, ecologyRsei, ecologyRseiSeries, ecologyRseiLayer, ecologyRseiPair, evaluateEcology } from "./ecology.ts";
+import { EcologyInputError, climateReconciliation, ledgerSeries, ecologyOptions, ecologyRsei, ecologyRseiSeries, ecologyRseiLayer, ecologyRseiPair } from "./ecology.ts";
 import { createWorkflow, readJsonBody, WorkflowError } from "./workflow.ts";
 import { researchClimate } from "./workflow-core.ts";
 import { agentCapabilities,runEcologyAgent } from "./agent.ts";
@@ -23,7 +28,7 @@ import { createRemoteSensingService,validateRemoteBounds } from "./remote-sensin
 import { createFieldDataStore } from './field-data.ts';
 import { createClimateReviewStore } from './climate-review.ts';
 import { serveModelTerrain,createTerrainReader } from './model-terrain.ts';
-import { verifySaved } from './evidence.ts';
+import { inSavedWindow,verifySaved } from './evidence.ts';
 import { createWebAccess } from './web-access.ts';
 import type { SavedRun } from '../src/saved-runs.ts';
 
@@ -43,6 +48,7 @@ const live = createLiveService(newData,sourceData,runtimeRoot);
 const remoteSensing=createRemoteSensingService(workbenchRoot,join(runtimeRoot,'remote-sensing'),join(newData,'remote-sensing'));
 const fieldData=createFieldDataStore(join(runtimeRoot,'field-data','imports.json'),join(newData,'field-data','imports.json'));
 const climateReviews=createClimateReviewStore(join(runtimeRoot,'climate-reviews.json'),async()=>(await climateReconciliation(sourceData)).records);
+const recovery=recoveryService(newData,evidenceDatabase,!webAccess.origin);
 const bounds = [97.6, 25.9, 105.4, 32.5];
 const regionalBounds = [88,20,112,39];
 
@@ -67,8 +73,8 @@ async function productStatus() {
 
 type SourceStation = {
   id: string; name: string; en: string; lon: number; lat: number; type: string; zone: string;
-  elev: number; slope: number; temp: number; precip: number; lc: Record<string, number>;
-  coordSrc: string; elevSrc: string; climSrc: string; lcSrc: string;
+  elev: number; slope: number; relief?: number; lc: Record<string, number>;
+  coordSrc: string; elevSrc: string; lcSrc: string;
 };
 type AnnualClimate = { station: string; year: number; temp_c: number; precip_mm: number; et_mm: number; source: string };
 type AnnualRunoff = { station: string; year: number; discharge_mean: number; discharge_min: number; discharge_max: number; source: string };
@@ -76,7 +82,6 @@ type MonthlyRunoff = { station: string; year: number; month: number; discharge_m
 type AnnualRow = { year: number; value: number };
 type ClimateRow = { year: number; temp: number; precip: number; et: number; samples: number | null; scope: string };
 type AnnualNDVI = Record<string, [string, number | null][]>;
-type ArchiveScore = { 名称: string; 生态环境综合指数: number; 综合等级: string };
 type RiverLine = { nm: string; lvl: number; p: [number, number][] };
 type RiverReach = {
   type: "Feature";
@@ -106,30 +111,32 @@ async function getJson<T>(path: string): Promise<T> {
 }
 
 async function loadResearchData() {
-  const [registry, climate, ndvi, assessment, discharge, monthlyDischarge, rsei] = await Promise.all([
+  const [registry, climate, ndvi, discharge, monthlyDischarge, rsei] = await Promise.all([
     getJson<{ stations: SourceStation[] }>(join(sourceData, "stations.json")),
     getJson<AnnualClimate[]>(join(sourceData, "climate_annual.json")),
     getJson<{ ndvi: AnnualNDVI }>(join(sourceData, "gee", "annual.json")),
-    getJson<ArchiveScore[]>(join(sourceData, "eco_services.json")),
     getJson<AnnualRunoff[]>(join(sourceData, "hydro_annual.json")),
     getJson<MonthlyRunoff[]>(join(sourceData, "hydro_monthly.json")),
     getJson<RseiRow[]>(join(sourceData, "rsei", "rsei_all.json")),
   ]);
-  return { registry, climate, ndvi: ndvi.ndvi, assessment, discharge, monthlyDischarge, rsei };
+  return { registry, climate:climateYears(climate), ndvi:studyNdvi(ndvi.ndvi), discharge:studyRows(discharge), monthlyDischarge:studyRows(monthlyDischarge), rsei:studyRows(rsei) };
 }
 
 type ResearchData = Awaited<ReturnType<typeof loadResearchData>>;
 
 function mapStations(data: ResearchData) {
-  const assessment = new Map(data.assessment.map(row => [row.名称, row]));
   return data.registry.stations.map(row => {
-    const score = assessment.get(row.name);
+    const climate=data.climate.filter(c=>c.station===row.name);
+    const average=(key:'temp_c'|'precip_mm')=>{
+      const values=climate.map(c=>c[key]).filter((n):n is number=>typeof n==='number'&&Number.isFinite(n))
+      return values.length?Number((values.reduce((a,b)=>a+b,0)/values.length).toFixed(4)):null
+    };
     return {
       id: row.id, name: row.name, en: row.en, lon: row.lon, lat: row.lat, type: row.type, zone: row.zone,
-      elevation: row.elev, slope: row.slope, temp: row.temp, precip: row.precip, cover: row.lc,
+      elevation: row.elev, slope: row.slope, temp: average('temp_c'), precip: average('precip_mm'), cover: row.lc,
       forestCover: row.lc["林地"] ?? null,
-      assessment: score ? { eei: score.生态环境综合指数, grade: score.综合等级, kind: "历史评估快照" } : null,
-      provenance: { location: row.coordSrc, elevation: row.elevSrc, landCover: row.lcSrc, climate: row.climSrc },
+      assessment: archiveAssessment(row,climate),
+      provenance: { location: row.coordSrc, elevation: row.elevSrc, landCover: row.lcSrc, climate: studyWindow.from+'—'+studyWindow.to+' 年度档案有效均值 · NASA POWER' },
     };
   });
 }
@@ -354,28 +361,50 @@ function evidenceDatabase() {
     PRAGMA busy_timeout=3500;
     CREATE TABLE IF NOT EXISTS saved_evidence (id TEXT PRIMARY KEY, saved_at TEXT NOT NULL, payload TEXT NOT NULL)
   `);
+  db.function('in_study_window',{deterministic:true},payload=>{
+    try{return Number(inSavedWindow(JSON.parse(String(payload))))}catch{return 0}
+  });
   return evidenceDb=db;
 }
 
 async function api(request: IncomingMessage, response: ServerResponse, url: URL) {
   const path = url.pathname;
+  const issue=windowIssue(url.searchParams);
+  if(issue){reply(request,response,422,issue);return;}
+  if(path.startsWith('/api/recovery/')){
+    const input=request.method==='POST'?await readJsonBody(request,path==='/api/recovery/reviews'?1_000_000:undefined):null
+    const invalid=input&&windowIssue(input)
+    if(invalid){reply(request,response,422,invalid);return}
+    try{
+      const result=await recoveryRoute(recovery,path.slice('/api/recovery/'.length),url.searchParams,input)
+      reply(request,response,200,result)
+    }catch(e){
+      const err=e as Error&{status?:number;code?:string}
+      if(!err.status)throw e
+      reply(request,response,err.status,{error:err.message,code:err.code})
+    }
+    return
+  }
   if (request.method === "POST") {
     if (path === '/api/evidence') {
       const body=await readJsonBody(request,8_100_000);
       const db=evidenceDatabase();
       if(body.action==='remove' && typeof body.id==='string' && /^[a-f0-9]{64}$/.test(body.id)) {
-        db.prepare('DELETE FROM saved_evidence WHERE id=?').run(body.id);
+        db.prepare('DELETE FROM saved_evidence WHERE id=? AND in_study_window(payload)').run(body.id);
       } else if(body.action==='save' && body.run && typeof body.run==='object') {
         const run=body.run as SavedRun;
         if(!Number.isFinite(Date.parse(run.savedAt)) || !await verifySaved(run).catch(()=>false))throw new WorkflowError('证据格式或 SHA-256 校验未通过');
-        const {changes}=db.prepare('INSERT OR IGNORE INTO saved_evidence SELECT ?,?,? WHERE (SELECT count(*) FROM saved_evidence)<30')
+        const {changes}=db.prepare('INSERT OR IGNORE INTO saved_evidence SELECT ?,?,? WHERE (SELECT count(*) FROM saved_evidence WHERE in_study_window(payload))<30')
           .run(run.id,run.savedAt,JSON.stringify(run));
         if(!changes && !db.prepare('SELECT id FROM saved_evidence WHERE id=?').get(run.id))throw new WorkflowError('已保存 30 份成果，请先导出并移除旧成果。',409);
       } else throw new WorkflowError('成果操作无效');
       reply(request,response,200,{ok:true});return;
     }
     if(path==='/api/ecology/climate-reviews') {
-      reply(request,response,201,await climateReviews.append(await readJsonBody(request)));return;
+      const body=await readJsonBody(request)
+      const invalid=windowIssue(body)
+      if(invalid){reply(request,response,422,invalid);return}
+      reply(request,response,201,await climateReviews.append(body));return;
     }
     if (path === "/api/live/refresh") {
       void live.refresh(true).catch(error=>console.error(error.message));
@@ -407,6 +436,8 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
       return;
     }
     const body = await readJsonBody(request);
+    const issue=windowIssue(body);
+    if(issue){reply(request,response,422,issue);return;}
     if (path === "/api/ecology/amendments/preview") {
       reply(request, response, 200, await workflow.preview(body));
     } else if (path === "/api/ecology/amendments") {
@@ -419,7 +450,14 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
       response.once('close',disconnect);
       try {
       const result=await runEcologyAgent(body,{
-        signal:controller.signal,
+        signal:controller.signal,recovery:async()=>recovery,
+        readHistory:()=>ecologyHistory(sourceData,new URLSearchParams(),workflow.revision(),workflow.overrides),
+        readAnnual:async(query,ledger)=>{
+          const archive=await studyArchive(sourceData,query)
+          const data=await workflow.sources()
+          const climate=ledger?await ledgerSeries(sourceData):researchClimate(data,workflow.stationSeries,workflow.list().revision)
+          return {...archive,climate}
+        },
         sourceData, newData, stations:(await workflow.sources()).stations, overrides:workflow.overrides,
         readStatus:async()=>{const status=await productStatus();return {mode:status.mode,collecting:status.collecting,sources:status.sources.map(source=>({name:source.label,state:source.state,observedAt:source.observedAt,lastSuccessAt:source.lastSuccessAt,detail:source.detail}))}},
         readKnowledge:prompt=>readAgentSources(workbenchRoot,prompt),
@@ -437,7 +475,7 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     return;
   }
   if(path==='/api/evidence') {
-    const rows=evidenceDatabase().prepare('SELECT payload FROM saved_evidence ORDER BY saved_at DESC').all();
+    const rows=evidenceDatabase().prepare('SELECT payload FROM saved_evidence WHERE in_study_window(payload) ORDER BY saved_at DESC').all();
     reply(request,response,200,rows.map(row=>JSON.parse(String(row.payload))));return;
   }
   if (path === "/api/live/status") {reply(request,response,200,await productStatus());return;}
@@ -479,6 +517,10 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
       sourceStatus:(await live.status()).sources.find(source=>source.id==='forecast')});return;
   }
   if (path === "/api/live/observations") {reply(request,response,200,{snapshot:await live.observations()});return;}
+  if (path === "/api/ecology/history") {
+    reply(request,response,200,await ecologyHistory(sourceData,url.searchParams,workflow.revision(),workflow.overrides))
+    return
+  }
   if (path === "/api/ecology/options") {
     reply(request, response, 200, await ecologyOptions(sourceData));
     return;
@@ -490,11 +532,7 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     reply(request,response,200,await climateReviews.list());return;
   }
   if (path === "/api/ecology/assess") {
-    const overrideFor = (key: string) => {
-      const year = url.searchParams.get(key);
-      return year && /^\d{4}$/.test(year) ? workflow.overrides(Number(year)) : {};
-    };
-    reply(request,response,200,await evaluateEcology(sourceData,url.searchParams,overrideFor("year"),overrideFor("compareYear")));
+    reply(request,response,200,await assessWithRevisions(sourceData,url.searchParams,workflow.overrides));
     return;
   }
   if (path === "/api/ecology/rsei") {
@@ -586,6 +624,9 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     return;
   }
   if (path === "/api/monitoring/climate-series") {
+    const source=url.searchParams.get('source') ?? 'annual'
+    if(source==='ledger'){reply(request,response,200,await ledgerSeries(sourceData));return}
+    if(source!=='annual')throw new WorkflowError('请选择年度档案或台账档案',422)
     const data=await loadResearchData();
     reply(request,response,200,researchClimate({stations:data.registry.stations,climate:data.climate},workflow.stationSeries,workflow.list().revision));
     return;
@@ -598,7 +639,7 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     }
     const data = await loadResearchData();
     const assessment = ['eei','carbon','water','habitat','risk'].includes(metric)
-      ? await evaluateEcology(sourceData,new URLSearchParams({scope:'basin',year:String(year),scenario:'baseline'}),workflow.overrides(year)) : null;
+      ? await assessWithRevisions(sourceData,new URLSearchParams({scope:'basin',year:String(year),scenario:'baseline'}),workflow.overrides) : null;
     const values = Object.fromEntries(data.registry.stations.map(station=>{
       let value:number|null|undefined;
       if (assessment) value=assessment.stations.find(row=>row.id===station.id)?.metrics[metric as 'eei'];
@@ -681,7 +722,7 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     const sourceValues = amended?.size ? new Map(baseValues.map(row=>[row.year,row.value])) : null;
     if (sourceValues && amended) for (const [year,value] of amended) sourceValues.set(year,value);
     const values = (sourceValues ? [...sourceValues].map(([year,value])=>({year,value})) : baseValues)
-      .filter(row => (from === null || row.year >= from) && (to === null || row.year <= to))
+      .filter(row => inStudyYear(row.year) && (from === null || row.year >= from) && (to === null || row.year <= to))
       .sort((left, right) => left.year - right.year);
     const { label, unit, source } = metrics[metric];
     reply(request, response, 200, {
@@ -733,7 +774,8 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     ...baseView, riverSource:"干流 HydroRIVERS v1.0 · HydroSHEDS © WWF", mainstemProductUrl:archive.product_url,
   } : baseView;
   reply(request, response, 200, {
-    stations: mapStations(data), climate: basinClimate(data.climate), ndvi, catalog,
+    studyWindow, stations: mapStations(data), climate: basinClimate(data.climate), ndvi, catalog,
+    rseiYears: data.rsei.map(row=>row.year).sort((a,b)=>a-b),
     ndviHistory: Object.fromEntries(data.registry.stations.map(station => [station.id, seriesFor(data, "ndvi", station)])),
     runoffStations: data.registry.stations.filter(station => data.discharge.some(row => row.station === station.name)).map(station => station.id),
     runoff: data.discharge.map(row => ({ station: row.station, year: row.year, mean: row.discharge_mean, min: row.discharge_min, max: row.discharge_max })),

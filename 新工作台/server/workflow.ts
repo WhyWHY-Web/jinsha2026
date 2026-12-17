@@ -1,3 +1,4 @@
+import {climateYears,inStudyYear,studyWindow} from './study-window.ts'
 import type { IncomingMessage } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -69,7 +70,7 @@ export function createWorkflow(root: string, databasePath: string) {
     if (!initializedSources) {
       const json = async (name: string) => JSON.parse((await readFile(join(root, name), "utf8")).replace(/^\uFEFF/, ""));
       initializedSources = Promise.all([json("stations.json"), json("climate_annual.json")])
-        .then(([registry, climate]) => ({ stations: registry.stations as Station[], climate: climate as ClimateRow[] }))
+        .then(([registry, climate]) => ({ stations: registry.stations as Station[], climate: climateYears(climate as ClimateRow[]) }))
         .catch(error => { initializedSources = undefined; throw error; });
     }
     return initializedSources;
@@ -80,7 +81,7 @@ export function createWorkflow(root: string, databasePath: string) {
   function list() {
     return {
       revision: revision(),
-      entries: (database().prepare("SELECT * FROM amendments ORDER BY id DESC LIMIT 100").all() as unknown as JournalRow[]).map(fromRow),
+      entries: (database().prepare("SELECT * FROM amendments WHERE year BETWEEN ? AND ? ORDER BY id DESC LIMIT 100").all(studyWindow.from,studyWindow.to) as unknown as JournalRow[]).map(fromRow),
     };
   }
 
@@ -92,7 +93,7 @@ export function createWorkflow(root: string, databasePath: string) {
   function stationSeries(id: string, field: Field) {
     const rows = database().prepare(`SELECT a.year, a.value FROM amendments AS a, json_each(a.target_ids) AS target
       WHERE a.reverted=0 AND a.field=? AND target.value=? ORDER BY a.id`).all(field,id) as Array<{year:number;value:number}>;
-    return new Map(rows.map(row=>[row.year,row.value]));
+    return new Map(rows.filter(row=>inStudyYear(row.year)).map(row=>[row.year,row.value]));
   }
 
   function transact(expected: number, operation: (connection: DatabaseSync) => void) {
@@ -128,11 +129,11 @@ export function createWorkflow(root: string, databasePath: string) {
 
   function revert(id: number, input: Record<string, unknown>) {
     return transact(revisionFrom(input), connection => {
-      const result = connection.prepare("UPDATE amendments SET reverted=1, reverted_at=? WHERE id=? AND reverted=0")
-        .run(new Date().toISOString(), id);
+      const result = connection.prepare("UPDATE amendments SET reverted=1, reverted_at=? WHERE id=? AND reverted=0 AND year BETWEEN ? AND ?")
+        .run(new Date().toISOString(), id, studyWindow.from, studyWindow.to);
       if (!result.changes) throw new WorkflowError("修正记录不存在或已经撤销", 404);
     });
   }
 
-  return { list, preview, commit, revert, overrides, stationSeries, sources };
+  return { list, preview, commit, revert, overrides, revision, stationSeries, sources };
 }

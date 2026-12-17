@@ -3,7 +3,7 @@ import { mkdir,readFile } from 'node:fs/promises'
 import { dirname,resolve } from 'node:path'
 import { WorkflowError } from './workflow.ts'
 import { writeRuntimeJson } from './runtime-json.ts'
-import { fieldPreview,fieldImportReason } from './field-core.ts'
+import { fieldPreview,fieldImportReason,fieldWindow } from './field-core.ts'
 import type { FieldImport,FieldState } from './field-core.ts'
 
 export { fieldColumns } from './field-core.ts'
@@ -29,7 +29,7 @@ export function createFieldDataStore(file:string,legacyFile?:string) {
   })()
   void ready.catch(console.error)
   return {
-    async list(){await ready;return state},
+    async list(){await ready;return fieldWindow(state)},
     async preview(csv:unknown){await ready;return previewFieldCsv(csv,state)},
     async commit(input:Record<string,unknown>) {
       const operation=tail.then(async()=>{

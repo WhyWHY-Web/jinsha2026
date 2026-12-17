@@ -1,3 +1,4 @@
+import {climateLimits,inStudyYear,windowLabel} from './study-window.ts'
 export type Field = 'temperature' | 'precipitation'
 export type Amendment = {
   stationIds:string[];field:Field;year:number;value:number;source:string;reason:string
@@ -11,8 +12,8 @@ export type ClimateOverrides = Record<string,{
 }>
 
 export const fields = {
-  temperature:{climate:'temp_c',key:'temp',name:'年均气温',unit:'°C',low:-65,high:60},
-  precipitation:{climate:'precip_mm',key:'precip',name:'年降水量',unit:'mm',low:0,high:12000},
+  temperature:{climate:'temp_c',key:'temp',name:'年均气温',unit:'°C',...climateLimits.temp},
+  precipitation:{climate:'precip_mm',key:'precip',name:'年降水量',unit:'mm',...climateLimits.precip},
 } as const
 
 export class WorkflowError extends Error {
@@ -30,7 +31,7 @@ export function amendmentFrom(input:Record<string,unknown>,stations:WorkflowStat
   const {stationIds,field,year,value}=input
   if(!Array.isArray(stationIds) || !stationIds.length || stationIds.length>stations.length
     || stationIds.some(id=>typeof id!=='string' || !stations.some(station=>station.id===id)))throw new WorkflowError('请在流域台账中选择有效站点')
-  if(typeof year!=='number' || !Number.isInteger(year) || year<1900 || year>new Date().getUTCFullYear())throw new WorkflowError('请输入有效的历史年份')
+  if(!inStudyYear(year))throw new WorkflowError('请输入 '+windowLabel+' 年内的研究年份',422)
   if(!climate.some(row=>row.year===year))throw new WorkflowError('该年份不在可评估的年度气候档案中')
   if(field!=='temperature' && field!=='precipitation')throw new WorkflowError('可修正字段为年均气温和年降水量')
   const {low,high,name,unit}=fields[field]
@@ -46,6 +47,7 @@ export function revisionFrom(input:Record<string,unknown>):number {
 
 export function workflowOverrides(entries:readonly JournalEntry[],year:number):ClimateOverrides {
   const output:ClimateOverrides=Object.create(null)
+  if(!inStudyYear(year))return output
   for(const row of entries) {
     if(row.reverted || row.year!==year)continue
     for(const id of row.stationIds) {
@@ -58,7 +60,7 @@ export function workflowOverrides(entries:readonly JournalEntry[],year:number):C
 }
 
 export function workflowStationSeries(entries:readonly JournalEntry[],id:string,field:Field) {
-  return new Map(entries.filter(row=>!row.reverted && row.field===field && row.stationIds.includes(id)).map(row=>[row.year,row.value]))
+  return new Map(entries.filter(row=>inStudyYear(row.year) && !row.reverted && row.field===field && row.stationIds.includes(id)).map(row=>[row.year,row.value]))
 }
 
 // Read both climate series at one revision. Never substitute basin averages for a missing station.
@@ -68,7 +70,7 @@ export function researchClimate({stations,climate}:{stations:WorkflowStation[];c
     const rain=stationSeries(station.id,'precipitation'),temp=stationSeries(station.id,'temperature')
     const original=new Map(climate.filter(row=>row.station===station.name).map(row=>[row.year,row]))
     const years=new Set([...original.keys(),...rain.keys(),...temp.keys()])
-    return [station.id,Object.fromEntries(Array.from(years,year=>[year,{
+    return [station.id,Object.fromEntries(Array.from([...years].filter(inStudyYear),year=>[year,{
       rain:rain.get(year) ?? original.get(year)?.precip_mm ?? null,
       temp:temp.get(year) ?? original.get(year)?.temp_c ?? null,
       rainChanged:rain.has(year),tempChanged:temp.has(year)

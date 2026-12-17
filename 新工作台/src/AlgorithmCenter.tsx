@@ -1,3 +1,4 @@
+import {studyRows,windowLabel} from '../server/study-window.ts'
 import { useEffect,useMemo,useRef,useState } from 'react'
 import { ArrowDown,BrainCircuit,CheckCircle2,Download,Layers3,Play,Satellite,Workflow } from 'lucide-react'
 import type { Dashboard,Point } from './data'
@@ -24,9 +25,9 @@ function baselineComparison(mae:number,baseline:number) {
   return difference===0?'MAE 与上一年保持基线相同':`MAE 比上一年保持${difference>0?'降低':'增加'} ${num(Math.abs(difference))}${baseline>0?'（'+num(Math.abs(difference)/baseline*100)+'%）':'；基线误差为零，不计算相对百分比'}`
 }
 
-export function AlgorithmCenter({data,onData,onAssess,onLocate,onPreview,onTestSelect,selectedStation}:{data:Dashboard|null;onData:(tab:NonNullable<AgentAction['tab']>)=>void;onAssess:(task?:'current'|'change')=>void;onLocate:(station:string,year:number)=>void;onPreview:(rows:LearningPrediction[])=>void;onTestSelect:(id:string)=>void;selectedStation:string|null}) {
+export function AlgorithmCenter({data,onData,onAssess,onLocate,onPreview,onTestSelect,selectedStation,researchScope,eligible,scopeName}:{researchScope:string;eligible?:string[];scopeName?:string;data:Dashboard|null;onData:(tab:NonNullable<AgentAction['tab']>)=>void;onAssess:(task?:'current'|'change')=>void;onLocate:(station:string,year:number)=>void;onPreview:(rows:LearningPrediction[])=>void;onTestSelect:(id:string)=>void;selectedStation:string|null}) {
   const [tab,setTab]=useState<'architecture'|'catalog'|'experiment'|'process'>('architecture')
-  const [family,setFamily]=useState('全部'),[zone,setZone]=useState('all'),[model,setModel]=useState<LearningModel>('forest')
+  const [family,setFamily]=useState('全部'),[zone,setZone]=useState(researchScope==='basin'?'all':'current'),[model,setModel]=useState<LearningModel>('forest')
   const [result,setResult]=useState<LearningResult|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('')
   const [validation,setValidation]=useState<LearningValidation>('holdout'),[groups,setGroups]=useState<LearningGroup[]|null>(null)
   const [groupError,setGroupError]=useState(''),[groupRetry,setGroupRetry]=useState(0),[runInputs,setRunInputs]=useState<Record<string,Point[]>>({})
@@ -46,8 +47,8 @@ export function AlgorithmCenter({data,onData,onAssess,onLocate,onPreview,onTestS
     }).catch(error=>{if(!controller.signal.aborted)setGroupError(error.message)})
     return ()=>controller.abort()
   },[tab,validation,groups,groupRetry])
-  const stations=useMemo(()=>data?.stations.filter(station=>zone==='all' || station.zone===zone) ?? [],[data,zone])
-  const history=useMemo(()=>Object.fromEntries(stations.map(station=>[station.id,data?.ndviHistory?.[station.id] ?? []])),[data,stations])
+  const stations=useMemo(()=>data?.stations.filter(station=>zone==='current'?eligible?.includes(station.id):zone==='all' || station.zone===zone) ?? [],[data,zone,eligible])
+  const history=useMemo(()=>Object.fromEntries(stations.map(station=>[station.id,studyRows(data?.ndviHistory?.[station.id] ?? [])])),[data,stations])
   const preflight=useMemo(()=>{
     if(validation==='subbasin' && !groups)return {plan:null,error:groupError || '正在读取真实水文子流域归属…'}
     try{return {plan:planLearningValidation(history,{validation,groups:groups ?? []}),error:''}}
@@ -57,7 +58,7 @@ export function AlgorithmCenter({data,onData,onAssess,onLocate,onPreview,onTestS
   function run() {
     if(!preflight.plan || busy)return
     reset();setBusy(true);setProgress('校验样本与建立训练分组')
-    const inputs=structuredClone(history),meta={id:crypto.randomUUID(),at:new Date().toISOString(),scope:zone}
+    const inputs=structuredClone(history),meta={id:crypto.randomUUID(),at:new Date().toISOString(),scope:zone==='current'?researchScope:zone}
     let current:Worker
     try{current=new Worker(new URL('./learning.worker.ts',import.meta.url),{type:'module'});worker.current=current}
     catch{setBusy(false);setError('浏览器无法启动计算线程，请使用 HTTP/HTTPS 打开工作台后重试。');return}
@@ -98,14 +99,19 @@ export function AlgorithmCenter({data,onData,onAssess,onLocate,onPreview,onTestS
     {tab==='experiment' && <section className="sheet-card learning-experiment"><h3>以真实年度 NDVI 运行研究回测</h3>
       <p>用前三年 NDVI 预测下一年。末期留出使用最后约 20% 的目标年份；滚动验证在这些年份逐年重训；空间验证将整个水文子流域的站点留作测试，训练只用其他子流域的更早年份。各折独立拟合模型及标准化，不用经验 EEI 生成标签。</p>
       <div className="learning-controls">
-        <label>研究范围<select aria-label="算法研究范围" value={zone} onChange={event=>{reset();setZone(event.target.value)}}><option value="all">全部项目站</option>{[...new Set(data?.stations.map(station=>station.zone))].map(zone=><option key={zone}>{zone}</option>)}</select></label>
+        <label>研究范围<select aria-label="算法研究范围" value={zone} onChange={event=>{reset();setZone(event.target.value)}}>{researchScope!=='basin' && <option value="current">{scopeName ?? researchScope} · 当前范围</option>}<option value="all">全部项目站</option>{[...new Set(data?.stations.map(station=>station.zone))].map(zone=><option key={zone}>{zone}</option>)}</select></label>
         <label>算法<select aria-label="回测算法" value={model} onChange={event=>{reset();setModel(event.target.value as LearningModel)}}>{Object.entries(learningModelNames).map(([id,name])=><option key={id} value={id}>{name}{['svr','boost','lstm'].includes(id)?' · 实验版':''}</option>)}</select></label>
         <label>验证方式<select aria-label="回测验证方式" value={validation} onChange={event=>{reset();setValidation(event.target.value as LearningValidation)}}>{Object.entries(validationNames).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
         <button type="button" disabled={busy || !data?.ndviHistory || !preflight.plan} onClick={run}><Play size={15}/>{busy?'正在训练与回测…':'运行训练与回测'}</button>{busy && <button type="button" onClick={cancel}>取消本次计算</button>}
       </div>
-      <p className="management-footnote">当前 {stations.length} 个站点。仅连续四年有效 NDVI 构成样本；缺测不填零。固定种子 20261202，模型、范围或验证方式变化会清除旧结果。空间归属读取自水文边界，不以生态分区名称替代。</p>
+      <p className="management-footnote">{windowLabel} · 训练和评价均限{zone==='current'?scopeName ?? researchScope:zone==='all'?'全部项目站':zone}，共 {stations.length} 站。排除非连续四年或缺测输入。目标为次年站点绿度，不能解释林格恢复期。固定种子 20261202，模型、范围或验证方式变化会清除旧结果。空间归属读取自水文边界，不以生态分区名称替代。</p>
       <div className="learning-preflight" role="status" aria-label="回测运行前检查">{preflight.error || `可运行 ${preflight.plan!.folds.length} 折；每折至少 ${Math.min(...preflight.plan!.folds.map(fold=>fold.train.length))} 条训练、${Math.min(...preflight.plan!.folds.map(fold=>fold.test.length))} 条测试样本。`}
         {groupError && <button type="button" onClick={()=>setGroupRetry(n=>n+1)}>重读子流域归属</button>}
+        {preflight.plan && <details><summary>训练与评价范围、排除依据</summary>{preflight.plan.folds.map(fold=>{
+          const ids=(rows:typeof fold.train)=>[...new Set(rows.map(r=>r.station))].map(id=>data?.stations.find(s=>s.id===id)?.name ?? id).join('、')
+          const years=(rows:typeof fold.train)=>[...new Set(rows.map(r=>r.year))].join('、')
+          return <p key={fold.id}>{fold.name} · 训练 {fold.train.length} 条（{years(fold.train)}），{ids(fold.train)}。评价 {fold.test.length} 条（{years(fold.test)}），{ids(fold.test)}。{fold.groupId?'训练排除整块留出子流域和测试年。':'训练排除评价年及以后。'}</p>
+        })}</details>}
         {preflight.plan?.warnings.map(warning=><p key={warning}>{warning}</p>)}
       </div>
       {busy && <><progress aria-label="模型训练与回测进行中"/><p role="status">{progress}</p></>}{error && <p className="research-error" role="alert">{error}</p>}

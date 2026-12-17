@@ -9,7 +9,7 @@ import { climateReviewSignature } from '../server/climate-review-types.ts'
 
 const scratch=await mkdtemp(join(tmpdir(),'jinsha-browser-records-'))
 try {
-  for(const name of ['workflow-core','field-core','climate-review-core','climate-review-types','assessment-integrity']) {
+  for(const name of ['study-window','workflow-core','observation-csv','field-core','climate-review-core','climate-review-types','assessment-integrity']) {
     const input=await readFile(new URL('../server/'+name+'.ts',import.meta.url),'utf8')
     const code=stripTypeScriptTypes(input).replace(/(from\s*['"]\.\/[^'"]+)\.ts(['"])/g,'$1.js$2')
     await writeFile(join(scratch,name+'.js'),code)
@@ -30,7 +30,7 @@ try {
   const untouched=structuredClone(pairs)
   const records=()=>createBrowserRecords(()=>{throw new Error('Field and review writes must not upload source data')},async()=>pairs)
   const first=records(),second=records()
-  const csv=fieldColumns.join(',')+'\n'+['sensor','fixture-1','真实点位','2026-01-01T08:00:00+08:00','100','28','','','','','precipitation','0','mm','fixture-source'].join(',')
+  const csv=fieldColumns.join(',')+'\n'+['sensor','fixture-1','真实点位','2025-01-01T08:00:00+08:00','100','28','','','','','precipitation','0','mm','fixture-source'].join(',')
   const preview=await first.fieldData.preview(csv)
   assert.deepEqual(preview,previewFieldCsv(csv),'Browser and Node previews use the same SHA-256 and normalized records')
   assert.equal(preview.records[0].value,0)
@@ -53,6 +53,7 @@ try {
 
   const draft={revision:0,stationId:'fixture-a',year:2025,status:'explained',reviewer:'核查甲',source:'fixture-note-v1',reason:'真实材料解释采用值的加工过程',recordSignature:climateReviewSignature(pairs[0])}
   await assert.rejects(first.climateReviews.append({...draft,recordSignature:'tampered'}),error=>error.status===409)
+  await assert.rejects(first.climateReviews.append({...draft,year:2014}),error=>error.status===422)
   await assert.rejects(first.climateReviews.append({...draft,reviewer:' '}),error=>error.status===400)
   const reviews=await Promise.allSettled([first.climateReviews.append(draft),second.climateReviews.append({...draft,status:'rejected'})])
   assert.equal(reviews.filter(row=>row.status==='fulfilled').length,1)

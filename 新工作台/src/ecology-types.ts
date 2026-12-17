@@ -46,11 +46,15 @@ export interface AgentAction {
 }
 
 export interface AgentStep {id:string;label:string}
-export interface AgentMapContext {camera:{lon:number;lat:number;zoom:number}|null;layers:Record<string,boolean>}
+export type AgentStudy={year:number;base:number;drop:number;budget:number;plan:string;source:string;revision?:number
+  recovery?:{runId?:string;selection:string;cell?:string;frame?:number;where:string;page:string;layer:string;groupA?:string;groupB?:string;
+    eventSet?:import('../server/recovery-common.ts').EventSet}}
+export interface AgentMapContext {period?:{scope:'station'|'zone'|'all'};study?:AgentStudy;camera:{lon:number;lat:number;zoom:number}|null;layers:Record<string,boolean>}
 export interface AgentFacts {metric:string;unit:string;fromYear:number|null;toYear:number|null;earlier:number|null;current:number|null;delta:number|null;count:number;runId:string;sha256:string}
 export interface AgentMetricResult extends AgentFacts {stationId:string;station:string;label:string}
 
 export interface AgentReply {
+  study?:{tool:string;runId?:string;selection?:string}
   answer: string
   evidence: { label: string; detail: string; url?: string }[]
   mode: 'local' | 'ollama'
@@ -177,6 +181,7 @@ export interface AssessmentReport {
   stations: EcologyStation[]
   metricDefinitions: EcologyMetric[]
   quality: {
+    review?:import('../server/assessment-review.ts').AssessmentReview
     notes: string[]
     missingStations: string[]
     anomalies: {
@@ -266,7 +271,9 @@ type RseiPeriod={value:number|null;coverageKm2:number;validPixels:number}
 export type RseiPair={
   startYear:number;endYear:number;mask:'pair'|'annual';method:string;source:string;boundarySha256:string
   rasterSources:NonNullable<RseiArchive['research']>['rasterSources']
-  areas:Record<string,{areaKm2:number;start:RseiPeriod;end:RseiPeriod;pairedDelta:number|null}>
+  commonSources?:NonNullable<RseiArchive['research']>['rasterSources']
+  areas:Record<string,{areaKm2:number;start:RseiPeriod;end:RseiPeriod;pairedDelta:number|null
+    commonCheck?:{years:number[];validPixels:number;coverageKm2:number;startValue:number;endValue:number;delta:number;opposite:boolean}|null}>
 }
 
 export interface SoilArchive {

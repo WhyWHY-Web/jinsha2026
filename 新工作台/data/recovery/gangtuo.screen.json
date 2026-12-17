@@ -1,0 +1,64 @@
+{
+  "area": "gangtuo",
+  "name": "岗拖南侧",
+  "window": {
+    "from": 2015,
+    "to": 2025,
+    "baselineFrom": 2016,
+    "baselineEnd": 2020
+  },
+  "site": {
+    "name": "岗拖南侧",
+    "lon": 98.61,
+    "lat": 31.73,
+    "utm": 32647,
+    "dem": "gangtuo"
+  },
+  "classified": 441,
+  "forest": 0,
+  "reason": "没有连续通过 2016—2020 年地类与质量筛选的林格。未进入植被响应分析。",
+  "check": {
+    "row0": 17,
+    "col0": 10,
+    "bands": 13
+  },
+  "batches": [
+    {
+      "file": "MCD12Q1_A2015001_A2015001.json.gz",
+      "sha256": "bf0c9368e75eb4f0e42f5ea1cdfcd22752b6877d5cee24d706a86f40f791e936",
+      "responseSha256": "42cb37fa93b98385a430a544902f405c5d0644bc64d9fcee03f4d871cb7e92f2",
+      "request": "https://modisrest.ornl.gov/rst/api/v1/MCD12Q1/subset?latitude=31.73&longitude=98.61&startDate=A2015001&endDate=A2015001&kmAboveBelow=5&kmLeftRight=5",
+      "tiles": [
+        "h26v05"
+      ],
+      "savedAt": "2026-12-16T13:34:54+00:00",
+      "processed": {
+        "A2015001": "2022166061844"
+      },
+      "records": 13
+    },
+    {
+      "file": "MCD12Q1_A2016001_A2025001.json.gz",
+      "sha256": "faa712d0ccd5c186f31be7a8ba92844b3894eeb47b76ef44f2521ede3ea3b35a",
+      "responseSha256": "6bfb8e699c7211c76f14becb38c89651e9c90218cea48a9d784c1d7f2ecd6165",
+      "request": "https://modisrest.ornl.gov/rst/api/v1/MCD12Q1/subset?latitude=31.73&longitude=98.61&startDate=A2016001&endDate=A2025001&kmAboveBelow=5&kmLeftRight=5",
+      "tiles": [
+        "h26v05"
+      ],
+      "savedAt": "2026-12-16T03:03:53+00:00",
+      "processed": {
+        "A2016001": "2022167010555",
+        "A2017001": "2022168114226",
+        "A2018001": "2022169154033",
+        "A2019001": "2022169222307",
+        "A2020001": "2022172024000",
+        "A2021001": "2022217015950",
+        "A2022001": "2023244103310",
+        "A2023001": "2024252132243",
+        "A2024001": "2025206055305",
+        "A2025001": "2026293135726"
+      },
+      "records": 130
+    }
+  ]
+}

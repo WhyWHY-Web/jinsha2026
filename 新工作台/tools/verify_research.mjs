@@ -5,7 +5,7 @@ import { dirname,join,resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { ecologyOptions,evaluateEcology,ecologyRseiLayer,ecologyRseiPair,stationEcology } from '../server/ecology.ts'
 import { assessmentComparisonCsv,assessmentMeans,assessmentCsv,assessmentRows,verifyAssessment } from '../src/assessment-export.ts'
-import { assessmentEvidence,rseiEvidence,verifySaved } from '../src/saved-runs.ts'
+import { assessmentEvidence,inSavedWindow,rseiEvidence,verifySaved } from '../src/saved-runs.ts'
 
 const scratch=await mkdtemp(join(tmpdir(),'jinsha-research-test-'))
 const cover={林地:.6,草地灌丛:.2,农田:.1,建成区:0,裸地:.1,水体:0,湿地:0}
@@ -61,6 +61,13 @@ try {
   assert.equal(await verifyAssessment(legacy),true)
   const evidence=assessmentEvidence(report,'http://localhost:8732/?scene=results')
   assert.equal(await verifySaved(evidence),true)
+  assert.ok(!inSavedWindow({...evidence,viewUrl:evidence.viewUrl+'&trendBase=2014'}))
+  const older=structuredClone(evidence)
+  older.report.run.parameters.compareYear=2014
+  assert.ok(!inSavedWindow(older))
+  const combined=structuredClone(evidence)
+  combined.report.stations[0].inputs.climate.temp.originalRecord.years=[2014,2015,2025]
+  assert.ok(!inSavedWindow(combined))
   assert.equal(new URL(evidence.viewUrl).searchParams.get('compareYear'),'2020')
   assert.equal(assessmentCsv(report).includes(run.sha256),true)
   assert.equal(assessmentCsv(report).includes('2020'),true)
@@ -108,9 +115,9 @@ try {
   await save('ecology/rsei-support.json',{source:'fixture',version:'test',rasterSources:[{year:2020},{year:2025}],regions:{
     'subbasin:1':{id:'subbasin:1',areaKm2:100,records:[{...annualRecord,year:2020},annualRecord],
       pairs:[{startYear:2020,endYear:2025,coverageKm2:30,validPixels:40,startValue:0,endValue:.1,delta:.1}]}}})
-  assert.equal((await ecologyRseiLayer(scratch,2025)).values['1'],.4)
+  assert.equal((await ecologyRseiLayer(scratch,2025)).values['1'],.1,'共同覆盖取窗内两期交集，不能沿用旧版全年份共同像元')
   assert.equal((await ecologyRseiLayer(scratch,2025,'annual')).values['1'],.5)
-  assert.equal((await ecologyRseiLayer(scratch,2025)).coverage['1'],.2)
+  assert.equal((await ecologyRseiLayer(scratch,2025)).coverage['1'],.3)
   await assert.rejects(()=>ecologyRseiLayer(scratch,2025,'invalid'),/掩膜/)
   const pair=await ecologyRseiPair(scratch,2020,2025)
   assert.equal(pair.areas['subbasin:1'].start.value,0)
@@ -118,6 +125,9 @@ try {
   assert.equal((await ecologyRseiPair(scratch,2020,2025,'annual')).areas['subbasin:1'].end.coverageKm2,50)
   const rsei=await rseiEvidence(pair,'subbasin:1',{start:'A',end:'B'},'http://localhost:8732/?scene=ecology')
   assert.equal(await verifySaved(rsei),true)
+  const url=new URL(rsei.viewUrl)
+  assert.deepEqual(['scope','rseiYear','rseiCompareYear','mask'].map(k=>url.searchParams.get(k)),['subbasin:1','2025','2020','common'])
+  assert.ok(!inSavedWindow({...rsei,pair:{...rsei.pair,startYear:2014}}))
   assert.equal(await verifySaved({...rsei,pair:{...pair,mask:'annual'}}),false)
   console.log('Verified empirical-score limits, six sensitivity cases, empty scope, paired comparisons, run integrity, exports and RSEI mask consistency.')
 } finally {

@@ -1,3 +1,5 @@
+import {ForestSources,SavedForest} from './ForestArchive'
+import {inStudyYear,windowLabel} from '../server/study-window.ts'
 import { lazy,Suspense,useEffect,useRef,useState,type ReactNode } from 'react'
 import { BrainCircuit,ChevronDown,Database,Download,FileCheck2,FolderOpen,History,Layers3,RefreshCw,Satellite,SlidersHorizontal,Upload } from 'lucide-react'
 import type { LearningPrediction } from './learning'
@@ -13,7 +15,7 @@ import { AssessmentCoverage } from './AssessmentCoverage'
 import { DataFreshnessNotice } from './DataFreshnessNotice'
 import { version as productVersion } from '../package.json'
 import { AssessmentPairChart } from './AssessmentVisual'
-import { assessmentEvidenceUrl,removeRun,savedRuns,saveRun,verifySaved,type SavedRun } from './saved-runs'
+import { assessmentEvidenceUrl,inSavedWindow,recoveryEvidence,removeRun,rseiEvidenceUrl,savedRuns,saveRun,verifySaved,type SavedRun } from './saved-runs'
 import { forecastUsable } from '../server/forecast-model'
 import { downloadForecastCsv,forecastNumber,forecastRows } from './forecast-export'
 import './data-management.css'
@@ -30,7 +32,8 @@ const observationFreshness=(date:string|undefined)=>{
   const age=Date.now()-Date.parse(date)
   return !Number.isFinite(age) || age< -86_400_000?'时间待核查':age<72*3_600_000?'近三日有资料':'源端延迟'
 }
-export function ResearchCenter({mode,status,error,report,map,mapView,mapControls,onNavigate,onRefresh,onCorrection,selectedTab,onTab,data,onRemote,onBacktest,onAssessment,onBacktestPreview,onTestSelect,selectedStation}: {
+export function ResearchCenter({mode,status,error,report,map,mapView,mapControls,onNavigate,onRefresh,onCorrection,selectedTab,onTab,data,onRemote,onBacktest,onAssessment,onBacktestPreview,onTestSelect,selectedStation,researchScope}: {
+  researchScope:string;
   onBacktestPreview:(rows:LearningPrediction[])=>void;onTestSelect:(id:string)=>void;selectedStation:string|null;
   onAssessment:(task?:'current'|'change')=>void;onRemote:(id:string,result:RemoteResult)=>void;onBacktest:(station:string,year:number)=>void;
   mode:'methods'|'results';status:LiveStatus|null;error:string;report:AssessmentReport|null;
@@ -55,7 +58,12 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
   const [observationError,setObservationError]=useState('')
   const [sourceId,setSourceId]=useState('')
   const [historySource,setHistorySource]=useState('')
-  const [climateAudit,setClimateAudit]=useState(false)
+  const [auditOrigin]=useState(()=>{
+    const query=new URLSearchParams(window.location.search),year=Number(query.get('year'))
+    return query.get('climateAudit')==='1'&&inStudyYear(year)&&query.get('station')?
+      {year,id:query.get('station')!}:null
+  })
+  const [climateAudit,setClimateAudit]=useState(!!auditOrigin)
   const source=status?.sources.find(row=>row.id===sourceId) ?? status?.sources[0]
   const history=status?.history.filter(entry=>!historySource || entry.source===historySource) ?? []
   const [loadingRuns,setLoadingRuns]=useState(mode==='results')
@@ -65,7 +73,7 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
   const [validation,setValidation]=useState<{id:string;valid:boolean}|null>(null)
   const detail=useRef<HTMLDivElement>(null)
   const runYear=(run:SavedRun)=>run.kind==='assessment'?String(run.report.year ?? '台账基准')
-    :run.kind==='rsei'?String(run.pair.endYear):run.snapshot.validFrom.slice(0,4)
+    :run.kind==='recovery'?run.packet.info.event.start.slice(0,4):run.kind==='rsei'?String(run.pair.endYear):run.snapshot.validFrom.slice(0,4)
   const visibleRuns=runs.filter(run=>(!kind || run.kind===kind) && (!savedYear || runYear(run)===savedYear)
     && (!savedDate || new Date(run.savedAt).toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'})===savedDate)
     && (run.title+' '+run.id).toLowerCase().includes(search.trim().toLowerCase()))
@@ -108,7 +116,9 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
     if(!file)return
     try {
       if(file.size>8_000_000)throw new Error('证据文件超过 8 MB')
-      const value=JSON.parse(await file.text()) as SavedRun
+      const decoded=JSON.parse(await file.text())
+      const value:SavedRun=decoded?.info&&decoded?.digest?recoveryEvidence(decoded):decoded
+      if(value?.schema==='jinsha-evidence-v1'&&!inSavedWindow(value))throw new Error('证据年份缺失或超出 '+windowLabel+' 年研究范围，未导入。')
       if(!await verifySaved(value))throw new Error('证据格式或 SHA-256 校验未通过')
       await saveRun(value);setRuns(await savedRuns());clearFilters();setSelectedId(value.id);setCompareId('');setMessage('证据完整性校验通过，已导入原始快照。')
     }catch(error){setMessage(String((error as Error).message))}
@@ -155,9 +165,10 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
       <DataFreshnessNotice status={status} version={productVersion} error={error ?? undefined} onRefresh={()=>void refresh()}/>
       {managementTab==='remote' && <Suspense fallback={<p role="status">正在读取遥感处理工具…</p>}><ConnectionWorkspace onLocate={(id,result)=>{onRemote(id,result);revealModel()}} dashboard={data}/></Suspense>}
       {managementTab==='field' && <Suspense fallback={<p role="status">正在读取现场资料工具…</p>}><FieldDataPanel map={map} stations={data?.stations}/></Suspense>}
-      {managementTab==='algorithms' && <Suspense fallback={<p role="status">正在加载算法与模型…</p>}><AlgorithmCenter data={data ?? null} onData={setManagementTab} onAssess={onAssessment} onLocate={(station,year)=>{onBacktest(station,year);revealModel()}} onPreview={onBacktestPreview} onTestSelect={onTestSelect} selectedStation={selectedStation}/></Suspense>}
+      {managementTab==='algorithms' && <Suspense fallback={<p role="status">正在加载算法与模型…</p>}><AlgorithmCenter data={data ?? null} researchScope={researchScope} eligible={report?.summary.eligibleStationIds} scopeName={report?.scope.name} onData={setManagementTab} onAssess={onAssessment} onLocate={(station,year)=>{onBacktest(station,year);revealModel()}} onPreview={onBacktestPreview} onTestSelect={onTestSelect} selectedStation={selectedStation}/></Suspense>}
       {managementTab==='sources' && <>
       <div className="management-summary"><article><span>已登记数据源</span><strong>{status?.sources.length ?? '—'}<small> 类</small></strong><p>按来源能力分别管理</p></article><article><span>需核查的来源</span><strong>{status?status.sources.filter(source=>['delayed','failed','invalid','missing'].includes(source.state)).length:'—'}<small> 类</small></strong><p>延迟、失败、质检或缺测</p></article><article><span>运行方式</span><strong className="summary-mode">{status?.mode==='snapshot'?'发布快照':status?.mode==='service'?'本机服务':'读取中'}</strong><p>{status?.collecting?'正在后台检查来源':'各源按实际更新周期检查'}</p></article></div>
+      <ForestSources/>
       <div className="management-section-title"><h3>现有资料来源</h3><span>连接状态与资料时效分别显示</span></div>
       {status && <div className="research-table source-matrix"><table aria-label="数据源状态矩阵">
         <thead><tr><th>数据源</th><th>状态</th><th>资料期次</th><th>最近尝试</th><th>最近成功</th><th>覆盖</th><th>下次检查</th></tr></thead>
@@ -198,7 +209,11 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
       {managementTab==='methods' && <>
       <Suspense fallback={<p role="status">正在准备参照验证工具…</p>}><ReferenceValidationPanel/></Suspense>
       {report && <AssessmentCoverage report={report}/>}
-      <article className="sheet-card"><h3>气候来源核查</h3><p>补充来源与解释，按记录查看核查历史。批注不自动改变采用值，已保存成果仍展示保存时依据。</p><button type="button" aria-expanded={climateAudit} onClick={()=>setClimateAudit(!climateAudit)}>{climateAudit?'收起气候核查台账':'打开气候核查台账'}</button>{climateAudit && <Suspense fallback={<p role="status">正在读取核查台账…</p>}><ClimateReconciliationPanel/></Suspense>}</article>
+      <article className="sheet-card"><h3>气候来源核查</h3><p>补充来源与解释，按记录查看核查历史。批注不自动改变采用值，已保存成果仍展示保存时依据。</p>
+        <button type="button" aria-expanded={climateAudit} onClick={()=>setClimateAudit(!climateAudit)}>{climateAudit?'收起气候核查台账':'打开气候核查台账'}</button>
+        {auditOrigin&&<button type="button" onClick={()=>onNavigate('dashboard')}>返回历年变化</button>}
+        {climateAudit && <Suspense fallback={<p role="status">正在读取核查台账…</p>}><ClimateReconciliationPanel origin={auditOrigin}/></Suspense>}
+      </article>
       <div className="method-columns"><article className="sheet-card"><h3>生态评估模型卡</h3>
         {report ? <><p><b>{report.modelCard.version}</b> · {report.modelCard.purpose}</p><p>{report.modelCard.eeiRange}</p><code className="formula">{report.modelCard.formula}</code>
           <p>{report.modelCard.gradeBasis}</p><dl>{Object.entries(report.modelCard.inputs).map(([key,value])=><div key={key}><dt>{{annual:'年度输入',fixed:'固定背景',validation:'校验与资料'}[key]}</dt><dd>{value}</dd></div>)}</dl>
@@ -220,7 +235,7 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
     </>:<div className="results-layout"><aside className="saved-run-list" aria-label="已保存成果">
       <div className="result-filters">
         <input type="search" aria-label="检索保存成果" value={search} onChange={event=>setSearch(event.target.value)} placeholder="对象、站名或运行 ID"/>
-        <label>任务<select aria-label="筛选成果任务" value={kind} onChange={event=>setKind(event.target.value)}><option value="">全部</option><option value="assessment">生态评估</option><option value="rsei">遥感 RSEI</option><option value="forecast">气象预报</option></select></label>
+        <label>任务<select aria-label="筛选成果任务" value={kind} onChange={event=>setKind(event.target.value)}><option value="">全部</option><option value="assessment">生态评估</option><option value="rsei">遥感 RSEI</option><option value="recovery">森林恢复</option><option value="forecast">气象预报</option></select></label>
         <label>年份<select aria-label="筛选成果年份" value={savedYear} onChange={event=>setSavedYear(event.target.value)}><option value="">全部</option>{[...new Set(runs.map(runYear))].sort().reverse().map(year=><option key={year}>{year}</option>)}</select></label>
         <label>保存日（北京）<input type="date" value={savedDate} onChange={event=>setSavedDate(event.target.value)}/></label>
       </div>
@@ -228,10 +243,10 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
       {runs.length>0 && !visibleRuns.length && <div><p role="status">没有符合筛选条件的成果。</p><button type="button" onClick={clearFilters}>清除筛选条件</button></div>}
       {loadingRuns && <p role="status">正在读取保存的成果…</p>}
       {!loadingRuns && !runs.length && <div className="result-empty"><FolderOpen size={32}/><h3>还没有可显示的成果</h3><p>完成评估后保存输入与结果，或导入已有的证据 JSON。</p><button type="button" onClick={()=>onNavigate('ecology')}>开始生态评估</button></div>}
-    </aside>{selected && <div ref={detail} className="sheet-card result-detail"><span className="eyebrow">{{assessment:'生态评估快照',forecast:'气象预报快照',rsei:'遥感 RSEI 快照'}[selected.kind]}</span><h3>{selected.title}</h3>
+    </aside>{selected && <div ref={detail} className="sheet-card result-detail"><span className="eyebrow">{{assessment:'生态评估快照',recovery:'森林恢复快照',forecast:'气象预报快照',rsei:'遥感 RSEI 快照'}[selected.kind]}</span><h3>{selected.title}</h3>
       <p>只读快照 · 保存时间 {dateTime(selected.savedAt)}</p><p className="run-hash">SHA-256 {selected.id}</p>
       <p role="status">{validation?.id===selected.id?(validation.valid?'完整性校验通过':'完整性校验失败，请重新导入完整证据。'):'正在校验此成果…'}</p>
-      {selected.kind==='assessment'?<><p>{selected.report.summary.spatialSupport}。有效 {selected.report.summary.count}/{selected.report.summary.eligible} 站。{selected.report.modelCard.eeiRange}</p><AssessmentCoverage report={selected.report}/>
+      {selected.kind==='recovery'?(validation?.id===selected.id&&validation.valid&&<SavedForest run={selected}/>):selected.kind==='assessment'?<><p>{selected.report.summary.spatialSupport}。有效 {selected.report.summary.count}/{selected.report.summary.eligible} 站。{selected.report.modelCard.eeiRange}</p><AssessmentCoverage report={selected.report}/>
         <p>{assessmentComparisonNote(selected.report)}。{selected.report.comparison && selected.report.summary.means && `本期全部有效站 EEI ${fmt(selected.report.summary.means.eei)} 分。`}</p>
         <p>{selected.report.run.hashVersion===2 ? '校验版本 2 · 覆盖报告、分析参数与派生运行 ID' : '旧版校验覆盖报告内容。链接参数未纳入哈希。'}</p>
         <p className="metric-reading-note"><b>如何理解“代理 / 估算”？</b>这些数值由气候、地形和土地覆盖按简化关系推算，用来比较研究站点、检查变化线索；不等于现场实测、物种数量、实际碳储量或灾害概率。</p>
@@ -265,7 +280,10 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
           {Boolean(selected.report.comparison?.stations?.length) && <button type="button" onClick={()=>downloadText('金沙江-共同样本-'+selected.id.slice(0,12)+'.csv',assessmentComparisonCsv(selected.report),'text/csv;charset=UTF-8')}>两期共同样本 CSV</button>}
           <button type="button" disabled={busy} onClick={()=>void pdf(selected)}>PDF 简报</button></>}
         {selected.kind==='forecast' && selected.analysis && <><button type="button" onClick={()=>selected.analysis && downloadForecastCsv(selected.snapshot,selected.selection.scopeName ?? selected.selection.scope,selected.analysis)}>逐日 CSV</button><button type="button" disabled={busy} onClick={()=>void pdf(selected)}>PDF 简报</button></>}
-        {selected.kind!=='rsei' && <button type="button" onClick={()=>{
+        {selected.kind==='rsei'&&<button type="button" onClick={()=>{
+          window.location.search=rseiEvidenceUrl(selected.pair,selected.areaId,window.location.href).search
+        }}>重开两期遥感对照</button>}
+        {(selected.kind==='assessment'||selected.kind==='forecast') && <button type="button" onClick={()=>{
           const view=new URL(selected.viewUrl,window.location.href)
           window.location.search=(selected.kind==='assessment'?assessmentEvidenceUrl(selected.report,view.href):view).search
         }}>{selected.kind==='forecast'?'打开预报分析条件':'按原条件重新计算'}</button>}
@@ -285,12 +303,14 @@ function SavedRseiDetail({run}:{run:Extract<SavedRun,{kind:'rsei'}>}) {
       <tbody>{(['start','end'] as const).map(key=>{
         const row=area[key]
         return <tr key={key}><th scope="row">{key==='start'?pair.startYear:pair.endYear}</th><td>{sensors[key]}</td>
-          <td>{fmt(row.value)}</td><td>{fmt(row.coverageKm2,1)} / {fmt(area.areaKm2,1)}（{fmt(area.areaKm2>0?row.coverageKm2/area.areaKm2*100:null,1)}%）</td><td>{fmt(row.validPixels,0)}</td></tr>
+          <td>{fmt(row.value,6)}</td><td>{fmt(row.coverageKm2,1)} / {fmt(area.areaKm2,1)}（{fmt(area.areaKm2>0?row.coverageKm2/area.areaKm2*100:null,1)}%）</td><td>{fmt(row.validPixels,0)}</td></tr>
       })}</tbody></table></div>
-    {pair.mask==='pair' && <p>共同像元 RSEI 差值 {fmt(area.pairedDelta)}</p>}
+    {pair.mask==='pair' && <p>两期共同像元 RSEI 差值 {fmt(area.pairedDelta,6)}</p>}
+    {area.commonCheck&&<p>{area.commonCheck.years.join('、')} 年共同像元差值 {fmt(area.commonCheck.delta,6)}，
+      覆盖 {fmt(area.commonCheck.coverageKm2,2)} km²。{area.commonCheck.opposite&&'改变覆盖范围后方向相反，暂不判断改善或退化。'}</p>}
     <details open className="saved-metric-details"><summary>归档文件与校验值</summary>
       <p className="run-hash">子流域边界 SHA-256 {pair.boundarySha256}</p>
-      {pair.rasterSources.map(file=><p className="run-hash" key={file.year}>{file.year} · {file.file} · SHA-256 {file.sha256}</p>)}
+      {(pair.commonSources?.length?pair.commonSources:pair.rasterSources).map(file=><p className="run-hash" key={file.year}>{file.year} · {file.file} · SHA-256 {file.sha256}</p>)}
     </details>
   </>
 }
