@@ -9,6 +9,11 @@ export const statusNames:Record<Status,string>={
 }
 export const faces=['偏北','偏南','东西','混合','缓坡'] as const
 export const eventSets=['all','confirmed','unknown','censored'] as const
+// The public snapshot prepares exactly the cell shown on first entry.
+export function firstEvidenceCell(cells:ResultCell[]){
+  return cells.find(c=>c.confirm!==null)??cells.filter(c=>c.decline!==null).sort((a,b)=>b.valid-a.valid||a.id.localeCompare(b.id))[0]??
+    cells.find(c=>c.impact!==null)??cells[0]
+}
 export type EventSet=typeof eventSets[number]
 export const eventSetNames={all:'全部组合',confirmed:'有确认回升',unknown:'有随访缺测',censored:'有完整随访未达'}
 export function eventSummary(primary:PrimaryEvent[],set:EventSet='all'){

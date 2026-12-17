@@ -401,7 +401,7 @@ function qualityScreen(entries:Array<{station:Station,input:AssessmentInput}>, i
   }).sort((a,b)=>Number(b.level==='高')-Number(a.level==='高') || Math.abs(b.z)-Math.abs(a.z))
 }
 
-// One snapshot per request, including all ten frames in a replay.
+// Replay frames must share the same inputs even when the study window changes.
 export async function assessmentInputs(dataDir:string) {
   const [{stations,annual,basins}, climateArchive, greenness,monthly] = await Promise.all([
     loadEcology(dataDir),

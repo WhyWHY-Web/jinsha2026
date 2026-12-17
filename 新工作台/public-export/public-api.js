@@ -4,12 +4,15 @@ import { climateReconciliation, studyArchive, ledgerSeries, ecologyOptions, ecol
 import { agentCapabilities,runEcologyAgent } from './agent.js'
 import { searchProductSources } from './agent-knowledge.js'
 import { abortable,readFile } from './snapshot-io.js'
+import {unpackNetwork} from './display-network.js'
+import {enableSiteCache} from './site-cache.js'
 import { forecastUsable, snapshotLiveStatus } from './forecast-model.js'
 import { createBrowserWorkflow } from './browser-workflow.js'
 import { researchClimate } from './workflow-core.js'
 import { createBrowserRecords } from './browser-records.js'
 
-const address = new URL('../', import.meta.url)
+const address = new URL(/* @vite-ignore */ '../', import.meta.url)
+enableSiteCache(address).catch(()=>{/* Storage is optional, normal network access still works. */})
 const dataRoot = new URL('snapshot/', address)
 const apiRoot = new URL('snapshot/api/', address)
 const originalFetch = window.fetch.bind(window)
@@ -44,6 +47,9 @@ async function publicStatus() {
 function replaceMapPaths(value) {
   if (typeof value === 'string') {
     const url = value.split('?',1)[0]
+    // The release audit verifies this is the same unrounded map boundary
+    // used by the assessment. Reuse it across the two views.
+    if(url==='/api/layers/basin')return publicFile('snapshot/source/basin/jinsha_basin.geojson')
     if (Object.hasOwn(geography,url)) return publicFile('snapshot/map/'+geography[url])
     if (value.startsWith('/assets/source/')) return address.href+value.slice(1)
     return value
@@ -189,10 +195,16 @@ async function route(url, method, body, signal) {
   if (staticApis.has(key)) return apiFile(key,signal)
   if (key==='remote-sensing') return originalFetch(new URL('remote-sensing/manifest.json',address),{signal})
   if (key==='health') return json({ok:true,service:'jinsha-workbench',engine:'browser',mode:'browser-workspace'})
+  if (params.get('detail')==='display' && (key==='layers/basin'||key==='layers/river-network')) {
+    return json(unpackNetwork(await read('map/display/'+key.slice('layers/'.length)+'.json')))
+  }
   if (Object.hasOwn(geography,url.pathname)) return originalFetch(new URL('map/'+geography[url.pathname],dataRoot),{signal})
   if (key==='ecology/options') return json(await ecologyOptions(sourceData))
   if (key==='ecology/history'){
+    const base=params.has('baseYear')?Number(params.get('baseYear')):null
+    if(base!==null&&!inStudyYear(base))return error('对照年份超出研究窗口',422)
     const {revision,overrides}=await workflow.snapshot()
+    if(revision===0)return json(await read('derived/ecology/years/'+(base??'previous')+'.json'))
     return json(await ecologyHistory(sourceData,params,revision,overrides))
   }
   if (key==='ecology/climate-reconciliation') return json(await climateReconciliation(sourceData))

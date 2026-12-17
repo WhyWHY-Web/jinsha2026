@@ -9,7 +9,7 @@ export let cached:Layers|undefined
 
 export async function loadNetwork(signal:AbortSignal):Promise<Layers> {
   const get=async (path:string)=>{
-    const response=await fetch('/api/layers/'+path,{signal})
+    const response=await fetch('/api/layers/'+path+'?detail=display',{signal})
     if(!response.ok)throw Error()
     return response.json()
   }

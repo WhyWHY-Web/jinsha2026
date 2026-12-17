@@ -695,7 +695,7 @@ export default function App() {
   <main className={'workbench workbench-status'+(special && !flood && !warning ? ' workbench-topic' : '')+(warning ? ' workbench-warning' : '')+(comparison && !special ? ' workbench-compare' : '')} data-scene={scene} data-board={dashboard?boardView.view:undefined} inert={helpOpen || agentOpen && agentTool==='correction'}>
     <header className="masthead">
       <div className="mast-brand"><MountainSnow size={27}/><div><h1>金沙江流域森林生态智能评估</h1><small>JINSHA · ECOLOGICAL INTELLIGENCE</small></div></div>
-    <nav className="scene-nav primary-navigation" aria-label="主导航">{navScenes.map(({id,name,purpose,icon:Icon},index)=><button type="button" key={id}
+    <nav className="scene-nav primary-navigation" aria-label="主导航">{navScenes.map(({id,name,purpose,icon:Icon},index)=><button type="button" key={id} data-scene-target={id}
       aria-pressed={sceneGroup(scene)===name} onClick={()=>openPrimary(id)} title={`${index+1} · ${purpose}`}><Icon size={19}/><span>{name}</span><kbd>{index+1}</kbd></button>)}</nav>
       <div className="mast-right">
         <div className="mast-actions">

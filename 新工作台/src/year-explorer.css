@@ -137,7 +137,9 @@
 .yr-trace button span{gap:3px}
 .yr-trace button svg{color:var(--muted)}
 .yr-trace button b{font-size:1.14em}
-.yr-trace .dashboard-echart{flex:1;min-height:0;position:relative;width:100%}
+.yr-spark{flex:1;min-height:0;cursor:crosshair;color:var(--ink);touch-action:pan-y pinch-zoom}
+.yr-spark svg{display:block;pointer-events:none;user-select:none}
+.yr-spark:focus-visible{outline:2px solid var(--teal);outline-offset:-2px}
 .yr-hash{font-size:13px;overflow-wrap:anywhere;padding-block:12px}
 .yr-actions{display:flex;flex-wrap:wrap;gap:8px}
 @media(min-width:1161px){

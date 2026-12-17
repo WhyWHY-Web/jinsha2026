@@ -1,4 +1,4 @@
-import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react'
+import {useEffect,useMemo,useRef,useState} from 'react'
 import {ArrowUpRight,ChartNoAxesCombined,ChevronLeft,ChevronRight,ClipboardList,Download,MapPinned,Maximize2,Minimize2,Pause,Play,TriangleAlert} from 'lucide-react'
 import {studyWindow,studyYears,windowLabel} from '../server/study-window.ts'
 import {assessPeriod,type PeriodAssessment as Summary,type PeriodScope} from '../server/period-assessment.ts'
@@ -12,10 +12,10 @@ import {StationCheck} from './AssessmentReview'
 import {annualCsv,annualLabels,modes,reading,valuesFor,type Mode,type YearRow} from './year-series'
 import {downloadText} from './assessment-export'
 import YearMap from './YearMap'
+import YearTraces from './YearTraces'
 import {PeriodAssessment,ScopePicker} from './PeriodAssessment'
 import './year-explorer.css'
 
-const YearTraces=lazy(()=>import('./YearTraces'))
 type Props={view:StudyView;change:ChangeView;map?:MapConfig;areas?:AreaInfo[]
   onAssess:()=>void;onMonitor:()=>void;onClimate:()=>void;onSample:(area:AreaInfo)=>void}
 const {to,from}=studyWindow
@@ -218,9 +218,7 @@ function Explorer({view,change,map,history,mode,onAssess,onMonitor,onClimate,onS
         <h3>年度序列</h3><span>{scope!=='station'&&'逐指标全期同站等权 · '}实线为当前年，虚线为对照年 · 图轴全期固定</span>
         {sample&&<button onClick={()=>onSample(sample)} title="切换到独立林格试验，事件年份与年度站点数据分开">查看{sample.name}林格<ArrowUpRight/></button>}
       </header>
-      <Suspense fallback={<p role="status">正在加载趋势图…</p>}>
-        <YearTraces history={history} summary={summary} year={year} metric={metric} select={select} seek={seek}/>
-      </Suspense>
+      <YearTraces history={history} summary={summary} year={year} metric={metric} select={select} seek={seek}/>
     </section>}
     {overview&&<PeriodAssessment summary={summary} station={s} choose={choose} locate={locate} close={()=>setOverview(false)}/>}
     {open&&<Modal title={s.name+' · '+year+' 年变化核查'} close={()=>show(false)}>

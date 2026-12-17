@@ -4,6 +4,14 @@ import {readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {gunzipSync} from 'node:zlib'
 import {inStudyYear,studyWindow,studyYears} from '../server/study-window.ts'
+import {unpackNetwork} from '../public-export/display-network.js'
+
+function compareGeometry(source,display){
+  assert.equal(source.length,display.length,'incorrect public map vertex or ring count')
+  if(typeof source[0]==='number'){
+    for(const [i,n] of source.entries())assert.ok(Math.abs(n-display[i])<=.000000501,'public map rounding')
+  }else source.forEach((part,i)=>compareGeometry(part,display[i]))
+}
 
 function year(y,at){
   if(!inStudyYear(Number(y)))throw Error(at+' carries a year outside the study period: '+y)
@@ -80,7 +88,33 @@ export async function auditRelease(root,{web=false}={}){
     archives[manifest.id]=manifest.rows
   }
   if(web){
+    for(const layer of ['basin','river-network']){
+      const full=await read('map/'+layer+'.geojson')
+      if(layer==='basin')assert.deepEqual(full,await read('source/basin/jinsha_basin.geojson'))
+      const display=unpackNetwork(await read('map/display/'+layer+'.json'))
+      assert.equal(full.features.length,display.features.length,layer)
+      for(const [i,{properties,geometry}] of full.features.entries()){
+        const item=display.features[i]
+        assert.equal(properties.HYBAS_ID,item.properties.HYBAS_ID)
+        assert.equal(properties.role,item.properties.role)
+        assert.equal(geometry.type,item.geometry.type)
+        compareGeometry(geometry.coordinates,item.geometry.coordinates)
+      }
+    }
     const dashboard=await read('api/dashboard.json')
+    const stationIds=stationList.map(s=>s.id).sort()
+    for(const base of ['previous',...studyYears]){
+      const file='derived/ecology/years/'+base+'.json',history=await read(file)
+      observations(history,file)
+      assert.equal(history.revision,0,'personal edits in annual snapshot')
+      assert.deepEqual(history.stations.map(s=>s.id).sort(),stationIds)
+      assert.deepEqual(history.frames.map(frame=>frame.year),studyYears)
+      for(const [i,frame] of history.frames.entries()){
+        assert.equal(frame.before,base==='previous'?(studyYears[i-1]??null):base)
+        assert.deepEqual(frame.points.map(p=>p.id).sort(),stationIds)
+        assert.match(frame.sha256,/^[a-f0-9]{64}$/)
+      }
+    }
     assert.deepEqual(dashboard.studyWindow,studyWindow)
     assert.deepEqual(span(dashboard.climate),studyYears)
     observations(dashboard,'dashboard')

@@ -44,6 +44,15 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
   const [managementTab,setTab]=useState<(typeof managementTabs)[number]['id']>(()=>managementTabs.find(tab=>tab.id===selectedTab)?.id ?? 'sources')
   const modelToggle=useRef<HTMLButtonElement>(null)
   const [modelOpen,setModelOpen]=useState(false)
+  // A collapsed phone panel should not initialize WebGL or request terrain.
+  const [collapsedLayout,setCollapsedLayout]=useState(()=>matchMedia('(max-width:800px)').matches)
+  useEffect(()=>{
+    const small=matchMedia('(max-width:800px)')
+    const sync=()=>setCollapsedLayout(small.matches)
+    small.addEventListener('change',sync)
+    sync()
+    return ()=>small.removeEventListener('change',sync)
+  },[])
   function revealModel() {
     const toggle=modelToggle.current
     if(!toggle?.offsetWidth)return
@@ -148,7 +157,7 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
       <button type="button" className="research-model-toggle" ref={modelToggle} aria-expanded={modelOpen} aria-controls="research-model-canvas" onClick={()=>setModelOpen(!modelOpen)}>
         <Layers3 size={18}/>{modelOpen?'收起':'展开'}三维模型<ChevronDown size={18}/>
       </button>
-      <div id="research-model-canvas" className="research-model-canvas">{mapView}</div>
+      <div id="research-model-canvas" className="research-model-canvas">{(!collapsedLayout||modelOpen)&&mapView}</div>
       {mapControls}
       <p>当前选区、研究站点和图层与其他工作区同步。点选模型中的站点后，可返回态势、监测或生态评估继续分析。</p>
     </aside>}

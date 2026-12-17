@@ -39,7 +39,10 @@ export function message(e:unknown):JobError{
   return {message:'研究资料暂不可用'}
 }
 export async function readRecovery<T>(url:string,signal?:AbortSignal,body?:unknown):Promise<T>{
-  const timeout=AbortSignal.timeout(15000)
+  // A public read may wait on shared snapshot downloads. Keep mutations and
+  // local API calls on their original deadline and retain per-view cancellation.
+  const publicRead=!body&&document.documentElement.dataset.jinshaMode==='public'
+  const timeout=AbortSignal.timeout(publicRead?45000:15000)
   const response=await fetch(url,{signal:signal?AbortSignal.any([signal,timeout]):timeout,
     ...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})})
   const data=await response.json().catch(()=>null)

@@ -98,6 +98,37 @@ try {
   await context.route('https://**/*',route=>route.abort())
   const attach=target=>{target.setDefaultTimeout(25000);target.on('pageerror',error=>report.errors.push(error.stack ?? error.message));return target}
   page=attach(await context.newPage())
+  await open(page,'')
+  await page.locator('.yr-spark').first().waitFor()
+  await page.locator('.yr-support').filter({hasText:'7 / 27'}).waitFor()
+  const initial=await page.evaluate(()=>performance.getEntriesByType('resource').map(r=>r.name))
+  assert.ok(initial.some(url=>url.endsWith('/derived/ecology/years/2015.json')))
+  assert.deepEqual(initial.filter(url=>/snapshot\/source\/|\/DashboardChart-|\/vendor-maplibre/.test(url)),[])
+  const {version,warm}=report.release.siteCache
+  const cacheName='jinsha-ui:'+report.origin+':'+version
+  await page.waitForFunction(()=>!!navigator.serviceWorker.controller)
+  const cached=await page.evaluate(async ([name,count])=>{
+    const cache=await caches.open(name),end=performance.now()+25000
+    let keys=await cache.keys()
+    while(keys.length<count&&performance.now()<end){
+      await new Promise(done=>setTimeout(done,100))
+      keys=await cache.keys()
+    }
+    return keys.map(req=>req.url)
+  },[cacheName,warm])
+  assert.ok(cached.length>=warm,'preloaded '+cached.length+' / '+warm)
+  for(const path of ['index.html','snapshot/derived/ecology/years/2015.json','snapshot/recovery/holdouts.json'])
+    assert.ok(cached.includes(report.origin+path),path)
+  assert.ok(cached.every(url=>url.startsWith(report.origin)&&!/[?]|\/api\/live\/|\/archives\/|\/reviews\/|RELEASE\.json/.test(url)))
+  assert.equal((await page.reload({waitUntil:'domcontentloaded'})).fromServiceWorker(),true)
+  await page.locator('.yr-spark').first().waitFor()
+  assert.equal(await page.locator('.yr-rows tbody tr').count(),20)
+  const annualEndpoint='/api/ecology/history?baseYear=2015'
+  const stationRain=history=>history.frames.at(-1).points.find(p=>p.id==='shigu').values.precip
+  const unedited=await read(page,annualEndpoint)
+  assert.equal(unedited.revision,0)
+  assert.notEqual(stationRain(unedited),draft.value)
+  report.checks.push('Direct annual entry skips the raw climate archive and full chart library. A versioned worker reopens the annual page from cache without archiving live or personal data.')
   await open(page,'scene=methods&dataTab=sources&scope=station:shigu&station=shigu&year=2025')
   const baseline=await read(page,endpoint),baselinePair=await read(page,pairedEndpoint)
   assert.equal(await verifyAssessment(baseline),true)
@@ -118,6 +149,9 @@ try {
   await editor.getByRole('button',{name:'确认写入',exact:true}).click()
   await editor.getByRole('status').filter({hasText:'已记录修正'}).waitFor()
   let changed=await read(page,endpoint)
+  const editedHistory=await read(page,annualEndpoint)
+  assert.equal(editedHistory.revision,1)
+  assert.equal(stationRain(editedHistory),draft.value,'browser amendments supersede precomputed annual frames')
   assert.equal(changed.stations[0].inputs.precip,913)
   assert.equal(changed.stations[0].inputs.climate.precip.correction.source,draft.source)
   assert.notEqual(changed.run.sha256,baseline.run.sha256)

@@ -1,4 +1,4 @@
-const dataRoot = new URL('../snapshot/', import.meta.url)
+const dataRoot = new URL(/* @vite-ignore */ '../snapshot/', import.meta.url)
 const transport = window.fetch.bind(window)
 const cached = new Map()
 // Browsing many trials should not retain every raw cell and validation table.
@@ -26,7 +26,7 @@ export async function readFile(path) {
     if (cache === recoveryFiles && cache.size >= 40) cache.delete(cache.keys().next().value)
     // Independent deadline for the shared transport. Individual callers may
     // stop waiting without aborting another view's copy of the same request.
-    const response = transport(target,{signal:AbortSignal.timeout(cache===recoveryFiles?14000:30000)}).then(async result => {
+    const response = transport(target,{signal:AbortSignal.timeout(35000)}).then(async result => {
       if (!result.ok) throw Object.assign(new Error('读取档案失败'), {
         code:result.status===404?'ENOENT':'ARCHIVE_HTTP',status:result.status
       })

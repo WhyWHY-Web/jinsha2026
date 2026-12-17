@@ -1,5 +1,8 @@
 import {exportRecovery} from '../server/recovery.ts'
-import {climateYears,studyWindow,windowId} from '../server/study-window.ts'
+import {climateYears,studyWindow,studyYears,windowId} from '../server/study-window.ts'
+import {ecologyHistory} from '../server/assessment-history.ts'
+import {packNetwork} from '../public-export/display-network.js'
+import {buildSiteCache,pageHints} from './site_cache.mjs'
 import {readRainReference} from '../server/rain-reference.ts'
 import {releaseArchives} from '../server/archives.ts'
 import {loadRseiSupport} from '../server/ecology.ts'
@@ -14,6 +17,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { agentSourceFiles } from '../server/agent-sources.ts'
 import { forecastSummary } from '../server/forecast-model.ts'
+import { build as bundle } from 'vite'
 
 const workbench = fileURLToPath(new URL('../',import.meta.url))
 const { values } = parseArgs({options:{output:{type:'string'},origin:{type:'string'},source:{type:'string'}}})
@@ -107,13 +111,31 @@ async function compileUi() {
   const vite=join(workbench,'node_modules','vite','bin','vite.js')
   const build=spawnSync(process.execPath,[vite,'build','--base','./','--outDir',output],{cwd:workbench,stdio:'inherit'})
   if (build.status!==0) throw new Error('Vite public build failed')
+}
+
+async function startPublicSite(){
   const path=join(output,'index.html')
   const markup=await readFile(path,'utf8')
   const script=/<script\b[^>]*type="module"[^>]*src="([^"]+)"[^>]*><\/script>/u.exec(markup)
   if (!script || !script[1].startsWith('./assets/')) throw new Error('Public app needs a relative generated entry URL')
-  const start=`document.documentElement.dataset.jinshaMode = 'public';\nawait import('./public-api.js');\nawait import(${JSON.stringify('../'+script[1].slice(2))});\n`
-  await save(join(runtime,'start.js'),start)
-  await writeFile(path,markup.replace(script[0],'<script type="module" src="./runtime/start.js"></script>'))
+  // Collapse the public API's module waterfall. Fetch the UI concurrently but
+  // execute it only once the read-only transport has been installed.
+  const [result]=await bundle({configFile:false,publicDir:false,base:'./',build:{
+    target:'es2022',write:false,lib:{entry:join(runtime,'public-api.js'),formats:['es'],fileName:'service'},
+    rolldownOptions:{output:{codeSplitting:false,minify:true}},
+  }})
+  const [service]=result.output
+  if(result.output.length!==1||!service.isEntry||service.imports.length)throw Error('Public API must be self-contained')
+  const start=[
+    "document.documentElement.dataset.jinshaMode='public';",service.code,
+    'await import('+JSON.stringify('../'+script[1].slice(2))+');',
+  ].join('\n')
+  const name='start-'+createHash('sha256').update(start).digest('hex').slice(0,16)+'.js'
+  await save(join(runtime,name),start)
+  const boot='<link rel="modulepreload" crossorigin href="'+script[1]+'">\n    <script type="module" src="./runtime/'+name+'"></script>'
+  const hints=await pageHints(output)
+  await writeFile(path,markup.replace(script[0],boot).replace('</head>',hints+'\n  </head>'))
+  return 'runtime/'+name
 }
 
 if (await exists(output)) {
@@ -157,7 +179,9 @@ await Promise.all([
       .map(source=>({...source,nextCheckAt:null,state:source.state==='fresh'?'offline':source.state}))})})(),
   ...['basin','river-network',...(publicMap.expandedRiverUrl?['expanded-rivers']:[])].map(async name=>{
     const route='layers/'+name+(name==='expanded-rivers'?'?detail=major':'')
-    await saveJson('map/'+name+'.geojson',await endpoint(route))
+    const layer=await endpoint(route)
+    await saveJson('map/'+name+'.geojson',layer)
+    if(name!=='expanded-rivers')await saveJson('map/display/'+name+'.json',packNetwork(layer))
   }),
   loadRseiSupport(data).then(value=>saveJson('derived/ecology/rsei-support.json',value)),
   copyFile(join(data,'scientific','profiles.json'),'snapshot','derived','scientific','profiles.json'),
@@ -169,7 +193,16 @@ const projected=await sourceProjection(source)
 await Promise.all(Object.entries(projected).map(([file,value])=>saveJson('source/'+file,value)))
 await saveJson('source/rain-reference.json',await readRainReference(projected['stations.json'].stations))
 
-for (const name of ['public-api.js','recovery-reader.js','snapshot-io.js','browser-state.js','browser-workflow.js','browser-records.js']) await copyFile(join(workbench,'public-export',name),'runtime',name)
+// Build clean comparison frames directly from the archives, never the local
+// service's personal revision history. Only the selected reference is fetched.
+for(const base of ['previous',...studyYears]){
+  const params=new URLSearchParams()
+  if(base!=='previous')params.set('baseYear',String(base))
+  const history=await ecologyHistory(source,params,0,()=>({}))
+  await saveJson('derived/ecology/years/'+base+'.json',history)
+}
+
+for (const name of ['public-api.js','recovery-reader.js','snapshot-io.js','display-network.js','site-cache.js','browser-state.js','browser-workflow.js','browser-records.js']) await copyFile(join(workbench,'public-export',name),'runtime',name)
 const browserIo = [['node:fs/promises','./snapshot-io.js'],['node:path','./snapshot-io.js']]
 await browserModule('study-window',[])
 await browserModule('recovery-common',[])
@@ -194,6 +227,7 @@ await browserModule('agent',[
   ['./agent-study.ts','./agent-study.js'],['./ecology.ts','./ecology.js'],['./scientific.ts','./scientific.js'],['./workflow.ts','./snapshot-io.js'],['./agent-knowledge.ts','./agent-knowledge.js'],
   [/process\.env\.JINSHA_AGENT_MODEL\s*\?\?\s*"[^"]+"/g,'"off"'],
 ])
+const boot=await startPublicSite()
 await save(join(output,'.nojekyll'),'')
 const sourceFiles=['package.json','package-lock.json','scripts/export_web.mjs','scripts/project_release.mjs','server/archives.ts','server/evidence.ts','server/ecology.ts','server/assessment-integrity.ts','server/agent.ts','server/agent-knowledge.ts','server/agent-sources.ts','server/forecast-model.ts',
   'server/workflow-core.ts','server/field-core.ts','server/observation-csv.ts','server/climate-review-core.ts','server/climate-review-types.ts',
@@ -202,16 +236,18 @@ const sourceFiles=['package.json','package-lock.json','scripts/export_web.mjs','
 sourceFiles.push('server/assessment-review.ts','server/rain-reference.ts','public/remote-sensing/manifest.json','data/recovery/manifest.json','server/study-window.ts','server/agent-study.ts','server/annual-study.ts','scripts/recovery_grid.py','scripts/fetch_recovery.py',
   ...(await readdir(join(workbench,'server'))).filter(f=>/^recovery.*\.ts$/.test(f)).map(f=>'server/'+f))
 sourceFiles.push('server/assessment-history.ts','server/period-assessment.ts','server/year-types.ts',...(await readdir(join(workbench,'public','nearby','v1'))).map(file=>'public/nearby/v1/'+file))
-sourceFiles.push('scripts/release_audit.mjs')
+sourceFiles.push('scripts/release_audit.mjs','scripts/site_cache.mjs','index.html','vite.config.ts')
 const sourceHashes=Object.fromEntries(await Promise.all(sourceFiles.map(async file=>[file,createHash('sha256').update(await readFile(join(workbench,file))).digest('hex')])))
 const commit=spawnSync('git',['rev-parse','HEAD'],{cwd:workbench,encoding:'utf8'})
 const recovery=await exportRecovery(data,saveJson,commit.status===0?commit.stdout.trim():null)
 console.log('Verified independent forest outcomes:',recovery)
 const audit=await auditRelease(snapshot,{web:true})
+const siteCache=await buildSiteCache(output,boot)
+console.log('Versioned public cache:',siteCache)
 console.log('Verified study years in published tables and compressed archives:',audit)
 const status=spawnSync('git',['status','--porcelain','--','.'],{cwd:workbench,encoding:'utf8'})
 await save(join(output,'RELEASE.json'),JSON.stringify({product:'金沙江生态研究工作台',studyWindow,windowId,recovery,version:(await readJson(join(workbench,'package.json'))).version,
-  mode:'browser-workspace',audit,builtAt:new Date().toISOString(),gitCommit:commit.status===0?commit.stdout.trim():null,
+  mode:'browser-workspace',audit,siteCache,builtAt:new Date().toISOString(),gitCommit:commit.status===0?commit.stdout.trim():null,
   sourceDirty:status.status===0?Boolean(status.stdout.trim()):null,sourceHashes},null,2))
 await save(join(output,'SOURCES.txt'),['Satellite base: NASA EOSDIS GIBS, BlueMarble_ShadedRelief_Bathymetry (Visible Earth).',
   'Coverage: 97.6 E to 105.4 E; 25.9 N to 32.5 N. WMS Web Mercator subset; feathered edges.',

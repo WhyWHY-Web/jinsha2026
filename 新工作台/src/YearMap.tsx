@@ -29,7 +29,7 @@ export default function YearMap(props:Props){
   useEffect(()=>{
     if(failed||layers)return
     const stop=new AbortController()
-    loadNetwork(AbortSignal.any([stop.signal,AbortSignal.timeout(20000)]))
+    loadNetwork(AbortSignal.any([stop.signal,AbortSignal.timeout(40000)]))
       .then(l=>{if(!stop.signal.aborted)setLayers(l)}).catch(()=>{if(!stop.signal.aborted)fail(true)})
     return ()=>stop.abort()
   },[failed,layers])

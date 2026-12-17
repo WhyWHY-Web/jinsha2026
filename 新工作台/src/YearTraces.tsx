@@ -1,55 +1,103 @@
-import {axisInk,cursorInk,gridLine,tooltipStyle} from './chart-palette.ts'
-import {useMemo} from 'react'
-import type {EChartsOption} from 'echarts'
-import {DashboardChart} from './DashboardChart'
+import {useLayoutEffect,useMemo,useRef,useState,type KeyboardEvent} from 'react'
+import {ArrowUpRight} from 'lucide-react'
 import type {EcologyHistory,YearMetric} from '../server/year-types.ts'
 import type {PeriodAssessment} from '../server/period-assessment.ts'
+import {axisInk,cursorInk,gridLine} from './chart-palette'
 import {annualLabels,reading} from './year-series'
-import {ArrowUpRight} from 'lucide-react'
 
 type Props={history:EcologyHistory;summary:PeriodAssessment;year:number;metric:YearMetric;select:(m:YearMetric)=>void;seek:(y:number)=>void}
-function Trace({history,summary,year,metric,select,seek,current}:{current:YearMetric}&Props){
-  const {name,unit,color}=annualLabels[metric]
-  const frames=history.frames
+type Cursor={preview?:number;point:(index?:number)=>void}
+
+// Keep the domain fixed as the station and playback year change. A single
+// station uses the range of all stations, aggregated views use their own series.
+function limits({frames}:EcologyHistory,summary:PeriodAssessment,metric:YearMetric){
   const {series,n}=summary.metrics.find(m=>m.metric===metric)!
-  const i=frames.findIndex(f=>f.year===year)
-  const before=frames.findIndex(f=>f.year===frames[i].before)
-  const option=useMemo<EChartsOption>(()=>{
-    const labels={color:axisInk,fontSize:12,hideOverlap:true}
-    const average=summary.scope!=='station'
-    const domain=average?series.filter((v):v is number=>v!==null):frames.flatMap(f=>f.points.flatMap(p=>p.values[metric]===null?[]:[p.values[metric]]))
-    const step=(average?{ndvi:.02,precip:250,temp:1,eei:1,risk:1,water:50,carbon:1}:{ndvi:.1,precip:250,temp:5,eei:5,risk:5,water:250,carbon:10})[metric]
-    const min=metric==='precip'||!domain.length?0:Math.floor(Math.min(...domain)/step)*step
-    const max=domain.length?Math.max(min+step,Math.ceil(Math.max(...domain)/step)*step):step
-    const rain=metric==='precip'
-    return {animation:false,aria:{enabled:true},
-      tooltip:{...tooltipStyle,trigger:'axis',confine:true,renderMode:'richText',valueFormatter:v=>reading(metric,v as number|null)+' '+unit},
-      grid:{left:metric==='precip'||metric==='water'?42:35,right:18,bottom:26,top:12},
-      xAxis:{type:'category',data:frames.map(f=>String(f.year)),axisLabel:{...labels,interval:4,showMaxLabel:true},
-        axisTick:{show:false},axisLine:{show:false},boundaryGap:true},
-      yAxis:{type:'value',min,max,interval:(max-min)/2,axisLabel:labels,splitLine:{lineStyle:{color:gridLine,type:'dashed'}}},
-      series:[{type:rain?'bar':'line',name:name+(unit?' · '+unit:''),showSymbol:true,connectNulls:false,symbol:'circle',symbolSize:5,
-        itemStyle:{color},barMaxWidth:18,lineStyle:{width:2,color},areaStyle:rain?undefined:{color,opacity:.09},
-        data:series.map((v,k)=>v===null?null:({value:v,symbolSize:k===i?9:5,
-          itemStyle:{color:k===i?cursorInk:color,opacity:rain&&k!==i?.78:1}})),
-        markLine:{silent:true,symbol:'none',label:{show:false},data:[
-          {xAxis:i,lineStyle:{color:cursorInk,type:'solid',width:1.4}},
-          ...(before>=0&&before!==i?[{xAxis:before,lineStyle:{color:'#b9c5dd',type:'dashed' as const}}]:[])
-        ]}
-      }]}
-  },[frames,i,before,series,metric,summary.scope])
+  const station=summary.scope==='station'
+  const values=station?frames.flatMap(f=>f.points.map(p=>p.values[metric])):series
+  const domain=values.filter((v):v is number=>v!==null)
+  const step=station?{ndvi:.1,precip:250,temp:5,eei:5,risk:5,water:250,carbon:10}[metric]
+    :{ndvi:.02,precip:250,temp:1,eei:1,risk:1,water:50,carbon:1}[metric]
+  const low=metric==='precip'||!domain.length?0:Math.floor(Math.min(...domain)/step)*step
+  const high=domain.length?Math.max(low+step,Math.ceil(Math.max(...domain)/step)*step):step
+  return {low,high,series,n}
+}
+
+function Trace({history,summary,year,metric,select,seek,current,preview,point}:Props&Cursor&{current:YearMetric}){
+  const {name,unit,color}=annualLabels[metric]
+  const {frames}=history
+  const {low,high,series,n}=useMemo(()=>limits(history,summary,metric),[history,summary,metric])
+  const active=frames.findIndex(f=>f.year===year)
+  const before=frames.findIndex(f=>f.year===frames[active].before)
+  const focus=preview??active
+  const host=useRef<HTMLDivElement>(null)
+  const [{width,height},resize]=useState({width:300,height:100})
+  useLayoutEffect(()=>{
+    const node=host.current!
+    const measure=()=>resize({width:node.clientWidth,height:node.clientHeight})
+    measure()
+    const observer=new ResizeObserver(measure)
+    observer.observe(node)
+    return ()=>observer.disconnect()
+  },[])
+
+  const ticks=[low,(low+high)/2,high].map(t=>String(+t.toFixed(3)))
+  const left=Math.max(35,Math.max(...ticks.map(t=>t.length))*7+9)
+  const right=width-17,bottom=height-24,top=11
+  const stride=(right-left)/frames.length
+  const x=(index:number)=>left+stride*(index+.5)
+  const y=(v:number)=>bottom-(v-low)/(high-low)*(bottom-top)
+  const last=frames.length-1
+  const clamp=(i:number)=>Math.min(last,Math.max(0,i))
+  const pick=(clientX:number)=>clamp(Math.floor((clientX-host.current!.getBoundingClientRect().left-left)/stride))
+  const move=(i:number)=>{point();seek(frames[clamp(i)].year)}
+  const key=(e:KeyboardEvent)=>{
+    const steps:Record<string,number>={Home:0,End:last,ArrowLeft:active-1,ArrowDown:active-1,ArrowRight:active+1,ArrowUp:active+1}
+    if(!Object.hasOwn(steps,e.key))return
+    e.preventDefault()
+    move(steps[e.key])
+  }
+  const bar=Math.min(18,stride*.7)
+  const tick=(i:number)=>i===0||i===last||i===Math.floor(last/2)
   return <section className="yr-trace" data-selected={current===metric}>
     <button onClick={()=>select(metric)} title="在地图上查看该指标" aria-pressed={current===metric}>
       <span>{name}{n!==summary.stations.length?' · '+n+' 站':metric==='ndvi'?' · NDVI':''}<ArrowUpRight/></span>
-      <b style={{color}}>{reading(metric,series[i])} <small>{unit}</small></b>
+      <b style={{color}}>{reading(metric,series[focus])} <small>{unit}</small></b>
     </button>
-    <DashboardChart label={summary.name+' '+n+' 站 '+name+'年度值，'+frames.map((f,k)=>f.year+' 年 '+reading(metric,series[k])).join('，')}
-      option={option} onAxisPick={k=>{if(frames[k])seek(frames[k].year)}}/>
+    <div ref={host} className="yr-spark" role="slider" tabIndex={0} aria-label={summary.name+' '+n+' 站 '+name+'回放年份'}
+      aria-valuemin={frames[0].year} aria-valuemax={frames[last].year} aria-valuenow={year}
+      aria-valuetext={year+' 年 '+reading(metric,series[active])+unit} onKeyDown={key}
+      onPointerMove={e=>{if(e.pointerType!=='touch')point(pick(e.clientX))}} onPointerLeave={()=>point()}
+      onClick={e=>move(pick(e.clientX))}>
+      <svg width="100%" height="100%" aria-hidden="true" fontSize="12" fill={axisInk}>
+        {ticks.map((label,k)=>{
+          const pos=bottom-k*(bottom-top)/2
+          return <g key={k}><line x1={left} x2={right} y1={pos} y2={pos} stroke={gridLine} strokeDasharray="3 3"/>
+            <text x={left-6} y={pos+4} textAnchor="end">{label}</text></g>
+        })}
+        {before>=0&&before!==active&&<line x1={x(before)} x2={x(before)} y1={top} y2={bottom} stroke={axisInk} strokeDasharray="4 3"/>}
+        <line x1={x(active)} x2={x(active)} y1={top} y2={bottom} stroke={cursorInk} strokeWidth="1.5"/>
+        {metric!=='precip'&&<path d={series.map((v,i)=>v===null?'':(i&&series[i-1]!==null?'L':'M')+x(i)+' '+y(v)).join(' ')}
+          stroke={color} strokeWidth="2" fill="none"/>}
+        {frames.map(({year:label},i)=>{
+          const v=series[i],ink=active===i?cursorInk:color
+          return <g key={label}>
+            {v!==null&&(metric==='precip'
+              ?<rect x={x(i)-bar/2} y={y(v)} width={bar} height={bottom-y(v)} fill={ink} opacity={i===focus||i===active?1:.76}/>
+              :<circle cx={x(i)} cy={y(v)} r={i===focus||i===active?4.3:2.5} fill={ink}/>)}
+            {tick(i)&&(preview===undefined||Math.abs(x(i)-x(preview))>34)&&<text x={x(i)} y={height-6} textAnchor="middle">{label}</text>}
+          </g>
+        })}
+        {preview!==undefined&&<g><line x1={x(focus)} x2={x(focus)} y1={top} y2={bottom} stroke="currentColor"/>
+          <text x={x(focus)} y={height-6} textAnchor="middle" fontWeight="bold" fill="currentColor">{frames[focus].year}</text></g>}
+      </svg>
+    </div>
   </section>
 }
 
 export default function YearTraces(props:Props){
+  const [preview,point]=useState<number>()
   const metrics:YearMetric[]=['ndvi','precip','temp','eei']
   if(!metrics.includes(props.metric))metrics[3]=props.metric
-  return <div className="yr-traces">{metrics.map(m=><Trace key={m} {...props} metric={m} current={props.metric}/>)}</div>
+  return <div className="yr-traces">{metrics.map(m=><Trace key={m} {...props} metric={m} current={props.metric}
+    preview={preview} point={point}/>)}</div>
 }
