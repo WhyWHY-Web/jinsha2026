@@ -52,7 +52,10 @@ export function scaleFor(metric:YearMetric,mode:Mode){
 }
 export function annualCsv(data:EcologyHistory,mode:Mode){
   const header=['模型','修订版','站号','站名','经度','纬度','年份','核查对照年','地图口径',
-    ...mapMetrics.flatMap(m=>[annualLabels[m].name+' '+annualLabels[m].unit,'同站差值 '+annualLabels[m].short]),
+    ...mapMetrics.flatMap(m=>{
+      const {name,unit,short}=annualLabels[m]
+      return [!unit||name.endsWith(unit)?name:name+' '+unit,'同站差值 '+short]
+    }),
     '核查状态','说明','邻近 CHIRPS','距离 km','CHIRPS SHA-256','年度评估 SHA-256']
   const rows=data.frames.flatMap(frame=>{
     const before=data.frames.find(r=>r.year===frame.before)
@@ -71,11 +74,13 @@ export function annualCsv(data:EcologyHistory,mode:Mode){
   return '\uFEFF'+[header,...rows].map(r=>r.map(csvField).join(',')).join('\r\n')
 }
 export function periodCsv(summary:PeriodAssessment){
+  // Match the precision of period differences without rounding inputs to the analysis.
+  const meanValue=(value:number|null)=>value===null?null:Number(value.toFixed(9))
   const headings=['统计范围','指标','单位','来源与限制','等权站数','可比站号','年份','年度均值','首尾年差','前三年均值','后三年均值',
     '三年均值差','方向相反','最大年际变化结束年','最大年际变化','模型','修订版','年度评估 SHA-256']
   const rows=summary.metrics.flatMap(m=>summary.years.map((year,i)=>{
     const meta=annualLabels[m.metric]
-    return [summary.name,meta.name,meta.unit,meta.source,m.n,m.ids.join('|'),year.year,m.series[i],m.delta,m.early,m.late,m.stage,
+    return [summary.name,meta.name,meta.unit,meta.source,m.n,m.ids.join('|'),year.year,meanValue(m.series[i]),m.delta,meanValue(m.early),meanValue(m.late),m.stage,
       m.n?m.opposite?'是':'否':'缺测',m.peak?.year,m.peak?.delta,summary.method,summary.revision,year.sha256]
   }))
   return '\uFEFF'+[headings,...rows].map(row=>row.map(csvField).join(',')).join('\r\n')
