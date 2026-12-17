@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { Check, Database, Download, Filter, Layers3, Leaf, LockKeyhole, MapPin, RefreshCw, Search, SlidersHorizontal, UnlockKeyhole, X } from 'lucide-react'
 import type { Dashboard, Point, Series, Station, StationMark } from './data'
 import type { LiveStatus, ObservationSnapshot } from '../server/live-types'
-import { dateTime, freshnessNames, type useLiveStatus } from './live-state'
+import { dateTime, freshnessNames, isPublishedSnapshot, useReadRetry, type useLiveStatus } from './live-state'
 import { TrendChart } from './TrendChart'
 import { NdviHistory } from './NdviHistory'
 import { csvField, downloadText } from './assessment-export'
@@ -44,7 +44,6 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,onYear
   const [series,setSeries]=useState<{id:string;metric:ProjectMetric;data:Series}|null>(null)
   const [observationsBusy,setObservationsBusy]=useState(true),[observationsError,setObservationsError]=useState('')
   const [layerBusy,setLayerBusy]=useState(true),[layerError,setLayerError]=useState('')
-  const [retry,setRetry]=useState(0)
   const [locked,setLocked]=useState<{status:LiveStatus|null;data:Dashboard;at:string}|null>(null)
   const [tab,setTab]=useState(initial.tab)
   const [flat,setFlat]=useState(initial.flat),[borders,setBorders]=useState(initial.borders)
@@ -57,6 +56,7 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,onYear
   const [focusTick,setFocusTick]=useState(0),[bbox,setBbox]=useState(initial.bbox),[drawing,setDrawing]=useState(false)
   const [comparisonDate,setComparisonDate]=useState(initial.comparisonDate)
   const currentData=locked?.data ?? data, status=locked?locked.status:live.status
+  const snapshot=isPublishedSnapshot(status)
   const version=statusVersion(live.status)
   const observationsVersion=live.status?.sources.find(source=>source.id==='ghcn')?.contentHash
   const newVersion=Boolean(locked && statusVersion(locked.status)!==version)
@@ -66,6 +66,7 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,onYear
   const lockBusy=!locked && (layerBusy || observationsBusy)
   const error=[observationsError,layerError && meta.name+layerError].filter(Boolean).join('；')
   const hasSeries=['ndvi','temperature','precipitation','evapotranspiration'].includes(projectMetric)
+  const [retry,retryReads]=useReadRetry(!!error && !locked)
   useEffect(()=>{
     const url=writeMonitoringQuery({network,element,projectMetric,search,zone,quality,station:selectedId,year,tab,flat,borders,bbox,comparisonDate,model,...mapCamera},new URL(window.location.href))
     if(url.href!==window.location.href)window.history.replaceState(null,'',url)
@@ -178,16 +179,16 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,onYear
       <div className="monitor-context-title"><h2>监测检索与指标对比</h2></div>
       <div className="monitor-context-actions"><button type="button" className={locked?'is-locked':'is-following'} disabled={lockBusy} onClick={()=>locked?setLocked(null):setLocked({status:live.status,data,at:new Date().toISOString()})}>{locked?<LockKeyhole size={16}/>:<RefreshCw size={16}/>} {locked?'已锁定当前快照':'跟随最新'}</button><button type="button" onClick={exportRows} disabled={busy || !rows.length}><Download size={16}/>导出明细</button></div>
     </header>
-    <details className="monitor-source-details"><summary>资料状态与更新说明{live.error?' · 连接中断':status?.mode==='snapshot'?' · 发布快照':' · 历史档案与近期观测分开显示'}</summary><p>{status?.sources.find(source=>source.id==='ghcn')?.detail} 年度指标按实际资料年份展示，固定背景不随年份变化。</p></details>
+    <details className="monitor-source-details"><summary>资料状态与更新说明{live.error?' · 连接中断':snapshot?' · 发布快照':' · 历史档案与近期观测分开显示'}</summary><p>{status?.sources.find(source=>source.id==='ghcn')?.detail} 年度指标按实际资料年份展示，固定背景不随年份变化。</p></details>
     {locked && <div className="monitor-banner" role="status"><LockKeyhole size={16}/><span>{newVersion?'有新资料版本。当前仍显示锁定的浏览器快照。':'当前数据已冻结于本浏览器，刷新页面后需重新锁定。'} 锁定于 {dateTime(locked.at)}</span><button type="button" onClick={()=>setLocked(null)}><UnlockKeyhole size={15}/>跟随最新</button></div>}
-    {(error || live.error) && <div className="monitor-banner monitor-error" role="alert">{error || live.error}<button type="button" onClick={()=>{setRetry(value=>value+1);live.refresh()}} disabled={Boolean(locked)}>重试读取</button></div>}
+    {(error || live.error) && <div className="monitor-banner monitor-error" role="alert">{error || live.error}<button type="button" onClick={()=>{retryReads();live.refresh()}} disabled={Boolean(locked)}>重试读取</button></div>}
     <div className="monitor-filters">
-      <label>站网<select aria-label="站网" value={network} onChange={event=>changeNetwork(event.target.value as 'project'|'noaa')}><option value="project">项目研究站 · {currentData.stations.length}</option><option value="noaa">NOAA 气象站 · {observations?.stations.length ?? '读取中'}</option></select></label>
+      <label>站网<select aria-label="站网" value={network} onChange={event=>changeNetwork(event.target.value as 'project'|'noaa')}><option value="project">项目研究站 · {currentData.stations.length}</option><option value="noaa">NOAA 气象站 · {observations?.stations.length ?? (observationsBusy?'读取中':observationsError?'暂不可用':'暂无资料')}</option></select></label>
       <label>研究范围<select value={zone} disabled={network==='noaa'} onChange={event=>{setZone(event.target.value);setSelectedId(null)}}><option value="all">全流域</option>{zones.map(value=><option key={value}>{value}</option>)}</select></label>
       <label>指标<select disabled={Boolean(locked)} value={network==='project'?projectMetric:element} onChange={event=>{if(network==='project')setProjectMetric(event.target.value as ProjectMetric);else setElement(event.target.value);setQuality('all')}}>{network==='project'?Object.entries(projectMetrics).map(([id,item])=><option key={id} value={id}>{item.name}</option>):<><option value="TAVG">日均气温</option><option value="PRCP">日降水量</option></>}</select></label>
       {network==='project'?<label>档案年份<select value={year} disabled={Boolean(locked)} onChange={event=>setYear(Number(event.target.value))}>{years.map(value=><option key={value} value={value}>{value} 年</option>)}</select></label>:<span className="monitor-time-note">各站各变量最新有效观测</span>}
       <label>质量状态<select value={quality} onChange={event=>setQuality(event.target.value)}><option value="all">全部状态</option>{Object.entries(monitoringQualityNames).filter(([key])=>network==='project'?['archive','missing'].includes(key):key!=='archive').map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></label>
-      <span className="monitor-mode-note"><Database size={15}/>{status?.mode==='snapshot'?'静态发布快照':busy?'正在读取资料':'现有源 · 每 30 秒核对版本'}</span>
+      <span className="monitor-mode-note"><Database size={15}/>{snapshot?'静态发布快照':live.error?'来源时效待核对':busy?'正在读取资料':'现有源 · 每 30 秒核对版本'}</span>
     </div>
     <div className="monitor-filter-tags" aria-label="已启用的筛选">
       {search && <button type="button" onClick={()=>setSearch('')}>站名 {search} <X size={12}/></button>}
@@ -217,7 +218,7 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,onYear
         <div className="monitor-map-bottom"><div className="monitor-map-key">{network==='project'?<><span><i style={{background:'hsl(31 82% 62%)'}}/>低值</span><span><i style={{background:'hsl(162 82% 62%)'}}/>高值</span></>:<><span><i style={{background:qualityColor.fresh}}/>近三日</span><span><i style={{background:qualityColor.delayed}}/>延迟</span></>}<span><i style={{background:qualityColor.missing}}/>缺测</span></div><label><input type="checkbox" checked={borders} onChange={event=>setBorders(event.target.checked)}/>子流域</label><label><input type="checkbox" checked={online} onChange={event=>onOnline(event.target.checked)}/>在线增强</label></div>
       </section>
       <aside className="monitor-insights">
-        <section className="monitor-card monitor-reading"><div className="monitor-card-title"><h3><Leaf size={17}/>{selected?'选中对象':'当前范围'}</h3>{selected && <button type="button" aria-label="清除监测对象选择" onClick={()=>setSelectedId(null)}><X size={15}/></button>}</div><div className="monitor-reading-body"><span className="monitor-reading-label">{selected?.station.name ?? (zone==='all'?'全流域已筛选站点':zone)}</span><div className="monitor-reading-value">{fmt(selected?selected.value:network==='project'?average:null,digits)}<small>{unit}</small></div><b>{metric}{!selected && network==='project'?' · 站点等权均值':''}</b><p>{selected?selected.time:network==='project'?year+' 年 · '+validRows.length+' 个有效站点':'各站日期不同，请选择站点查看实际观测。'}</p><span className="monitor-quality" data-state={selected?.quality}>{selected?monitoringQualityNames[selected.quality]:network==='project'?meta.kind:'独立公开观测'}</span><p className="monitor-reading-source">{network==='project'?layerCurrent?.source ?? selected?.source ?? '读取中':observations?.source ?? 'NOAA GHCN Daily'}<br/>{selected?.detail ?? (network==='project'?'站点均值不代表流域面积统计。':'不把各站最新值混成同期排名。')}</p>
+        <section className="monitor-card monitor-reading"><div className="monitor-card-title"><h3><Leaf size={17}/>{selected?'选中对象':'当前范围'}</h3>{selected && <button type="button" aria-label="清除监测对象选择" onClick={()=>setSelectedId(null)}><X size={15}/></button>}</div><div className="monitor-reading-body"><span className="monitor-reading-label">{selected?.station.name ?? (zone==='all'?'全流域已筛选站点':zone)}</span><div className="monitor-reading-value">{fmt(selected?selected.value:network==='project'?average:null,digits)}<small>{unit}</small></div><b>{metric}{!selected && network==='project'?' · 站点等权均值':''}</b><p>{selected?selected.time:network==='project'?year+' 年 · '+validRows.length+' 个有效站点':'各站日期不同，请选择站点查看实际观测。'}</p><span className="monitor-quality" data-state={selected?.quality}>{selected?monitoringQualityNames[selected.quality]:network==='project'?meta.kind:'独立公开观测'}</span><p className="monitor-reading-source">{network==='project'?layerCurrent?.source ?? selected?.source ?? (layerBusy?'读取中':'暂不可用'):observations?.source ?? 'NOAA GHCN Daily'}<br/>{selected?.detail ?? (network==='project'?'站点均值不代表流域面积统计。':'不把各站最新值混成同期排名。')}</p>
           {network==='project'?<>
             <p>评估范围 · {zone==='all'?'全流域':zone}{bbox?' ∩ 框选':''}{search?' · 匹配站名':''}{quality!=='all'?' · '+monitoringQualityNames[quality as MonitoringQuality]:''} · {rows.length} 站</p>
             <button type="button" className="monitor-primary" disabled={!rows.length || (quality!=='all' && !layerCurrent)} onClick={()=>onAssess(null,year,assessmentScope)}>评估当前范围</button>
@@ -260,6 +261,6 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,onYear
         {tab==='table' && <div className="monitor-table-scroll"><table><caption>{network==='project'?(meta.kind==='固定背景'?'固定背景':year+' 年')+' · '+metric:'各站最新有效值，观测日期可能不同'} · CSV 包含当前全部筛选对象</caption><thead><tr><th>站名 / 站号</th><th>{metric}</th><th>单位</th><th>原生时间</th><th>来源</th><th>质量</th></tr></thead><tbody>{rows.map(row=><tr key={row.id}><td><button type="button" onClick={()=>choose(row.station)}>{row.station.name}</button><small>{row.id}</small></td><td>{fmt(row.value,digits)}</td><td>{row.unit}</td><td>{row.time}</td><td>{row.source}</td><td>{monitoringQualityNames[row.quality]}</td></tr>)}</tbody></table>{!rows.length && <p className="monitor-empty">当前筛选没有记录。</p>}</div>}
       </div>
     </section>
-    <footer className="monitor-footer"><span><Check size={14}/>来源、原生时间与缺测一同呈现</span><span>{locked?'浏览器锁定快照':status?.mode==='snapshot'?'静态快照，更新需重新发布':'本机服务采集 · 最新版本跟随'} · EEI 保持现有经验模型口径</span></footer>
+    <footer className="monitor-footer"><span><Check size={14}/>来源、原生时间与缺测一同呈现</span><span>{locked?'浏览器锁定快照':snapshot?'静态快照，更新需重新发布':live.error?'来源时效待核对':'本机服务采集 · 最新版本跟随'} · EEI 保持现有经验模型口径</span></footer>
   </section>
 }

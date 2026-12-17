@@ -8,7 +8,7 @@ import type { AssessmentReport } from './ecology-types'
 import type { Dashboard,MapConfig, Scene } from './data'
 import type { AgentAction } from './ecology-types'
 import type { LiveStatus,ObservationSnapshot } from '../server/live-types'
-import { dateTime,freshnessNames } from './live-state'
+import { dateTime,freshnessNames,isPublishedSnapshot,useReadRetry } from './live-state'
 import { assessmentComparisonCsv,assessmentComparisonNote,assessmentComparisonValues,assessmentCsv,assessmentMeans,assessmentRows,downloadText } from './assessment-export'
 import { ClimateInputEvidence } from './ClimateInputEvidence'
 import { AssessmentCoverage } from './AssessmentCoverage'
@@ -32,13 +32,13 @@ const observationFreshness=(date:string|undefined)=>{
   const age=Date.now()-Date.parse(date)
   return !Number.isFinite(age) || age< -86_400_000?'时间待核查':age<72*3_600_000?'近三日有资料':'源端延迟'
 }
-export function ResearchCenter({mode,status,error,report,map,mapView,mapControls,onNavigate,onRefresh,onCorrection,selectedTab,onTab,data,onRemote,onBacktest,onAssessment,onBacktestPreview,onTestSelect,selectedStation,researchScope}: {
+export function ResearchCenter({mode,status,error,report,map,mapView,mapControls,onNavigate,onRefresh,onRetryStatus,onCorrection,selectedTab,onTab,data,onRemote,onBacktest,onAssessment,onBacktestPreview,onTestSelect,selectedStation,researchScope}: {
   researchScope:string;
   onBacktestPreview:(rows:LearningPrediction[])=>void;onTestSelect:(id:string)=>void;selectedStation:string|null;
   onAssessment:(task?:'current'|'change')=>void;onRemote:(id:string,result:RemoteResult)=>void;onBacktest:(station:string,year:number)=>void;
   mode:'methods'|'results';status:LiveStatus|null;error:string;report:AssessmentReport|null;
   map?:MapConfig;mapView?:ReactNode;mapControls?:ReactNode;
-  onNavigate:(scene:Scene)=>void;onRefresh:()=>Promise<void>;onCorrection?:()=>void
+  onNavigate:(scene:Scene)=>void;onRefresh:()=>Promise<void>;onRetryStatus:()=>void;onCorrection?:()=>void
   selectedTab?:AgentAction['tab'];onTab?:(tab:AgentAction['tab'])=>void;data?:Dashboard|null
 }) {
   const [managementTab,setTab]=useState<(typeof managementTabs)[number]['id']>(()=>managementTabs.find(tab=>tab.id===selectedTab)?.id ?? 'sources')
@@ -64,7 +64,11 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
   useEffect(()=>{const tab=managementTabs.find(tab=>tab.id===selectedTab);if(tab)setTab(tab.id)},[selectedTab])
   const [message,setMessage]=useState(''),[busy,setBusy]=useState(false),[runs,setRuns]=useState<SavedRun[]>([])
   const [selectedId,setSelectedId]=useState(''),[observations,setObservations]=useState<ObservationSnapshot|null>(null)
+  const snapshot=isPublishedSnapshot(status)
+  const modeLabel=snapshot?'发布快照':status?'本机服务':error?'暂不可用':'读取中'
   const [observationError,setObservationError]=useState('')
+  const [observationsBusy,setObservationsBusy]=useState(true)
+  const [observationRetry,retryObservations]=useReadRetry(managementTab==='observations' && !!observationError)
   const [sourceId,setSourceId]=useState('')
   const [historySource,setHistorySource]=useState('')
   const [auditOrigin]=useState(()=>{
@@ -107,14 +111,20 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
   },[mode])
   const lastSuccess=status?.sources.find(source=>source.id==='ghcn')?.lastSuccessAt
   useEffect(()=>{
-    if(mode!=='methods')return
+    if(mode!=='methods' || managementTab!=='observations')return
     const controller=new AbortController()
-    fetch('/api/live/observations',{signal:controller.signal}).then(async response=>{
+    setObservationsBusy(true)
+    setObservationError('')
+    const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])
+    fetch('/api/live/observations',{signal}).then(async response=>{
       if(!response.ok)throw new Error('近期观测暂不可读取')
-      const value=await response.json();if(!controller.signal.aborted){setObservations(value.snapshot);setObservationError('')}
-    }).catch(error=>{if(!controller.signal.aborted)setObservationError(error.message)})
+      const value=await response.json()
+      if(!controller.signal.aborted)setObservations(value.snapshot)
+    }).catch(()=>{
+      if(!controller.signal.aborted)setObservationError('近期观测暂不可读取')
+    }).finally(()=>{if(!controller.signal.aborted)setObservationsBusy(false)})
     return ()=>controller.abort()
-  },[mode,lastSuccess])
+  },[mode,managementTab,lastSuccess,observationRetry])
   async function refresh() {
     if(busy)return
     setBusy(true);setMessage('')
@@ -164,19 +174,21 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
     <section className={'workspace-sheet'+(mode==='methods'?' data-management':'')}>
     <header className="sheet-heading"><div><span className="eyebrow">JINSHA · RESEARCH WORKSPACE</span><h2>{mode==='methods'?'数据管理':'成果中心'}</h2>
       <p>{mode==='methods'?'核对来源与时间，处理质量问题，让每次评估都有依据。':'保存完整输入与结果；历史快照保留原数值，重新计算会生成独立运行。'}</p></div>
-      {mode==='methods'?<div className="management-actions"><button type="button" onClick={()=>onCorrection?onCorrection():onNavigate('ecology')}><SlidersHorizontal size={16}/>区域修正与复核</button><button type="button" onClick={()=>void refresh()} disabled={busy || status?.collecting || status?.mode==='snapshot'}><RefreshCw size={16}/>{status?.collecting?'后台采集中…':'检查资料更新'}</button></div>:
+      {mode==='methods'?<div className="management-actions"><button type="button" onClick={()=>onCorrection?onCorrection():onNavigate('ecology')}><SlidersHorizontal size={16}/>区域修正与复核</button>
+        {error?<button type="button" onClick={onRetryStatus}><RefreshCw size={16}/>重新核对状态</button>
+          :<button type="button" onClick={()=>void refresh()} disabled={busy || !status || status.collecting || snapshot}><RefreshCw size={16}/>{status?.collecting?'后台采集中…':'检查资料更新'}</button>}</div>:
         <label className="button-label"><Upload size={16}/>导入证据 JSON<input aria-label="导入证据 JSON" type="file" accept="application/json,.json" onChange={event=>{void importRun(event.target.files?.[0]);event.target.value=''}}/></label>}
     </header>
-    {(message || error) && <p className="research-notice" role="status">{message || error}</p>}
+    {message && <p className="research-notice" role="status">{message}</p>}
     {mode==='methods'?<>
-      <nav className="management-tabs" aria-label="数据管理内容">{managementTabs.map(tab=><button key={tab.id} type="button" aria-pressed={managementTab===tab.id} onClick={()=>setManagementTab(tab.id)}><tab.icon size={17}/>{tab.name}{tab.id==='history' && <span>{status?.history.length ?? 0}</span>}</button>)}</nav>
+      <nav className="management-tabs" aria-label="数据管理内容">{managementTabs.map(tab=><button key={tab.id} type="button" aria-pressed={managementTab===tab.id} onClick={()=>setManagementTab(tab.id)}><tab.icon size={17}/>{tab.name}{tab.id==='history' && <span>{status?.history.length ?? '—'}</span>}</button>)}</nav>
       <p className="management-tab-description">{managementTabs.find(tab=>tab.id===managementTab)?.description}</p>
       <DataFreshnessNotice status={status} version={productVersion} error={error ?? undefined} onRefresh={()=>void refresh()}/>
       {managementTab==='remote' && <Suspense fallback={<p role="status">正在读取遥感处理工具…</p>}><ConnectionWorkspace onLocate={(id,result)=>{onRemote(id,result);revealModel()}} dashboard={data}/></Suspense>}
       {managementTab==='field' && <Suspense fallback={<p role="status">正在读取现场资料工具…</p>}><FieldDataPanel map={map} stations={data?.stations}/></Suspense>}
       {managementTab==='algorithms' && <Suspense fallback={<p role="status">正在加载算法与模型…</p>}><AlgorithmCenter data={data ?? null} researchScope={researchScope} eligible={report?.summary.eligibleStationIds} scopeName={report?.scope.name} onData={setManagementTab} onAssess={onAssessment} onLocate={(station,year)=>{onBacktest(station,year);revealModel()}} onPreview={onBacktestPreview} onTestSelect={onTestSelect} selectedStation={selectedStation}/></Suspense>}
       {managementTab==='sources' && <>
-      <div className="management-summary"><article><span>已登记数据源</span><strong>{status?.sources.length ?? '—'}<small> 类</small></strong><p>按来源能力分别管理</p></article><article><span>需核查的来源</span><strong>{status?status.sources.filter(source=>['delayed','failed','invalid','missing'].includes(source.state)).length:'—'}<small> 类</small></strong><p>延迟、失败、质检或缺测</p></article><article><span>运行方式</span><strong className="summary-mode">{status?.mode==='snapshot'?'发布快照':status?.mode==='service'?'本机服务':'读取中'}</strong><p>{status?.collecting?'正在后台检查来源':'各源按实际更新周期检查'}</p></article></div>
+      <div className="management-summary"><article><span>已登记数据源</span><strong>{status?.sources.length ?? '—'}<small> 类</small></strong><p>按来源能力分别管理</p></article><article><span>需核查的来源</span><strong>{status?status.sources.filter(source=>['delayed','failed','invalid','missing'].includes(source.state)).length:'—'}<small> 类</small></strong><p>延迟、失败、质检或缺测</p></article><article><span>运行方式</span><strong className="summary-mode">{modeLabel}</strong><p>{error?'来源时效待核对':snapshot?'资料随版本发布':status?.collecting?'正在后台检查来源':'各源按实际更新周期检查'}</p></article></div>
       <ForestSources/>
       <div className="management-section-title"><h3>现有资料来源</h3><span>连接状态与资料时效分别显示</span></div>
       {status && <div className="research-table source-matrix"><table aria-label="数据源状态矩阵">
@@ -194,14 +206,14 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
         <div className="research-actions"><a href={source.sourceUrl} target="_blank" rel="noreferrer">来源与说明</a>
           <button type="button" onClick={()=>{setHistorySource(source.id);setManagementTab(source.id==='sentinel2'?'remote':'history')}}>{source.id==='sentinel2'?'查看遥感任务':'查看此来源的采集记录'}</button></div>
       </article>}
-      {!status && <p className="research-notice" role="status">{error?'暂时无法读取来源状态，请检查本机服务后重试。':'正在读取资料来源与更新状态…'}</p>}
+      {!status && <p className="research-notice" role="status">{error?'来源状态暂不可用，恢复连接后可重新核对。':'正在读取资料来源与更新状态…'}</p>}
       <article className="sheet-card algorithm-entry"><div><h3><BrainCircuit size={20}/>机器学习 · 深度学习 · 生态过程</h3><p>查看多源资料如何进入模型，运行真实 NDVI 回测，核对每种算法的训练与接入状态。</p></div><button type="button" onClick={()=>setManagementTab('algorithms')}>进入算法与模型 →</button></article>
-      <p className="research-notice">{status?.mode==='snapshot'?'本网站展示定时发布的离线资料快照；刷新网页不会更新源数据。':'采集由本机 Node 服务执行，关闭网页后继续；退出工作台服务或关闭电脑后停止。需要全天更新时须部署常驻采集节点。'} 实际传感器、水位、水质实时站网：未接入。</p>
+      <p className="research-notice">{snapshot?'本网站展示发布时的资料快照。刷新网页不会更新源数据。':'采集由本机 Node 服务执行，关闭网页后继续；退出工作台服务或关闭电脑后停止。需要全天更新时须部署常驻采集节点。'} 实际传感器、水位、水质实时站网：未接入。</p>
       </>}
       {managementTab==='observations' && <>
       <article className="sheet-card"><h3>近期观测 · NOAA 逐站逐变量</h3><p>观测站与二十个研究站为不同站网。无自动空间映射；不据邻站数据改写研究站输入。</p>
         <p>下表显示各变量自己的最新有效日期，各站日期可能不同；不能作为同期排名。采集失败时保留已有值。</p>
-        {observationError && <p role="alert">{observationError}</p>}
+        {observationError && <p role="alert">{observationError}。{observations?'下方保留上次取得的观测。':''}<button type="button" onClick={retryObservations}>重试读取</button></p>}
         {observations?<div className="research-table"><table><thead><tr><th>NOAA 站号 / 名称</th><th>最近日均温</th><th>最近降水</th><th>站内最新日期</th><th>采集 / 质量</th></tr></thead><tbody>{observations.stations.map(station=><tr key={station.id}>
           <td>{station.id}<small>{station.name} · {fmt(station.elevation)} m</small></td>
           {(['TAVG','PRCP'] as const).map(element=>{
@@ -211,7 +223,7 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
               {fmt(reading.value)} {reading.unit}</a>:'缺测'}<small>{reading?.date ?? '—'} · {observationFreshness(reading?.date)}</small></td>
           })}<td>{station.observedAt ?? '缺测'}<small>站内所有变量</small></td>
           <td>{station.error?'采集失败，保留旧值':'已获取资料'}<small>近期质量排除 {station.qualityRejected} 项</small><small>抓取 {dateTime(station.retrievedAt)}</small></td>
-        </tr>)}</tbody></table></div>:<p>尚无近期采集快照。后台首次获取后可在这里核对。</p>}
+        </tr>)}</tbody></table></div>:!observationError && <p>{observationsBusy?'正在读取近期观测…':snapshot?'此版本暂无近期观测。':'尚无近期采集快照。后台首次获取后可在这里核对。'}</p>}
       </article>
       <button type="button" onClick={()=>onCorrection?onCorrection():onNavigate('ecology')}><SlidersHorizontal size={16}/>进入年度输入修正与影响预览</button><p className="management-footnote">当前修正工具支持项目站年度气温与降水；NOAA 日观测作为独立核查资料。</p>
       </>}
@@ -233,13 +245,13 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
       </article></div>
       {report && <details className="sheet-card"><summary>十八项指标的输入与解释</summary><div className="research-table"><table><thead><tr><th>指标 / 单位</th><th>输入变化类型</th><th>定义及限制</th></tr></thead><tbody>{report.metricDefinitions.map(metric=><tr key={metric.id}><td>{metric.name} · {metric.unit}</td><td>{metric.inputRole}</td><td>{metric.description}</td></tr>)}</tbody></table></div></details>}
       </>}
-      {managementTab==='history' && <article className="sheet-card"><h3>采集时间轴 · {history.length} 次</h3>
+      {managementTab==='history' && <article className="sheet-card"><h3>采集时间轴{status?' · '+history.length+' 次':''}</h3>
         <label className="source-filter">按来源查看 <select value={historySource} onChange={event=>setHistorySource(event.target.value)}><option value="">全部来源</option>
           {status?.sources.filter(row=>row.id!=='sentinel2').map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select></label>
         <div className="collection-history">{history.map((entry,index)=><article key={entry.at+'-'+index} data-ok={entry.ok}><div>
           <b>{status?.sources.find(row=>row.id===entry.source)?.label ?? entry.source}</b><span>{entry.ok?'检查完成':'失败 / 部分失败'}</span><time>{dateTime(entry.at)}</time>
         </div><p>{entry.detail}</p></article>)}</div>
-        {!history.length && <p>当前来源暂无采集事件。</p>}
+        {!status?<p>{error?'暂时无法核对采集记录。':'正在读取采集记录…'}</p>:!history.length && <p>当前来源暂无采集事件。</p>}
       </article>}
     </>:<div className="results-layout"><aside className="saved-run-list" aria-label="已保存成果">
       <div className="result-filters">

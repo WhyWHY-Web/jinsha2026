@@ -134,7 +134,9 @@ async function startPublicSite(){
   await save(join(runtime,name),start)
   const boot='<link rel="modulepreload" crossorigin href="'+script[1]+'">\n    <script type="module" src="./runtime/'+name+'"></script>'
   const hints=await pageHints(output)
-  await writeFile(path,markup.replace(script[0],boot).replace('</head>',hints+'\n  </head>'))
+  // A classic script after a stylesheet waits for that stylesheet to arrive.
+  // Start route requests with the entry, before the first external CSS link.
+  await writeFile(path,markup.replace(script[0],boot+'\n    '+hints))
   return 'runtime/'+name
 }
 
