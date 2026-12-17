@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto'
 import {readFile,readdir,writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {studyWindow,studyYears} from '../server/study-window.ts'
-import {firstEvidenceCell} from '../server/recovery-common.ts'
+import {firstEvidenceCell} from '../src/recovery-entry.ts'
 
 const digest=bytes=>createHash('sha256').update(bytes).digest('base64')
 

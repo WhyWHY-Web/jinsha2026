@@ -1,6 +1,7 @@
 import {Component,lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react'
 import {BookOpen,CalendarRange,ChartNoAxesCombined,Check,ChevronDown,ChevronRight,CircleHelp,ClipboardCheck,Download,GripVertical,Layers,MapPin,MapPinned,PanelTop,RotateCcw,Settings2,SlidersHorizontal,Sparkles,Trees,X} from 'lucide-react'
-import {faces,filterQuery,firstEvidenceCell,forestNames,qaNames,rainRules,selectCells,statusNames,summarize} from '../server/recovery-common.ts'
+import {faces,filterQuery,forestNames,qaNames,rainRules,selectCells,statusNames,summarize} from '../server/recovery-common.ts'
+import {firstEvidenceCell} from './recovery-entry.ts'
 import {referenceLabel,studyYears,studyWindow,windowLabel} from '../server/study-window.ts'
 import type {AreaInfo,Catalog,EventBook,Filter,RunInfo,StudySpec} from '../server/recovery-types.ts'
 import {newStudy,type ChangeView,type StudyView} from './recovery-view.ts'
