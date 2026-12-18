@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { AssessmentReport, MetricValues } from './ecology-types'
 import { downloadText } from './assessment-export'
+import {pairedInputs, pairedMetric, stationPairs} from './station-comparison'
 import './assessment-visual.css'
 
 const number=(value:number|null|undefined)=>value==null?'—':value.toLocaleString('zh-CN',{maximumFractionDigits:4})
@@ -10,23 +11,28 @@ const parts={
   climate:'气候调节',resilience:'生态韧性',esv:'生态服务价值',disturbance:'低干扰'
 }
 const mainMetrics=['eei','risk','carbon','fvc']
-
-export function AssessmentPairChart({report,selected,onSelect,exportable=false}:{
-  report:AssessmentReport;selected?:string|null;onSelect?:(id:string)=>void;exportable?:boolean
+export function AssessmentPairChart({report,selected,onSelect,exportable=false,metric:requested,onMetric}:{
+  report:AssessmentReport;selected?:string|null;onSelect?:(id:string)=>void;exportable?:boolean;metric?:string;onMetric?:(id:string)=>void
 }) {
-  const [metric,setMetric]=useState('eei')
+  const [localMetric,setMetric]=useState('eei')
+  const [order,setOrder]=useState('size')
+  const metrics=[...pairedInputs,...report.metricDefinitions]
+  const active=pairedMetric(requested??localMetric)
+  const definition=metrics.find(row=>row.id===active)??metrics.find(row=>row.id==='eei')
+  const metric=definition?.id??'eei'
   const table=useRef<HTMLTableElement>(null)
   const comparison=report.comparison
   if(!comparison)return <p role="status">选择对照年份后查看共同站点。</p>
   if(!comparison.count)return <p role="status">{comparison.failureReason ?? '两期共同有效站点为 0。'}</p>
   if(!comparison.stations?.length)return <p>当前成果保留两期汇总。逐站数据请在两期变化中重新计算。</p>
-  const definition=report.metricDefinitions.find(item=>item.id===metric)
-  const names=new Map(report.stations.map(station=>[station.id,station.name]))
-  const rows=comparison.stations.flatMap(row=>{
-    const before=row.earlier[metric],after=row.current[metric]
-    return before==null || after==null?[]:[{...row,before,after,change:row.delta?.[metric] ?? Number((after-before).toFixed(4))}]
+  const rows=stationPairs(report,metric).sort((a,b)=>{
+    if(order==='decline')return a.change-b.change
+    if(order==='rise')return b.change-a.change
+    if(order==='flag' && a.flagged!==b.flagged)return Number(b.flagged)-Number(a.flagged)
+    return Math.abs(b.change)-Math.abs(a.change)
   })
-  if(!rows.length)return <p role="status">该指标没有两期共同值。</p>
+  const increases=rows.filter(row=>row.change>0).length
+  const decreases=rows.filter(row=>row.change<0).length
   const minimum=Math.min(...rows.flatMap(row=>[row.before,row.after])),maximum=Math.max(...rows.flatMap(row=>[row.before,row.after]))
   const maxDelta=Math.max(...rows.map(row=>Math.abs(row.change))) || 1
   const position=(value:number)=>minimum===maximum?50:3+94*(value-minimum)/(maximum-minimum)
@@ -34,7 +40,7 @@ export function AssessmentPairChart({report,selected,onSelect,exportable=false}:
     if(!table.current)return
     const caption=document.createElement('p')
     caption.textContent=[report.scope.name,definition?.name,definition?.unit,comparison.year+' → '+(report.year ?? '台账'),
-      '两期共同样本 '+comparison.count+' 站',report.method,'运行 '+report.run.id,'SHA-256 '+report.run.sha256].join(' · ')
+      '指标共同值 '+rows.length+' 站',report.method,'运行 '+report.run.id,'SHA-256 '+report.run.sha256].join(' · ')
     downloadText('金沙江-两期图表-'+report.run.id+'-'+metric+'.html',`<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>金沙江两期共同站点对照</title>
@@ -52,32 +58,44 @@ th,td{border-bottom:1px solid #bdcbd0;padding:8px;text-align:right}th:first-chil
 ${table.current.outerHTML}</html>`,'text/html;charset=UTF-8')
   }
   return <>
-    <div className="assessment-plot-heading"><label>指标 <select aria-label="两期图表指标" value={metric} onChange={event=>setMetric(event.target.value)}>
-      {report.metricDefinitions.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
-    </select></label><span>共同有效 {comparison.count} 站 · {definition?.unit}</span>
-      {exportable && <button type="button" onClick={exportChart}>可编辑图表 HTML</button>}
+    <div className="assessment-plot-heading">
+      <label>指标<select aria-label="两期图表指标" value={metric} onChange={event=>(onMetric??setMetric)(event.target.value)}>
+        {metrics.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+      </select></label>
+      <label>排序<select aria-label="两期站点排序" value={order} onChange={event=>setOrder(event.target.value)}>
+        <option value="size">变化幅度</option><option value="decline">降幅优先</option><option value="rise">增幅优先</option><option value="flag">复核优先</option>
+      </select></label>
+      {exportable && <button type="button" disabled={!rows.length} onClick={exportChart}>可编辑图表 HTML</button>}
     </div>
+    {active!==metric && <p role="status">该指标没有两期评估序列，当前展示 EEI。原指标可在监测检索中查看。</p>}
+    {!!rows.length && <p className="pair-reading" aria-live="polite">
+      <strong>{definition?.name} · {definition?.unit}</strong>　{rows.length} 站有共同值　上升 {increases}　下降 {decreases}　持平 {rows.length-increases-decreases}
+    </p>}
+    {!rows.length?<p role="status">该指标没有两期共同值。请选择其他指标。</p>:
     <div className="assessment-plot-scroll"><table ref={table} aria-label="两期共同站点对照"><thead><tr>
       <th scope="col">站点</th><th scope="col"><i className="pair-key before"/>{comparison.year}</th>
       <th scope="col">共同值域 {number(minimum)}–{number(maximum)}</th>
       <th scope="col"><i className="pair-key after"/>{report.year ?? '台账'}</th><th scope="col">差值</th>
     </tr></thead><tbody>{rows.map(row=><tr key={row.id} data-selected={selected===row.id}>
-      <th scope="row">{onSelect?<button type="button" aria-pressed={selected===row.id} onClick={()=>onSelect(row.id)}>{names.get(row.id) ?? row.id}</button>:names.get(row.id) ?? row.id}</th>
+      <th scope="row">{onSelect?<button type="button" aria-pressed={selected===row.id} onClick={()=>onSelect(row.id)} title="查看本站输入与评估依据">{row.name}</button>:row.name}
+        {row.flagged && <small className="pair-check">复核</small>}
+      </th>
       <td>{number(row.before)}</td><td><span className="pair-track" aria-hidden="true">
         <i className="pair-link" style={{left:Math.min(position(row.before),position(row.after))+'%',width:Math.abs(position(row.after)-position(row.before))+'%'}}/>
         <i className="pair-dot before" style={{left:position(row.before)+'%'}}/><i className="pair-dot after" style={{left:position(row.after)+'%'}}/>
       </span></td><td>{number(row.after)}</td><td><span className="delta-track" aria-hidden="true">
         <i data-negative={row.change<0} style={{width:Math.abs(row.change)/maxDelta*50+'%'}}/>
       </span>{signed(row.change)}</td>
-    </tr>)}</tbody></table></div>
+    </tr>)}</tbody></table></div>}
   </>
 }
 
-export function AssessmentVisual({task,report,selected,onSelect}:{
-  task:'current'|'change'|'sensitivity';report:AssessmentReport;selected:string|null;onSelect:(id:string)=>void
+export function AssessmentVisual({task,report,selected,onSelect,metric,onMetric}:{
+  task:'current'|'change'|'sensitivity';report:AssessmentReport;selected:string|null;onSelect:(id:string)=>void;metric:string;onMetric:(id:string)=>void
 }) {
-  if(task==='change')return <section className="assessment-visual" aria-label="两期变化图"><h3>共同站点 · 两期变化</h3>
-    <AssessmentPairChart key={report.run.id} report={report} selected={selected} onSelect={onSelect}/>
+  if(task==='change')return <section className="assessment-visual" aria-label="两期变化图">
+    <AssessmentPairChart report={report} selected={selected} onSelect={onSelect} metric={metric} onMetric={onMetric}/>
+    <p>差值为本期减对照期。标有「复核」的站点有输入或变化提示，点击站名可查看依据。</p>
   </section>
   if(task==='sensitivity')return <ScenarioChart report={report} selected={selected}/>
   const station=report.stations.find(row=>row.id===selected)
@@ -85,8 +103,21 @@ export function AssessmentVisual({task,report,selected,onSelect}:{
   const contributions=station?.eeiContributions ?? (complete.length && complete.length===report.stations.length?
     Object.fromEntries(Object.keys(parts).map(id=>[id,complete.reduce((sum,row)=>sum+(row.eeiContributions?.[id] ?? 0),0)/complete.length])):null)
   const total=contributions?Object.values(contributions).reduce((sum,value)=>sum+value,0):0
-  return <details className="assessment-visual">
-    <summary>EEI 分量与站点得分 · {station?.name ?? '有效站点等权均值'}</summary>
+  const ordered=report.stations.slice().sort((a,b)=>(b.metrics.eei??-Infinity)-(a.metrics.eei??-Infinity))
+  const maximum=Math.max(1,...ordered.map(item=>item.metrics.eei??0))
+  return <section className="assessment-visual" aria-label="年度站点分布">
+    <h3>站点评分与植被观测</h3>
+    <p>EEI 为项目经验分，没有固定上限。条长从 0 起算，NDVI 单独列示，不参与评分。</p>
+    {!!ordered.length && <div className="assessment-plot-scroll"><table aria-label="年度站点排序">
+      <thead><tr><th>站点</th><th>EEI（分）</th><th>0 – {number(maximum)} 分</th><th>风险等级</th><th>NDVI</th></tr></thead><tbody>
+      {ordered.map(row=><tr key={row.id} data-selected={selected===row.id}>
+        <th scope="row"><button type="button" aria-pressed={selected===row.id} onClick={()=>onSelect(row.id)}>{row.name}</button></th>
+        <td>{number(row.metrics.eei)}</td><td><span className="contribution-track" aria-hidden="true"><i style={{width:100*(row.metrics.eei??0)/maximum+'%'}}/></span></td>
+        <td>{row.riskLevel}</td><td>{number(row.ndvi)}</td>
+      </tr>)}
+    </tbody></table></div>}
+    <details className="station-eei" open={ordered.length===1||undefined}>
+    <summary>分解 EEI 得分 · {station?.name ?? '有效站点等权均值'}</summary>
     {!contributions?<p role="status">当前范围没有可分解的 EEI。</p>:<>
       <p>八项贡献合计 {number(total)} 分 · 子流域覆盖 {report.summary.sampledBasins}/{report.summary.totalBasins}</p>
       <div className="assessment-plot-scroll contribution-rows"><table aria-label="EEI 贡献瀑布"><thead><tr><th>模型分量</th><th>贡献（分）</th><th>加总进度</th></tr></thead><tbody>
@@ -96,13 +127,9 @@ export function AssessmentVisual({task,report,selected,onSelect}:{
             <i style={{left:100*start/(total || 1)+'%',width:100*value/(total || 1)+'%'}}/></span></td></tr>
         })}
       </tbody></table></div>
-      {report.stations.length>1 && <details className="station-eei"><summary>查看逐站 EEI</summary>
-        <div className="assessment-plot-scroll"><table><thead><tr><th>站点</th><th>EEI（分）</th><th>站间分布</th></tr></thead><tbody>
-          {report.stations.map(row=><tr key={row.id} data-selected={selected===row.id}><th><button type="button" onClick={()=>onSelect(row.id)}>{row.name}</button></th>
-            <td>{number(row.metrics.eei)}</td><td><span className="contribution-track"><i style={{width:100*(row.metrics.eei ?? 0)/Math.max(1,...report.stations.map(item=>item.metrics.eei ?? 0))+'%'}}/></span></td></tr>)}
-        </tbody></table></div></details>}
     </>}
-  </details>
+    </details>
+  </section>
 }
 
 function ScenarioChart({report,selected}:{report:AssessmentReport;selected:string|null}) {

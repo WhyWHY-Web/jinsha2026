@@ -29,7 +29,7 @@ const key='jinsha-evidence-v1'
 export function assessmentEvidenceUrl(report:AssessmentReport,viewUrl:string) {
   const url=new URL(viewUrl),p=report.run.parameters
   for(const [key,value] of Object.entries({scene:'ecology',scope:p.scope,year:p.year===null?'baseline':String(p.year),
-    scenario:p.scenario,run:report.run.sha256}))url.searchParams.set(key,value)
+    scenario:p.scenario,analysis:p.compareYear!=null?'change':p.scenario==='baseline'?'current':'sensitivity',run:report.run.sha256}))url.searchParams.set(key,value)
   const focus=url.searchParams.get('station')
   url.searchParams.delete('inspect')
   if(p.scope.startsWith('station:'))url.searchParams.set('station',p.scope.slice(8))
@@ -42,7 +42,7 @@ export function assessmentEvidenceUrl(report:AssessmentReport,viewUrl:string) {
   return url
 }
 export function assessmentEvidence(report:AssessmentReport,viewUrl:string):SavedRun {
-  return {schema:'jinsha-evidence-v1',kind:'assessment',id:report.run.sha256,title:report.scope.name+' · '+(report.year ?? '台账基准')+' · '+report.scenario.name,
+  return {schema:'jinsha-evidence-v1',kind:'assessment',id:report.run.sha256,title:report.scope.name+' · '+(report.comparison?report.comparison.year+' → ':'')+(report.year ?? '台账基准')+' · '+report.scenario.name,
     savedAt:new Date().toISOString(),viewUrl:assessmentEvidenceUrl(report,viewUrl).href,report}
 }
 export async function forecastEvidence(snapshot:ForecastSnapshot,selection:ForecastSelection,analysis:ForecastAnalysis,viewUrl:string):Promise<SavedForecast> {

@@ -223,13 +223,15 @@ await browserModule('annual-study',[])
 await browserModule('year-types',[])
 await browserModule('period-assessment',[['./year-types.ts','./year-types.js']])
 await browserModule('agent-study',[['./annual-study.ts','./annual-study.js'],['./recovery-common.ts','./recovery-common.js'],['./period-assessment.ts','./period-assessment.js']])
+await browserModule('agent-analysis',[])
 await browserModule('agent',[
+  ['./agent-analysis.ts','./agent-analysis.js'],
   ['./agent-study.ts','./agent-study.js'],['./ecology.ts','./ecology.js'],['./scientific.ts','./scientific.js'],['./workflow.ts','./snapshot-io.js'],['./agent-knowledge.ts','./agent-knowledge.js'],
   [/process\.env\.JINSHA_AGENT_MODEL\s*\?\?\s*"[^"]+"/g,'"off"'],
 ])
 const boot=await startPublicSite()
 await save(join(output,'.nojekyll'),'')
-const sourceFiles=['package.json','package-lock.json','scripts/export_web.mjs','scripts/project_release.mjs','server/archives.ts','server/evidence.ts','server/ecology.ts','server/assessment-integrity.ts','server/agent.ts','server/agent-knowledge.ts','server/agent-sources.ts','server/forecast-model.ts',
+const sourceFiles=['package.json','package-lock.json','scripts/export_web.mjs','scripts/project_release.mjs','server/archives.ts','server/evidence.ts','server/ecology.ts','server/assessment-integrity.ts','server/agent.ts','server/agent-analysis.ts','server/agent-cloud.ts','server/agent-knowledge.ts','server/agent-sources.ts','server/forecast-model.ts',
   'server/workflow-core.ts','server/field-core.ts','server/observation-csv.ts','server/climate-review-core.ts','server/climate-review-types.ts',
   ...(await readdir(join(workbench,'public-export'))).map(file=>'public-export/'+file),
   ...(await readdir(join(workbench,'src'),{withFileTypes:true})).filter(entry=>entry.isFile()).map(entry=>'src/'+entry.name)]

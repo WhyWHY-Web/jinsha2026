@@ -1,13 +1,13 @@
-.analysis-workspace {
+:is(.analysis-workspace,.handoff-preview) {
   .assessment-visual { color:var(--ui-ink); background:var(--ui-paper); border:1px solid var(--ui-line); border-radius:7px; padding:9px 12px; font-size:12px; min-width:0; }
   .assessment-visual h3 { font-size:14px; margin:0 0 7px; }
   .assessment-visual summary,.station-eei summary { cursor:pointer; font-weight:600; color:var(--ui-accent); }
   .assessment-visual p { margin:6px 0; color:var(--ui-muted); }
   .assessment-plot-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; margin:4px 0 7px; }
   .assessment-plot-heading select { color:var(--ui-ink); background:var(--ui-paper); border:1px solid #a6c3b7; border-radius:4px; padding:4px; max-width:100%; }
-  .assessment-plot-scroll { overflow:auto; max-height:220px; scrollbar-width:thin; }
-  .assessment-plot-scroll table { width:100%; font-size:12px; border-collapse:collapse; font-variant-numeric:tabular-nums; text-align:right; }
-  .assessment-plot-scroll th,.assessment-plot-scroll td { padding:5px 6px; border-bottom:1px solid var(--ui-line); }
+  .assessment-plot-scroll { overflow:auto; max-height:clamp(245px,46vh,680px); scrollbar-width:thin; }
+  .assessment-plot-scroll table { width:100%; font-size:14px; border-collapse:collapse; font-variant-numeric:tabular-nums; text-align:right; }
+  .assessment-plot-scroll th,.assessment-plot-scroll td { padding:9px 10px; border-bottom:1px solid var(--ui-line); }
   .assessment-plot-scroll th { font-weight:550; }
   .assessment-plot-scroll th:first-child { text-align:left; white-space:nowrap; }
   .assessment-plot-scroll thead th { position:sticky; top:0; z-index:1; background:var(--ui-soft); color:var(--ui-ink); }
@@ -29,5 +29,34 @@
   .delta-track i[data-negative="true"] { left:auto; right:50%; background:var(--ui-negative); }
   .impact-up { color:var(--ui-accent); }.impact-down { color:var(--ui-alert); }
   .station-eei { margin-top:8px; }
-  @media(max-width:600px) { .assessment-plot-scroll table { min-width:340px; } }
+  @media(max-width:600px) { .assessment-plot-scroll table { min-width:414px; } }
+}
+:is(.analysis-workspace,.handoff-preview) .assessment-plot-heading{display:flex;gap:12px 24px;align-items:center;justify-content:flex-start;flex-wrap:wrap;font-size:14px;margin:0 0 10px}
+:is(.analysis-workspace,.handoff-preview) .assessment-plot-heading label{display:inline-flex;align-items:center;gap:9px;color:var(--ui-muted)}
+:is(.analysis-workspace,.handoff-preview) .assessment-plot-heading select{padding:7px 12px;border:1px solid var(--ui-edge);font-size:14px;min-width:118px}
+:is(.analysis-workspace,.handoff-preview) .assessment-plot-heading button{margin-left:auto}
+:is(.analysis-workspace,.handoff-preview) .pair-reading{margin:8px 0 15px;line-height:1.8}
+:is(.analysis-workspace,.handoff-preview) .pair-reading strong{color:var(--ui-ink)}
+:is(.analysis-workspace,.handoff-preview) .assessment-plot-scroll tr td:nth-child(3){width:32%}
+:is(.analysis-workspace,.handoff-preview) .assessment-plot-scroll td:last-child{white-space:nowrap;font-weight:600}
+:is(.analysis-workspace,.handoff-preview) .assessment-plot-scroll tr:hover{background:var(--ui-hover)}
+:is(.analysis-workspace,.handoff-preview) .assessment-plot-scroll button{font-size:14px;min-height:29px;color:var(--ui-accent);background:transparent;border:0;text-decoration:underline;text-decoration-color:var(--ui-edge);text-underline-offset:4px;padding:1px 2px}
+:is(.analysis-workspace,.handoff-preview) .pair-check{margin-left:8px;font-size:11px;letter-spacing:.05em;color:var(--ui-negative)}
+:is(.analysis-workspace,.handoff-preview) .pair-track{background:transparent;height:3px;border-radius:0;border-bottom:1px solid var(--ui-line)}
+:is(.analysis-workspace,.handoff-preview) .pair-link{height:3px}
+:is(.analysis-workspace,.handoff-preview) .pair-dot{height:10px;width:10px;border:1px solid var(--ui-paper)}
+:is(.analysis-workspace,.handoff-preview) .pair-key.before,:is(.analysis-workspace,.handoff-preview) .pair-dot.before{border-radius:2px}
+:is(.analysis-workspace,.handoff-preview) .delta-track{background:transparent;width:40%;height:14px}
+@media(max-width:700px){
+  :is(.analysis-workspace,.handoff-preview) .assessment-plot-heading{gap:9px;font-size:13px}
+  :is(.analysis-workspace,.handoff-preview) .assessment-plot-heading select{padding:7px 4px;min-width:0;max-width:129px;font-size:13px}
+  :is(.analysis-workspace,.handoff-preview) .delta-track{display:none}
+  :is(.analysis-workspace,.handoff-preview) .assessment-plot-scroll :is(th,td){padding:7px 5px;font-size:13px}
+  :is(.analysis-workspace,.handoff-preview) .assessment-plot-scroll th:first-child{position:sticky;left:0;background:var(--ui-paper);z-index:1}
+  :is(.analysis-workspace,.handoff-preview) .assessment-plot-scroll thead th:first-child{z-index:2}
+  :is(.analysis-workspace,.handoff-preview) .pair-check{display:block;margin:0}
+}
+@media(max-width:700px){
+  :is(.analysis-workspace,.handoff-preview) .assessment-plot-scroll table:is([aria-label="两期共同站点对照"],[aria-label="年度站点排序"]){min-width:0}
+  :is(.analysis-workspace,.handoff-preview) .assessment-plot-scroll table:is([aria-label="两期共同站点对照"],[aria-label="年度站点排序"]) tr>:nth-child(3){display:none}
 }

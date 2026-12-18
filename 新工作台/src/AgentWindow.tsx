@@ -1,5 +1,5 @@
 import { useCallback,useEffect,useRef,useState,type PointerEvent,type KeyboardEvent,type MouseEvent,type ReactNode } from 'react'
-import { GripHorizontal,Maximize2,Minimize2,Minus,PanelLeftClose,PanelRightClose,RotateCcw } from 'lucide-react'
+import { Sparkles,GripHorizontal,Maximize2,Minimize2,Minus,PanelLeftClose,PanelRightClose,RotateCcw } from 'lucide-react'
 import { AgentAvatar } from './AgentAvatar'
 import { constrainAgent,type AgentLayout } from './agent-layout'
 
@@ -105,7 +105,7 @@ export function AgentWindow({open,onOpen,onClose,modal,hidden,title,context,chil
   useEffect(()=>{if(activated && open && !modal)panel.element.current?.focus({preventScroll:true})},[activated,open,modal])
   return <>
     {!open && !hidden && <button ref={node=>{companion.element.current=node}} type="button" className="agent-companion agent-positioned" data-dock={companion.layout.dock} style={{left:companion.layout.x,top:companion.layout.y,width:companion.layout.width,height:companion.layout.height}} {...companion.handlers}
-      aria-label="打开生态协同智能体；拖动可移动，M 键进入键盘移动模式" onClick={onOpen}><span id="agent-move-hint">生态协同智能体<small>{companion.moving?'方向键移动 · Escape 完成':'拖动放置 · 轻点打开'}</small></span><AgentAvatar size={64}/></button>}
+      aria-label="打开生态协同智能体；拖动可移动，M 键进入键盘移动模式" onClick={onOpen}><span id="agent-move-hint">生态协同智能体<small>{companion.moving?'方向键移动 · Escape 完成':'拖动放置 · 轻点打开'}</small></span><AgentAvatar size={64}/><Sparkles className="desk-assistant-icon" size={23} aria-hidden="true"/></button>}
     {modal && open && <div className="agent-modal-backdrop"/>}
     {activated && <section ref={attach} className={'global-agent agent-positioned'+(modal?' agent-modal':'')+(expanded?' agent-expanded':'')} hidden={!open || hidden} style={{left:panel.layout.x,top:panel.layout.y,width:panel.layout.width,height:panel.layout.height}}
       tabIndex={-1} role="dialog" aria-modal={modal?true:undefined} aria-labelledby="global-agent-title" onKeyDown={event=>{if(event.key==='Escape' && !event.nativeEvent.isComposing){event.stopPropagation();onClose()}}}>

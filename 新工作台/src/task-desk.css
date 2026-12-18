@@ -1,0 +1,60 @@
+/* Only loaded by station research screens. Keep the study board and cache budget independent. */
+.research-workbench .workbench:is([data-scene=overview],[data-scene=ecology],[data-scene=forecast],[data-scene=methods],[data-scene=results]){
+  --ui-ground:#0c141e;--ui-deep:#101c29;--ui-paper:#142231;--ui-soft:#192c3d;--ui-line:#2d4050;--ui-edge:#445b70;
+  --ui-ink:#f1f6fa;--ui-muted:#b3c4d2;--ui-active:#173c40;--ui-accent:#7be3cf;--ui-action:#126a64;--ui-hover:#21394c;
+  --ui-blue:#96cfff;--ui-negative:#ffae80;--desk-gutter:clamp(18px,2.1vw,46px);
+  font-family:"Segoe UI","Microsoft YaHei UI","PingFang SC","Microsoft YaHei",sans-serif;
+  font-variant-numeric:tabular-nums;letter-spacing:0;color:var(--ui-ink);
+  accent-color:var(--ui-accent);caret-color:var(--ui-accent);
+}
+.research-workbench .workbench:has(.desk-title) .masthead{
+  padding-inline:var(--desk-gutter);background:#101d2b;border-bottom:1px solid var(--ui-line)
+}
+.research-workbench .workbench:has(.desk-title) .mast-brand small{font-size:11px;letter-spacing:.07em;margin-top:3px}
+.research-workbench .workbench:has(.desk-title) .primary-navigation button{font-weight:500}
+.research-workbench .workbench:has(.desk-title) .primary-navigation button[aria-pressed=true]{
+  color:var(--ui-accent);background:transparent;box-shadow:inset 0 -3px var(--ui-accent)
+}
+.research-workbench .workbench:has(.desk-title) .mast-actions .assistant-launch{
+  color:var(--ui-accent);border:1px solid #387569;background:var(--ui-active)
+}
+.research-workbench .workbench:has(.desk-title) .mast-actions .assistant-launch:hover{background:#205155;color:#d9fff9}
+.research-workbench .workbench .desk-title{
+  display:flex;justify-content:space-between;align-items:center;gap:12px 24px;flex-wrap:wrap;
+  padding:0;margin:0 0 18px;border:0;background:none;min-width:0
+}
+.research-workbench .workbench .desk-title h2{
+  margin:0;font:600 25px/1.35 "Segoe UI","Microsoft YaHei UI","PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:.015em;color:var(--ui-ink)
+}
+.research-workbench .workbench .desk-title p{font-size:14px;line-height:1.55;color:var(--ui-muted);margin:5px 0 0}
+.research-workbench .desk-title :is(button,.button-label),.workbench button.desk-primary{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:8px 14px;
+  border:1px solid var(--ui-line);border-radius:7px;color:var(--ui-ink);background:var(--ui-paper);font:inherit;font-size:14px;cursor:pointer;white-space:nowrap
+}
+.research-workbench .desk-title :is(button,.button-label):hover{background:var(--ui-hover);border-color:var(--ui-edge)}
+.research-workbench .workbench button.desk-primary{
+  background:var(--ui-accent);color:var(--ui-on-accent);border-color:transparent;font-weight:650
+}
+.research-workbench .workbench button.desk-primary:enabled:hover{background:#a0f1e3;color:#082c30}
+.research-workbench .workbench button.desk-primary:disabled{opacity:.5;cursor:not-allowed}
+.research-workbench .workbench .desk-title :is(button,.button-label):active{transform:translateY(1px)}
+.research-workbench .workbench :is(.desk-title,.station-order,.sample-line,.inspection-queue,.handoff-actions,.analysis-task-rail) :is(button,input,select):focus-visible{
+  outline:2px solid var(--ui-focus);outline-offset:-2px
+}
+@media(prefers-reduced-motion:no-preference){
+  .desk-title :is(button,.button-label),.sample-line,.inspection-queue button,.analysis-task-rail button,.management-tabs button{
+    transition:background-color .16s ease-out,border-color .16s ease-out,color .16s ease-out
+  }
+}
+@media(max-width:700px){
+  .research-workbench .workbench:is([data-scene=overview],[data-scene=ecology],[data-scene=forecast],[data-scene=methods],[data-scene=results]){--desk-gutter:12px}
+  .research-workbench .workbench .desk-title{margin-bottom:12px;gap:12px}
+  .research-workbench .workbench .desk-title h2{font-size:21px}
+  .research-workbench .workbench .desk-title p{font-size:13px}
+  .research-workbench .workbench .desk-title :is(button,.button-label){min-height:42px;padding:8px;font-size:13px}
+}
+.research-workbench:has(.desk-title) .agent-companion .agent-avatar{display:none}
+.research-workbench:has(.desk-title) .agent-companion .desk-assistant-icon{
+  display:block;color:#102e32;background:#80e6d4;border:1px solid #688e90;padding:10px;width:43px;height:43px;
+  border-radius:50%;flex:none;box-shadow:0 4px 14px #0003
+}
