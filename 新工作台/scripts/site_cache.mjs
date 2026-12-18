@@ -32,10 +32,11 @@ function prime(pages,first,last) {
   prepare(start)
   // Start the default dataset alongside the app. Never turn an unchecked
   // value from the address bar into a preload URL.
-  const preload=path=>{
+  const preload=(path,priority='auto')=>{
     const link=document.createElement('link')
     link.rel='preload'
     link.as='fetch'
+    link.fetchPriority=priority
     link.href='./snapshot/'+path+'.json'
     link.crossOrigin='anonymous'
     document.head.append(link)
@@ -46,7 +47,13 @@ function prime(pages,first,last) {
     const base=Number(q.get('trendBase'))
     const ref=Number.isInteger(base)&&base>=first&&base<=last?base:first
     preload('derived/ecology/years/'+(mode==='pair'||mode==='difference'?ref:'previous'))
+    // Request only the visible 2D map, behind the table and page modules.
+    if(!navigator.connection?.saveData&&!/2g/.test(navigator.connection?.effectiveType)){
+      preload('map/display/basin','low')
+      preload('map/display/river-network','low')
+    }
   }
+  if(['years','map','events','groups','validation','reviews','report'].includes(start))preload('recovery/catalog')
   const intent=event=>{
     const key=event.target.closest?.('[data-scene-target]')?.dataset.sceneTarget
     if(key&&!navigator.connection?.saveData)prepare(key)

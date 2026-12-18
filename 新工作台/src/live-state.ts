@@ -4,23 +4,50 @@ export type ForecastReply={snapshot:ForecastSnapshot|null;usable:boolean;sourceS
 export const freshnessNames:Record<SourceStatus['state'],string>={fresh:'最新可用',delayed:'源端延迟 / 已过期',failed:'采集失败',invalid:'质量未通过',missing:'尚无资料',archive:'历史背景',offline:'离线快照'}
 export const dateTime=(value:string|null|undefined)=>value ? new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})+' 北京时间' : '未提供'
 
+// The public transport is installed before React starts. Its mode is known
+// even when the separate, deliberately uncached status request is offline.
+export function isPublishedSnapshot(status:LiveStatus|null) {
+  return document.documentElement.dataset.jinshaMode==='public' || status?.mode==='snapshot'
+}
+
+/** Retry failed reads on reconnect, never refresh a locked or inactive view. */
+export function useReadRetry(retryWhenOnline:boolean) {
+  const [attempt,setAttempt]=useState(0)
+  useEffect(()=>{
+    if(!retryWhenOnline)return
+    const retry=()=>setAttempt(n=>n+1)
+    window.addEventListener('online',retry)
+    return ()=>window.removeEventListener('online',retry)
+  },[retryWhenOnline])
+  return [attempt,()=>setAttempt(n=>n+1)] as const
+}
+
 export function useLiveStatus() {
   const [status,setStatus]=useState<LiveStatus|null>(null),[error,setError]=useState(''),[version,setVersion]=useState(0)
   const [checkedAt,setCheckedAt]=useState(0)
   useEffect(()=>{
-    const controller=new AbortController()
+    let pending:AbortController|undefined
     async function load() {
+      pending?.abort()
+      const controller=new AbortController()
+      pending=controller
       try {
-        const response=await fetch('/api/live/status',{signal:controller.signal,cache:'no-store'})
+        const response=await fetch('/api/live/status',{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)]),cache:'no-store'})
         if(!response.ok)throw new Error('资料状态暂不可用')
         const payload=await response.json();if(!controller.signal.aborted){setStatus(payload);setError('')}
-      }catch(error){if(!controller.signal.aborted)setError(String((error as Error).message))}
+      }catch{if(!controller.signal.aborted)setError('资料状态暂不可用')}
       finally {if(!controller.signal.aborted)setCheckedAt(Date.now())}
     }
     const visible=()=>{if(!document.hidden)void load()}
     void load();const timer=window.setInterval(()=>void load(),30_000)
     document.addEventListener('visibilitychange',visible)
-    return ()=>{controller.abort();window.clearInterval(timer);document.removeEventListener('visibilitychange',visible)}
+    window.addEventListener('online',visible)
+    return ()=>{
+      pending?.abort()
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange',visible)
+      window.removeEventListener('online',visible)
+    }
   },[version])
   return {status,error,checkedAt,refresh:()=>setVersion(v=>v+1)}
 }

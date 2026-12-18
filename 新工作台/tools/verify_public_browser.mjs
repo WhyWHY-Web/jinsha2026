@@ -101,8 +101,16 @@ try {
   await open(page,'')
   await page.locator('.yr-spark').first().waitFor()
   await page.locator('.yr-support').filter({hasText:'7 / 27'}).waitFor()
+  await page.locator('.rg-foot').getByText('公开只读快照',{exact:true}).waitFor()
   const initial=await page.evaluate(()=>performance.getEntriesByType('resource').map(r=>r.name))
-  assert.ok(initial.some(url=>url.endsWith('/derived/ecology/years/2015.json')))
+  for(const path of ['derived/ecology/years/2015','api/dashboard','recovery/catalog','map/display/basin','map/display/river-network']){
+    assert.equal(initial.filter(url=>url.endsWith('/snapshot/'+path+'.json')).length,1,'one request for '+path)
+  }
+  assert.ok(await page.evaluate(()=>{
+    const hint=document.querySelector('link[as="fetch"][href*="api/dashboard.json"]')
+    const css=document.querySelector('link[rel="stylesheet"][href*="/index-"]')
+    return !!(hint && css && (hint.compareDocumentPosition(css)&Node.DOCUMENT_POSITION_FOLLOWING))
+  }),'start the current page before waiting on the main stylesheet')
   assert.deepEqual(initial.filter(url=>/snapshot\/source\/|\/DashboardChart-|\/vendor-maplibre/.test(url)),[])
   const {version,warm}=report.release.siteCache
   const cacheName='jinsha-ui:'+report.origin+':'+version
@@ -129,6 +137,32 @@ try {
   assert.equal(unedited.revision,0)
   assert.notEqual(stationRain(unedited),draft.value)
   report.checks.push('Direct annual entry skips the raw climate archive and full chart library. A versioned worker reopens the annual page from cache without archiving live or personal data.')
+  // When opened from cache, lack of live data must not be shown as zero
+  // records, a local collector or a pending request that has already failed.
+  await context.setOffline(true)
+  try {
+    await open(page,'scene=methods&dataTab=sources')
+    await page.getByRole('button',{name:'重新核对状态'}).waitFor()
+    assert.equal(await page.locator('.summary-mode').innerText(),'发布快照')
+    assert.doesNotMatch(await page.locator('.data-management').innerText(),/读取中|采集由本机|正在读取资料运行方式|最后已取得/)
+    assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('/live/observations.json'))),false)
+    await page.getByRole('button',{name:/采集记录/}).first().click()
+    await page.getByText('暂时无法核对采集记录。').waitFor()
+    assert.doesNotMatch(await page.locator('.data-management').innerText(),/采集时间轴 · 0 次|暂无采集事件/)
+    await page.getByRole('button',{name:'气象观测',exact:true}).click()
+    await page.getByRole('button',{name:'重试读取'}).waitFor()
+    assert.doesNotMatch(await page.locator('.data-management').innerText(),/暂无近期观测|后台首次获取/)
+    await open(page,'scene=overview&monitorYear=2025&monitorProjectMetric=precipitation&monitorStation=shigu')
+    await page.getByText('NOAA 观测未能读取',{exact:false}).first().waitFor()
+    await page.locator('.monitor-reading-value').filter({hasText:/[0-9]/}).waitFor()
+    assert.match(await page.locator('.monitor-mode-note').innerText(),/静态发布快照/)
+    assert.doesNotMatch(await page.locator('.monitor-footer').textContent(),/本机服务采集/)
+  } finally {await context.setOffline(false)}
+  await page.locator('.monitor-source-details summary').filter({hasText:'发布快照'}).waitFor()
+  await page.locator('.monitor-error').waitFor({state:'detached'})
+  await page.waitForFunction(()=>!document.querySelector('.monitor-filters option[value="noaa"]').textContent.includes('读取中'))
+  assert.doesNotMatch(await page.locator('.monitor-filters option[value="noaa"]').textContent(),/暂不可用/)
+  report.checks.push('Cached historical views identify the public snapshot offline. Reconnecting retries source status and observations without reloading the page.')
   await open(page,'scene=methods&dataTab=sources&scope=station:shigu&station=shigu&year=2025')
   const baseline=await read(page,endpoint),baselinePair=await read(page,pairedEndpoint)
   assert.equal(await verifyAssessment(baseline),true)

@@ -114,3 +114,6 @@
   .handoff-workspace .workspace-sheet .management-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--ui-edge) transparent}
   .handoff-workspace .workspace-sheet .management-tabs button{flex:none;white-space:nowrap}
 }
+.source-mode-line{display:flex;align-items:center;gap:5px 15px;flex-wrap:wrap;font-size:13px;color:var(--ui-muted);margin-bottom:12px}
+.source-mode-line strong{color:var(--ui-ink);font-weight:550}
+.source-mode-line a{margin-left:auto}
