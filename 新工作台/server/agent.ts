@@ -1,8 +1,11 @@
-import {designPattern,handoffPattern,operationPattern,prepareInquiry,privatePattern,rankResults,type Inquiry} from './agent-analysis.ts'
+import {
+  askingAboutOperation,basinNumber,designPattern,handoffPattern,localOnly,meetsThreshold,operationPattern,
+  prepareInquiry,privatePattern,rankResults,readMetrics,remoteCommand,yearList,type Inquiry
+} from './agent-analysis.ts'
 import type {CloudResult} from './agent-cloud.ts'
 import {studyAnswer,type StudyTools} from './agent-study.ts'
 import {inStudyYear,windowLabel,windowIssue} from './study-window.ts'
-import { EcologyInputError, assessWithRevisions, ecologyOptions, ecologyRseiSeries } from "./ecology.ts";
+import { EcologyInputError, assessmentInputs, assessWithRevisions, ecologyOptions, ecologyRseiSeries } from "./ecology.ts";
 import { WorkflowError } from "./workflow.ts";
 import type { ClimateOverrides } from "./workflow.ts";
 import { readScientificSummary } from "./scientific.ts";
@@ -28,7 +31,7 @@ const intents = new Set<Intent>(["assess", "locate", "evidence", "soil", "amend"
 const number = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
 
 export const agentCapabilities = {
-  version: "4.0",
+  version: "5.0",
   name: "金沙江生态协同智能体",
   description: "读取工作台真实资料，调用生态评估、遥感、现场资料和修正工具，并把结果返回到前端工作区。",
   queryScopes: ["生态指标与站点", "数据源与质量", "后端服务与接口", "遥感与土壤档案", "机器学习与深度学习路线"],
@@ -76,8 +79,7 @@ async function interpret(prompt: string, stations: Station[],signal?:AbortSignal
 }
 
 function localIntent(prompt: string): Candidate {
-  const yearMatch = /(?<!\d)(?:19|20)\d{2}(?!\d)/u.exec(prompt);
-  const year = yearMatch ? Number(yearMatch[0]) : undefined;
+  const year=yearList(prompt)[0]
   const field = /降水|雨量/u.test(prompt) ? "precipitation" : /气温|温度/u.test(prompt) ? "temperature" : undefined;
   const numericQuery=/多少|多大|数值|测得|比较|对比|两期/u.test(prompt) && !/接口|原理|公式|后端|前端|算法/u.test(prompt);
   if(!numericQuery && /(?:如何|怎么|为什么|原理|流程|含义|解释|支持|限制|来源|公式|是什么|有哪些|能否|是否|吗|？|\?)/u.test(prompt) && !/^(?:请)?(?:把|将).*(?:改为|设为|修正为)/u.test(prompt)) {
@@ -155,7 +157,7 @@ async function backendAnswer(prompt:string, input:Record<string,unknown>, contex
 }
 
 function comparisonQuery(prompt:string) {
-  return /比较|对比|变化|两期/u.test(prompt) && new Set(prompt.match(/(?:19|20)\d{2}/g) ?? []).size===2 && !/原理|公式|如何实现|怎么实现|修正|更正|改为|设为|校正|编辑|补录|导入|刷新|添加|运行|提交|更新/u.test(prompt)
+  return /比较|对比|变化|两期/u.test(prompt) && new Set(yearList(prompt)).size===2 && !/原理|公式|如何实现|怎么实现|修正|更正|改为|设为|校正|编辑|补录|导入|刷新|添加|运行|提交|更新/u.test(prompt)
 }
 
 export function planAgentTask(input:Record<string,unknown>,stations:Station[]) {
@@ -171,30 +173,37 @@ export function planAgentTask(input:Record<string,unknown>,stations:Station[]) {
 export async function runEcologyAgent(input:Record<string,unknown>,context:Context) {
   if(typeof input.prompt!=='string' || !input.prompt.trim() || input.prompt.length>700)throw new WorkflowError('请使用 1–700 个字符输入问题')
   context.signal?.throwIfAborted()
-  const yearsAsked=Array.from(input.prompt.matchAll(/(?<![\d.])(?:19|20)\d{2}(?!\d|\.\d|\s*(?:毫米|mm|m\b|米|格))/giu),m=>Number(m[0]))
+  const yearsAsked=yearList(input.prompt)
   if(yearsAsked.some(y=>!inStudyYear(y))||windowIssue(input))return {mode:'local' as const,
     answer:'研究窗口为 '+windowLabel+' 年。请使用窗内年份，未读取窗外观测。',evidence:[{label:'研究时间',detail:windowLabel+' 年'}]}
   if(input.phase!=='step'){
     const prompt=input.prompt.trim()
-    if(privatePattern.test(prompt))return {mode:'local' as const,answer:'请勿在对话中粘贴密钥或密码。可在本机用配置脚本设置智谱标准 API 密钥。',evidence:[]}
+    if(privatePattern.test(prompt))return {mode:'local' as const,answer:'请勿在对话中粘贴密钥或密码。可在本机用 tools/configure_zhipu.ps1 设置智谱标准 API 密钥。',evidence:[]}
+    if(askingAboutOperation.test(prompt)&&/Sentinel|卫星影像|近期植被|最新植被|遥感处理|B04|B08/iu.test(prompt)&&!/RSEI/iu.test(prompt)){
+      const topic=backendTopics.find(row=>row.id==='remote')!
+      return {mode:'local' as const,answer:topic.text+' 本轮只查询处理方法，没有提交任务。',
+        evidence:[{label:topic.title,detail:topic.source+' · '+topic.routes}]}
+    }
     const result=await studyAnswer(prompt,input,context)
     if(result)return result
     const readOnly=!operationPattern.test(prompt)
-    const cloud=input.useCloud===true && readOnly && context.planWithCloud
+    const toolRequest=readMetrics(prompt).length>0||yearsAsked.length>0
+    const cloud=input.useCloud===true && readOnly && !localOnly.test(prompt) && context.planWithCloud
       ? await context.planWithCloud(prompt,context.signal) : undefined
     context.signal?.throwIfAborted()
     const proposal=cloud?.proposal
     const assisted=proposal?{model:cloud?.model,suggestion:proposal.suggestion}:cloud?.notice?{notice:cloud.notice}:{}
     const respond=(answer:string)=>({mode:'local' as const,answer,evidence:[],...assisted})
-    if(readOnly&&(handoffPattern.test(prompt)||proposal?.intent==='handoff'))return {
+    if(readOnly&&(handoffPattern.test(prompt)||!toolRequest&&proposal?.intent==='handoff'))return {
       ...respond('在生态评估中选定站点和对照年，核对共同样本后点“保存成果”。到成果中心选中该次运行，校验通过后下载证据包。接收方解压后导入 evidence.json，即可对照原始快照和逐站结果。'),
       action:{type:'navigate',scene:'results'},evidence:[{label:'交付前检查',detail:'核对年份、范围、排除站点、核查标记与运行哈希。哈希只检查完整性。'}]}
-    if(readOnly&&(designPattern.test(prompt)||proposal?.intent==='design'))return {
+    if(readOnly&&(!toolRequest&&(designPattern.test(prompt)||proposal?.intent==='design')))return {
       ...respond('我可以帮流域生态科研团队比较站点变化、排查输入问题、整理可复核的证据。\n先定站点与对照年，再比较同站的绿度与降水。核对异常记录及来源后，把分析条件和逐站明细一起保存。'),
       suggestions:['2020 到 2025 年全流域 NDVI 降幅前三站','比较石鼓和岗拖 2020 和 2025 年的 NDVI 与降水','当前范围哪些站需要复核？']}
     const inquiry=prepareInquiry(input,context.stations,matchStations(context.stations,prompt),proposal)
     if(inquiry.ask)return respond(inquiry.ask)
-    if(inquiry.review||inquiry.ranking||inquiry.explain||inquiry.follow||inquiry.metrics&&(!comparisonQuery(prompt)||!!cloud||/相对|相比|比起/.test(prompt))){
+    if(inquiry.review||inquiry.ranking||inquiry.explain||inquiry.follow||inquiry.individual||inquiry.scenario||inquiry.threshold||
+      inquiry.metrics&&(!comparisonQuery(prompt)||!!cloud||/相对|相比|比起/.test(prompt))){
       const answer=await runAgentQuery(inquiry.input,context,inquiry)
       return {...answer,...assisted}
     }
@@ -226,7 +235,7 @@ async function runAgentQuery(input: Record<string, unknown>, context: Context, i
   }
   const prompt = input.prompt.trim();
   const { stations, sourceData } = context;
-  if(/Sentinel|卫星影像|近期植被|最新植被|更新.*植被/iu.test(prompt) && /^(?!.*(?:如何|怎么|原理|为什么|流程|支持|能否|是否|吗|？)).*(?:更新|计算|检索|处理|获取|运行)/u.test(prompt) && context.submitRemote) {
+  if(remoteCommand(prompt)&&context.submitRemote) {
     if(/AI\s*Earth/iu.test(prompt))return {mode:'local' as const,answer:'AI Earth 的账号授权和算子尚未验证。请在数据管理导出 AOI 并配置授权后执行；当前可直接执行的遥感计算端为开放 Sentinel-2。',evidence:[],action:{type:'showData'}};
     const chosen=matchStation(stations,prompt) ?? stations.find(station=>station.id===input.stationId)
     const bbox=input.scope==='bbox' && typeof input.bbox==='string'?input.bbox.split(',').map(Number):undefined
@@ -236,6 +245,8 @@ async function runAgentQuery(input: Record<string, unknown>, context: Context, i
       evidence:[{label:'真实遥感任务 '+job.id,detail:job.stage,url:'/api/remote-sensing/jobs/'+job.id}],action:{type:'showData'}};
   }
   const rule = localIntent(prompt);
+  if(/水位|土壤湿度|树冠高度|根区含水量/.test(prompt)&&/\d{4}\s*年|多少|查一下/.test(prompt)&&!/导入|录入|现场|方法/.test(prompt))rule.intent='assess'
+  if(rule.intent==='amend'&&askingAboutOperation.test(prompt))return backendAnswer(prompt,input,context);
   if(comparisonQuery(prompt)||inquiry)rule.intent='assess';
   const previous=Array.isArray(input.history)?input.history.at(-1):undefined;
   const previousPrompt=previous && typeof previous==='object' && typeof previous.prompt==='string'?previous.prompt.slice(0,700):'';
@@ -245,6 +256,9 @@ async function runAgentQuery(input: Record<string, unknown>, context: Context, i
     if(prior.intent && ['assess','backend','soil','evidence','locate'].includes(prior.intent))rule.intent=prior.intent;
   }
   if(rule.intent==='backend')return backendAnswer(prompt,input,context);
+  if(rule.intent==='command'&&askingAboutOperation.test(prompt)&&/刷新|更新资料|检查更新|同步资料|遥感/u.test(prompt)){
+    return {mode:'local' as const,answer:'本轮没有提交更新或采集任务。可以在数据管理查看上次成功时间、缺测和失败原因。',evidence:[{label:'数据状态',detail:'最近一次成功的资料与本轮采集状态分开显示。',url:'/api/live/status'}]}
+  }
   if(rule.intent==='command') {
     if(/刷新|更新资料|检查更新|同步资料/u.test(prompt))return {mode:'local' as const,answer:'已准备后台资料检查命令。执行后由本机采集服务检查来源，并在数据管理显示实际结果。',evidence:[],action:{type:'refreshData'}};
     if(/成果中心|监测检索|态势大屏|生态评估|未来七天/u.test(prompt)) {
@@ -258,7 +272,8 @@ async function runAgentQuery(input: Record<string, unknown>, context: Context, i
     const tab=/算法|学习/u.test(prompt)?'algorithms':/导入|添加|现场|无人机/u.test(prompt)?'field':/遥感|Sentinel/iu.test(prompt)?'remote':/观测/u.test(prompt)?'observations':/方法/u.test(prompt)?'methods':'sources';
     return {mode:'local' as const,answer:tab==='field'?'可在现场资料中手动填写一条真实记录，或读取 CSV。请先预览，核对空间、时间、单位与来源后导入。':'已找到对应工作区，可继续查看和操作。',evidence:[],action:{type:'showData',tab}};
   }
-  const proposed = rule.intent==='help' ? await interpret(prompt, stations,context.signal) : null;
+  const candidate=rule.intent==='help' ? await interpret(prompt,stations,context.signal) : null
+  const proposed=candidate?.intent&&!['amend','command'].includes(candidate.intent)?candidate:null
   const mode = proposed ? "ollama" as const : "local" as const;
   const intent = rule.intent === "help" || (rule.intent === "evidence" && proposed?.intent === "assess")
     ? proposed?.intent ?? rule.intent : rule.intent;
@@ -274,12 +289,12 @@ async function runAgentQuery(input: Record<string, unknown>, context: Context, i
     return {mode,answer:"目前的项目西/中/东部分区按经度划分，不等同于河流上中下游。请指定一个站点、水文子流域或完整的站点生态分区名称后再评估。",
       evidence:[{label:'分区口径',detail:'项目西部 <100°E，中部 100–102.8°E，东部 ≥102.8°E；尚无河段上下游分界依据。'}]};
   }
-  const basinId=/RSEI/iu.test(prompt)?/子流域\s*[:：]?\s*(\d{6,16})(?!\d)/u.exec(prompt)?.[1]:undefined
+  const basinId=basinNumber(prompt)
   const scope = basinId?'subbasin:'+basinId:/全流域|流域总体|流域平均/u.test(prompt) ? "basin"
     : /当前区域|当前范围/u.test(prompt) ? currentScope
     : mentionedStations.length>1 ? 'stations'
     : directStation ? "station:"+directStation.id : namedScope ?? (station && currentScope!=="stations" ? "station:"+station.id : currentScope);
-  const mentionedYears=[...new Set((prompt.match(/(?<!\d)(?:19|20)\d{2}(?!\d)/g) ?? []).map(Number))];
+  const mentionedYears=[...new Set(yearList(prompt))]
   const twoPeriods=/比较|对比|变化|两期|RSEI/iu.test(prompt) && mentionedYears.length===2;
   const year = inquiry && Number.isInteger(input.year) ? Number(input.year) : twoPeriods?Math.max(...mentionedYears):rule.year ?? (Number.isInteger(input.year) ? Number(input.year) : undefined);
   const compareYear=inquiry ? (Number.isInteger(input.compareYear)?Number(input.compareYear):undefined) : twoPeriods?Math.min(...mentionedYears):!mentionedYears.length && Number.isInteger(input.compareYear)?Number(input.compareYear):undefined;
@@ -314,11 +329,15 @@ async function runAgentQuery(input: Record<string, unknown>, context: Context, i
       action:{type:"showData"},
     };
   }
-  if (intent === "soil" && context.newData) {
-    const basin = scope.startsWith("subbasin:") ? scope.slice(9) : null;
-    const index = await readScientificSummary(context.newData,basin);
-    const profile = index?.profiles[0];
-    if (!profile) return {mode,answer:"这个范围还没有可用的 SoilGrids 土层统计。",evidence};
+  if(intent==='soil'){
+    const basin=scope.startsWith('subbasin:')?scope.slice(9):null
+    const soilProof=[{label:'SoilGrids 统计口径',detail:'server/scientific.ts · 流域、子流域和土层样点均值。没有站点剖面实测。'}]
+    if(!basin&&scope!=='basin')return {mode,answer:'SoilGrids 仅提供全流域或水文子流域分层统计，不能将区域样点均值当作'+(station?.name??'本站')+'的土壤值。可指定子流域编号和 0–5、5–15 或 15–30 cm 土层。',evidence:soilProof}
+    const index=context.newData?await readScientificSummary(context.newData,basin):null
+    const range=/(\d+(?:\.\d+)?)\s*(?:cm|厘米)?\s*[-至到~～–—]\s*(\d+(?:\.\d+)?)\s*(?:厘米|cm)/iu.exec(prompt)
+    if(!range&&/\d+\s*(?:厘米|cm)/iu.test(prompt))return {mode,answer:'请指定完整土层范围，例如 15–30 cm。单点深度无法对应分层统计。',evidence:soilProof}
+    const profile=range?index?.profiles.find(row=>row.depth===range[1]+'-'+range[2]+'cm'):index?.profiles[0]
+    if(!profile)return {mode,answer:'该范围或深度没有 SoilGrids 统计。可核对 0–5、5–15 和 15–30 cm 三层。',evidence:soilProof}
     const { ph_h2o, organic_carbon_g_kg, clay_pct, bulk_density_g_cm3 } = profile.properties;
     const soilText = [
       ph_h2o && "pH "+number.format(ph_h2o.mean),
@@ -330,7 +349,11 @@ async function runAgentQuery(input: Record<string, unknown>, context: Context, i
       evidence:[{label:"ISRIC SoilGrids v2.0",detail:profile.samples+" 个有效模型栅格样点 · 样点算术均值",
         url:"https://docs.isric.org/globaldata/soilgrids/"}],action:{type:"showData"}};
   }
-  if (intent === "assess") {
+  if(intent==='assess'){
+    if(/生态碳总量|总碳储量|碳总量|碳储量总|碳储量.*(?:多少吨|总量)|(?:全流域|整个流域).*碳储量/.test(prompt))
+      return {mode,answer:'当前可查询植被碳密度估算（tC/ha）。总碳储量还需要各覆盖类型的有效面积与独立样地验证，不能将站点等权均值直接乘以流域面积。',evidence:[{label:'模型口径',detail:'server/ecology.ts · carbon，单位 tC/ha'}]}
+    if(!inquiry?.scenario&&/(?:升温|增温|气温上升|气温提高|温度增加)\s*[一二三四五六七八九十两\d.]+\s*(?:度|℃|°C|摄氏度)/iu.test(prompt))
+      return {mode,answer:'现有升温情景固定为年均气温增加 2 °C，未按其他升温幅度推算。',evidence:[{label:'情景设定',detail:'server/ecology.ts · warming'}]}
     if(mentionedYears.length>2&&!/RSEI/iu.test(prompt))return {mode,answer:'已识别年份 '+mentionedYears.join('、')+'；当前支持单年或两期对照，尚不支持三期及以上组合，本次未省略年份生成结论。',evidence};
     const options = await ecologyOptions(sourceData);
     const targetYear = input.ledger === true && year === undefined ? undefined : year ?? options.years.at(-1);
@@ -378,7 +401,7 @@ async function runAgentQuery(input: Record<string, unknown>, context: Context, i
       return { mode, answer:error.message, evidence:[{label:"评估年份",detail:options.years.join("、")} ] };
     }
     const title = report.scope.name;
-    const action = {type:"showAssessment",stationId:scope.startsWith("station:")?scope.slice(8):undefined,scope,year:targetYear,compareYear,scenario:report.scenario.id,
+    const action = {type:"showAssessment",metric:inquiry?.metrics?.[0]??readMetrics(prompt)[0],stationId:scope.startsWith("station:")?scope.slice(8):undefined,scope,year:targetYear,compareYear,scenario:report.scenario.id,
       ...(['bbox','stations'].includes(scope)?{bbox:params.get('bbox') ?? ''}:{}),
       ...(scope==='stations'?{stationIds:params.get('stationIds') ?? '',region:params.get('region') ?? ''}:{})};
     evidence.push({label:"评估接口",detail:report.summary.count+" / "+report.summary.eligible+" 站有可用输入",url:"/api/ecology/assess?"+params});
@@ -399,48 +422,104 @@ async function runAgentQuery(input: Record<string, unknown>, context: Context, i
         evidence:[...evidence,{label:'核查规则',detail:review.rules.version+' · '+review.note}],checks:rows,action,
         suggestions:rows.length?['比较'+rows[0].name+'的降水和NDVI','怎么交付证据包？']:['怎么交付证据包？']}
     }
-    const includes=(id:string)=>inquiry?.metrics?.some(metric=>id===metric)
+    const metrics=inquiry?.metrics??readMetrics(prompt)
+    const includes=(id:string)=>metrics.some(metric=>id===metric)
     const requested=[
       ...(includes('ndvi')||/NDVI/iu.test(prompt)?[{id:'ndvi' as const,label:'年度 NDVI',unit:'无量纲'}]:[]),
+      ...(includes('evi')?[{id:'evi' as const,label:'年度 EVI',unit:'无量纲'}]:[]),
       ...(includes('temp')||/气温|温度/u.test(prompt)?[{id:'temp' as const,label:'年均气温',unit:'°C'}]:[]),
       ...(includes('precip')||/降水|雨量/u.test(prompt)?[{id:'precip' as const,label:'年降水量',unit:'mm'}]:[]),
-      ...(/林地占比|森林覆盖/u.test(prompt)?[{id:'forest' as const,label:'林地占比',unit:'%（固定背景）'}]:[]),
+      ...(includes('et')?[{id:'et' as const,label:'年蒸散量',unit:'mm'}]:[]),
+      ...(includes('forest')?[{id:'forest' as const,label:'林地占比',unit:'%（固定背景）'}]:[]),
       ...report.metricDefinitions.filter(metric=>includes(metric.id)||prompt.includes(metric.name)
         || new RegExp('(?:^|[^a-z])'+metric.id+'(?:$|[^a-z])','i').test(prompt)
         || metric.id==='carbon' && /碳密度|碳储量/u.test(prompt)
-        || metric.id==='risk' && /风险|敏感性/u.test(prompt))
+        || metric.id==='risk' && /风险|(?<!滑坡)敏感性/u.test(prompt))
         .map(metric=>({id:metric.id,label:metric.id==='eei'?'EEI 经验分':metric.name,unit:metric.unit}))
     ];
-    const unsupported=['水位','土壤湿度','树冠高度','蒸散'].filter(name=>prompt.includes(name));
+    const unsupported=['水位','土壤湿度','树冠高度','地下水位','根区含水量'].filter(name=>prompt.includes(name));
     const omission=unsupported.length?' 尚不支持本次组合中的 '+unsupported.join('、')+'，这些指标未取数。':'';
-    if(requested.length && !/综合评估|生态状况|整体评估/u.test(prompt)) {
+    if(unsupported.length&&!requested.length)return {mode,answer:'站点年度评估未接入 '+unsupported.join('、')+' 的逐年观测。请到数据管理核对现场记录的时间、单位和来源。',evidence:[{label:'现场资料',detail:'独立保存的现场观测不能直接代替年度档案。'}],action:{type:'showData',tab:'field'}}
+    if(inquiry?.scenario){
+      const scenario=report.scenarioMatrix.find(row=>row.id===inquiry.scenario)
+      const baseline=report.scenarioMatrix.find(row=>row.id==='baseline')
+      if(!scenario?.means||!baseline?.means)return {mode,answer:title+'没有可配对的同年基准结果。',evidence}
+      const chosen=report.metricDefinitions.filter(metric=>includes(metric.id))
+      const fields=chosen.length?chosen:report.metricDefinitions.filter(metric=>['eei','risk'].includes(metric.id))
+      const details=fields.map(metric=>{
+        const id=metric.id,change=scenario.delta?.[id]
+        return metric.name+' '+baseline.means![id]+' → '+scenario.means![id]+' '+metric.unit+'，变化 '+(change==null?'缺测':(change>0?'+':'')+change)+' '+metric.unit
+      })
+      return {mode,answer:[title+' · '+(targetYear??'台账')+'，'+scenario.description+'，同年基准与情景共 '+report.summary.count+' 站。',...details,
+        inquiry.scenario==='warming'?'气温不直接进入 EEI，可能影响退化与风险敏感性。':'同年情景用于检查模型响应。',
+        '这是条件试算，不能当作实际发生的年际变化。'].join('\n'),evidence,action}
+    }
+    if(inquiry?.riskBand){
+      const rows=report.stations.filter(row=>row.riskLevel===inquiry.riskBand)
+      const names=rows.map(row=>row.name+' '+row.metrics.risk+' 分'+(flagged.some(r=>r.id===row.id)?'（需复核）':''))
+      return {mode,answer:title+' · '+(targetYear??'台账')+' 年，'+report.summary.count+' 个有效站中有 '+rows.length+' 个'+inquiry.riskBand+'风险站。'+names.join('、')+
+        '\n综合敏感性 ≥58 分为高，45 至不足 58 为中，低于 45 为低。分组用于筛查，不表示灾害概率。',evidence,action,
+        stationIds:rows.map(row=>row.id),suggestions:['当前范围哪些站需要复核？']}
+    }
+    if(requested.length && !/综合评估|生态状况(?!指数)|整体评估/u.test(prompt)) {
       const valid=(value:unknown):value is number=>typeof value==='number' && Number.isFinite(value);
       const format=(value:number|null)=>value===null?'缺测':value.toFixed(4);
-      const read=(row:typeof report.stations[number],metric:typeof requested[number])=>metric.id==='ndvi'?row.ndvi:metric.id==='temp'?row.inputs.temp:metric.id==='precip'?row.inputs.precip:metric.id==='forest'?row.inputs.cover.林地*100:row.metrics[metric.id];
+      const et=new Map<string,number>()
+      if(includes('et')){
+        for(const row of (await assessmentInputs(sourceData)).annual){
+          if('et_mm' in row&&valid(row.et_mm)&&row.et_mm>=0)et.set(row.station+'|'+row.year,row.et_mm)
+        }
+        for(const y of [targetYear,compareYear])if(y!==undefined)evidence.push({label:y+' 年蒸散档案',detail:'NASA POWER MERRA-2 · EVLAND · mm',url:'/api/monitoring/annual?metric=evapotranspiration&year='+y})
+      }
+      const read=(row:typeof report.stations[number],metric:typeof requested[number],snapshot:typeof report)=>{
+        if(metric.id==='ndvi')return row.ndvi
+        if(metric.id==='evi')return snapshot.quality.review.records.find(r=>r.id===row.id)?.current.evi??null
+        if(metric.id==='temp'||metric.id==='precip')return row.inputs[metric.id]
+        if(metric.id==='et')return et.get(row.name+'|'+snapshot.quality.review.year)??null
+        if(metric.id==='forest')return row.inputs.cover.林地*100
+        return row.metrics[metric.id]
+      }
       const earlierParams=new URLSearchParams(params);earlierParams.delete('compareYear');
       if(compareYear!==undefined)earlierParams.set('year',String(compareYear));
       const earlierReport=compareYear===undefined?null:await assessWithRevisions(sourceData,earlierParams,context.overrides);
-      const targets=inquiry?.ranking?report.stations.map(row=>({id:row.id,name:row.name,rows:[row]}))
+      const perStation=inquiry?.ranking||inquiry?.individual||inquiry?.threshold&&/哪些|几个|多少站|多少个站/.test(prompt)
+      const targets=perStation?report.stations.map(row=>({id:row.id,name:row.name,rows:[row]}))
         :mentionedStations.length>1?mentionedStations.map(station=>({id:station.id,name:station.name,rows:report.stations.filter(row=>row.id===station.id)}))
         :[{id:scope,name:title,rows:report.stations}];
       const results=targets.flatMap(target=>requested.map(metric=>{
-        const currentRows=target.rows.map(row=>({current:read(row,metric),earlier:earlierReport?.stations.find(old=>old.id===row.id)}))
-          .map(row=>({current:row.current,earlier:row.earlier?read(row.earlier,metric):null}));
-        const sample=currentRows.filter(row=>valid(row.current) && (compareYear===undefined || valid(row.earlier)));
-        const count=sample.length;
-        const current=count?sample.reduce((sum,row)=>sum+row.current!,0)/count:null;
-        const earlier=compareYear!==undefined && count?sample.reduce((sum,row)=>sum+row.earlier!,0)/count:null;
-        const delta=current!==null && earlier!==null?Number((current-earlier).toFixed(4)):null;
+        const currentRows=target.rows.map(row=>({current:read(row,metric,report),earlier:earlierReport?.stations.find(old=>old.id===row.id)}))
+          .map(row=>({current:row.current,earlier:row.earlier&&earlierReport?read(row.earlier,metric,earlierReport):null}))
+        const sample=currentRows.filter(row=>valid(row.current) && (compareYear===undefined || valid(row.earlier)))
+        const count=sample.length
+        // The official report keeps precision before display rounding. Prefer it for matching aggregate populations.
+        const key=metric.id as keyof NonNullable<typeof report.summary.means>
+        const aggregated=!perStation&&mentionedStations.length<2&&count>0&&count===(report.comparison?.count??report.summary.count)
+        const summary=aggregated?(report.comparison?report.comparison.currentMeans:report.summary.means):null
+        const current=summary?.[key]??(count?sample.reduce((sum,row)=>sum+row.current!,0)/count:null)
+        const earlier=(aggregated?report.comparison?.means?.[key]:null)??(compareYear!==undefined && count?sample.reduce((sum,row)=>sum+row.earlier!,0)/count:null)
+        const delta=(aggregated?report.comparison?.delta?.[key]:null)??(current!==null && earlier!==null?Number((current-earlier).toFixed(4)):null)
         return {stationId:target.id,station:target.name,metric:metric.id,label:metric.label,unit:metric.unit,
           fromYear:compareYear ?? null,toYear:targetYear ?? null,earlier,current,delta,count,runId:report.run.id,sha256:report.run.sha256};
       }));
-      for(const target of inquiry?.ranking?[]:targets) {
+      for(const target of perStation?[]:targets) {
         const query=new URLSearchParams(params);
         if(mentionedStations.length>1){query.set('scope','station:'+target.id);query.delete('stationIds')}
         evidence.push({label:target.name+' · 指标依据',detail:requested.map(metric=>metric.label+' ['+metric.unit+']').join('、'),url:'/api/ecology/assess?'+query});
       }
       if(compareYear!==undefined)evidence.push({label:'两期共同条件',detail:`${compareYear} → ${targetYear} · 逐指标采用两期均有效的共同站点；同一范围、${report.scenario.name}与模型版本`,url:'/api/ecology/assess?'+earlierParams});
       evidence.push({label:requested.some(metric=>metric.id==='ndvi')?'MODIS MOD13Q1 年度证据':'指标输入与模型',detail:'NDVI 为站点缓冲区年度遥感证据，未进入 EEI。气候为 NASA POWER 年度档案及有来源的修订；土地覆盖为固定背景；模型 '+report.method});
+      if(inquiry?.threshold){
+        const threshold=inquiry.threshold,metric=requested[0]
+        const expected=/毫米|mm/iu.test(threshold.unit)?'mm':/°C|℃|度/iu.test(threshold.unit)?'°C':threshold.unit
+        if(requested.length!==1||expected&&expected!==metric.unit)return {mode,answer:'请核对阈值与单位。'+metric.label+' 的单位为 '+metric.unit+'。',evidence}
+        const eligible=results.filter(row=>row.current!=null)
+        const matches=eligible.filter(row=>meetsThreshold(row.current!,threshold))
+        const label=threshold.op+threshold.value+' '+metric.unit
+        const conclusion=eligible.length===1?eligible[0].station+' '+metric.label+'为 '+format(eligible[0].current)+' '+metric.unit+'，'+(matches.length?'符合':'不符合')+'“'+label+'”。':
+          eligible.length+' 个有效对象中，'+matches.length+' 个'+metric.label+label+'。'+matches.map(row=>row.station+' '+format(row.current)).join('、')
+        return {mode,answer:(targetYear??'台账')+' 年，'+(eligible.length?conclusion:'没有可用于判断该阈值的有效值。'),evidence,action,
+          results:perStation?matches:results,stationIds:matches.map(row=>row.stationId)}
+      }
       if(inquiry?.ranking){
         const rank=rankResults(results,inquiry.ranking,inquiry.limit)
         const description=title+' · '+(compareYear===undefined?'':compareYear+' → ')+(targetYear??'台账')+' 年'
@@ -456,10 +535,11 @@ async function runAgentQuery(input: Record<string, unknown>, context: Context, i
         const top=rank.listed[0]
         return {mode,answer:[lead,description+'，'+count+'。'+(inquiry.limit&&rank.listed.length>inquiry.limit?'末位同值并列。':''),
           note,rank.useDelta?'仅比较两个年份，不能据此判断长期趋势或因果。':''].filter(Boolean).join('\n'),
-          evidence,action,facts:top,results:rank.listed,
+          evidence,action:{...action,metric:top?.metric??action.metric},facts:top,results:rank.listed,stationIds:rank.listed.map(row=>row.stationId),
           suggestions:top?['比较'+top.station+' '+[compareYear,targetYear].filter(Boolean).join(' 和 ')+' 年的NDVI与降水','当前范围哪些站需要复核？']:[]}
       }
       const first=results[0];
+      if(!first)return {mode,answer:title+' · 这个范围没有可用于逐站计算的记录。'+coverage+omission,evidence,action,results};
       let answer=results.length===1?(compareYear!==undefined
         ?`${title} · ${report.scenario.name}：${compareYear} 年${first.label} ${format(first.earlier)} ${first.unit}；${targetYear} 年 ${format(first.current)} ${first.unit}；变化 ${first.delta!==null && first.delta>0?'+':''}${format(first.delta)} ${first.unit}。共同有效样本 ${first.count} 站。`
         :`${title} ${targetYear ?? '多年基准'} · ${report.scenario.name}：${first.label}为 ${format(first.current)} ${first.unit}，参与统计 ${first.count} 个有效站点。`)
@@ -483,7 +563,7 @@ async function runAgentQuery(input: Record<string, unknown>, context: Context, i
         answer+='\n'+caution
       }
       const next=targetYear?['那降水呢？','这些站的输入需要复核吗？','怎么交付证据包？'].filter((_,i)=>i!==0||!requested.some(metric=>metric.id==='precip')):[]
-      return {mode,answer:answer+'\n'+coverage+omission,evidence,action,facts:first,results,suggestions:next};
+      return {mode,answer:answer+'\n'+coverage+omission,evidence,action:{...action,metric:first.metric},facts:first,results,suggestions:next};
     }
     if(!report.summary.means)return {mode,answer:title+'在指定年份缺少符合模型要求的输入。'+coverage+omission,evidence,action};
     const means=report.comparison?report.comparison.currentMeans:report.summary.means;

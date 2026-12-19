@@ -63,6 +63,7 @@ export interface AgentReply {
   notice?:string
   suggestion?:string
   suggestions?:string[]
+  stationIds?:string[]
   checks?:{name:string;reasons:string[]}[]
   action?: AgentAction
   plan?:AgentStep[]
