@@ -19,6 +19,7 @@ import { EcologyInputError, climateReconciliation, ledgerSeries, ecologyOptions,
 import { createWorkflow, readJsonBody, WorkflowError } from "./workflow.ts";
 import { researchClimate } from "./workflow-core.ts";
 import { agentCapabilities,runEcologyAgent } from "./agent.ts";
+import {cloudConfigured,planWithCloud} from './agent-cloud.ts'
 import { readAgentSources } from './agent-sources.ts';
 import { readScientificSummary } from "./scientific.ts";
 import { fileURLToPath } from "node:url";
@@ -450,7 +451,7 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
       response.once('close',disconnect);
       try {
       const result=await runEcologyAgent(body,{
-        signal:controller.signal,recovery:async()=>recovery,
+        signal:controller.signal,recovery:async()=>recovery,planWithCloud,
         readHistory:()=>ecologyHistory(sourceData,new URLSearchParams(),workflow.revision(),workflow.overrides),
         readAnnual:async(query,ledger)=>{
           const archive=await studyArchive(sourceData,query)
@@ -479,7 +480,7 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     reply(request,response,200,rows.map(row=>JSON.parse(String(row.payload))));return;
   }
   if (path === "/api/live/status") {reply(request,response,200,await productStatus());return;}
-  if (path === '/api/agent/capabilities') {reply(request,response,200,{...agentCapabilities,model:process.env.JINSHA_AGENT_MODEL || 'qwen2.5:3b',mode:'local-service'});return;}
+  if (path === '/api/agent/capabilities') {reply(request,response,200,{...agentCapabilities,cloud:cloudConfigured(),model:process.env.JINSHA_AGENT_MODEL || 'qwen2.5:3b',mode:'local-service'});return;}
   if (path === '/api/launcher/status') {
     const [sources,status]=await Promise.all([workflow.sources(),productStatus()]);
     reply(request,response,200,{stationCount:sources.stations.length,amendmentCount:workflow.list().entries.length,

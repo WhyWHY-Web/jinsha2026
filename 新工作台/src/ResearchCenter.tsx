@@ -15,10 +15,14 @@ import { AssessmentCoverage } from './AssessmentCoverage'
 import { DataFreshnessNotice } from './DataFreshnessNotice'
 import { version as productVersion } from '../package.json'
 import { AssessmentPairChart } from './AssessmentVisual'
-import { assessmentEvidenceUrl,inSavedWindow,recoveryEvidence,removeRun,rseiEvidenceUrl,savedRuns,saveRun,verifySaved,type SavedRun } from './saved-runs'
+import { assessmentEvidence,assessmentEvidenceUrl,inSavedWindow,recoveryEvidence,removeRun,rseiEvidenceUrl,savedRuns,saveRun,verifySaved,type SavedRun } from './saved-runs'
 import { forecastUsable } from '../server/forecast-model'
 import { downloadForecastCsv,forecastNumber,forecastRows } from './forecast-export'
 import './data-management.css'
+import {InspectionQueue} from './InspectionQueue'
+import {reviewCsv} from './station-comparison'
+import './task-desk.css'
+import './handoff.css'
 const ConnectionWorkspace=lazy(()=>import('./ConnectionWorkspace').then(module=>({default:module.ConnectionWorkspace})))
 const FieldDataPanel=lazy(()=>import('./FieldDataPanel').then(module=>({default:module.FieldDataPanel})))
 const AlgorithmCenter=lazy(()=>import('./AlgorithmCenter').then(module=>({default:module.AlgorithmCenter})))
@@ -32,8 +36,19 @@ const observationFreshness=(date:string|undefined)=>{
   const age=Date.now()-Date.parse(date)
   return !Number.isFinite(age) || age< -86_400_000?'时间待核查':age<72*3_600_000?'近三日有资料':'源端延迟'
 }
-export function ResearchCenter({mode,status,error,report,map,mapView,mapControls,onNavigate,onRefresh,onRetryStatus,onCorrection,selectedTab,onTab,data,onRemote,onBacktest,onAssessment,onBacktestPreview,onTestSelect,selectedStation,researchScope}: {
-  researchScope:string;
+function useSnapshotCheck(run:SavedRun|undefined){
+  const [check,setCheck]=useState<{run:SavedRun;valid:boolean}>()
+  useEffect(()=>{
+    if(!run)return
+    let active=true
+    verifySaved(run).catch(()=>false).then(valid=>{if(active)setCheck({run,valid})})
+    return ()=>{active=false}
+  },[run])
+  return check?.run===run?check?.valid:undefined
+}
+
+export function ResearchCenter({mode,status,error,report,map,mapView,mapControls,onNavigate,onRefresh,onRetryStatus,onCorrection,selectedTab,onTab,data,onRemote,onBacktest,onAssessment,onBacktestPreview,onTestSelect,selectedStation,researchScope,savedId,assessmentError,onRetry}: {
+  researchScope:string;savedId:string;assessmentError:string;onRetry:()=>void
   onBacktestPreview:(rows:LearningPrediction[])=>void;onTestSelect:(id:string)=>void;selectedStation:string|null;
   onAssessment:(task?:'current'|'change')=>void;onRemote:(id:string,result:RemoteResult)=>void;onBacktest:(station:string,year:number)=>void;
   mode:'methods'|'results';status:LiveStatus|null;error:string;report:AssessmentReport|null;
@@ -44,6 +59,7 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
   const [managementTab,setTab]=useState<(typeof managementTabs)[number]['id']>(()=>managementTabs.find(tab=>tab.id===selectedTab)?.id ?? 'sources')
   const modelToggle=useRef<HTMLButtonElement>(null)
   const [modelOpen,setModelOpen]=useState(false)
+  const [pinned,setPinned]=useState(false)
   // A collapsed phone panel should not initialize WebGL or request terrain.
   const [collapsedLayout,setCollapsedLayout]=useState(()=>matchMedia('(max-width:800px)').matches)
   useEffect(()=>{
@@ -53,6 +69,9 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
     sync()
     return ()=>small.removeEventListener('change',sync)
   },[])
+  const spatial=mode==='methods' && (managementTab==='remote'||managementTab==='algorithms')
+  const withModel=spatial||pinned||collapsedLayout
+  const [fromQueue,selectFromQueue]=useState<{id:string;year:number}|null>(null)
   function revealModel() {
     const toggle=modelToggle.current
     if(!toggle?.offsetWidth)return
@@ -63,7 +82,7 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
   function setManagementTab(tab:(typeof managementTabs)[number]['id']) {setTab(tab);onTab?.(tab);const url=new URL(window.location.href);url.searchParams.set('dataTab',tab);window.history.replaceState(null,'',url)}
   useEffect(()=>{const tab=managementTabs.find(tab=>tab.id===selectedTab);if(tab)setTab(tab.id)},[selectedTab])
   const [message,setMessage]=useState(''),[busy,setBusy]=useState(false),[runs,setRuns]=useState<SavedRun[]>([])
-  const [selectedId,setSelectedId]=useState(''),[observations,setObservations]=useState<ObservationSnapshot|null>(null)
+  const [selectedId,setSelectedId]=useState(savedId),[observations,setObservations]=useState<ObservationSnapshot|null>(null)
   const snapshot=isPublishedSnapshot(status)
   const modeLabel=snapshot?'发布快照':status?'本机服务':error?'暂不可用':'读取中'
   const [observationError,setObservationError]=useState('')
@@ -83,25 +102,22 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
   const [search,setSearch]=useState(''),[kind,setKind]=useState(''),[savedYear,setSavedYear]=useState(''),[savedDate,setSavedDate]=useState('')
   const [compareId,setCompareId]=useState('')
   function clearFilters() {setSearch('');setKind('');setSavedYear('');setSavedDate('')}
-  const [validation,setValidation]=useState<{id:string;valid:boolean}|null>(null)
   const detail=useRef<HTMLDivElement>(null)
   const runYear=(run:SavedRun)=>run.kind==='assessment'?String(run.report.year ?? '台账基准')
     :run.kind==='recovery'?run.packet.info.event.start.slice(0,4):run.kind==='rsei'?String(run.pair.endYear):run.snapshot.validFrom.slice(0,4)
+  const keyword=search.trim().toLowerCase()
   const visibleRuns=runs.filter(run=>(!kind || run.kind===kind) && (!savedYear || runYear(run)===savedYear)
     && (!savedDate || new Date(run.savedAt).toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'})===savedDate)
-    && (run.title+' '+run.id).toLowerCase().includes(search.trim().toLowerCase()))
-  const selected=visibleRuns.find(run=>run.id===selectedId) ?? visibleRuns[0]
+    && ((run.title+' '+run.id).toLowerCase().includes(keyword)
+      || (run.kind==='assessment' && run.report.stations?.some(row=>(row.name+' '+row.id).toLowerCase().includes(keyword)))
+      || (run.kind==='forecast' && run.snapshot.stations.some(row=>(row.name+' '+row.id).toLowerCase().includes(keyword)))))
+  const selected=selectedId==='preview'?undefined:visibleRuns.find(run=>run.id===selectedId) ?? visibleRuns[0]
+  const verified=useSnapshotCheck(mode==='results'?selected:undefined)
   const savedAssessment=selected?.kind==='assessment' ? selected.report : null
   const savedMeans=savedAssessment ? assessmentMeans(savedAssessment) : null
   const comparisonRuns=runs.filter(run=>run.kind==='assessment' && run.id!==selected?.id)
   const against=comparisonRuns.find(run=>run.id===compareId)
-  useEffect(()=>{
-    if(!selected || mode!=='results')return
-    let active=true
-    verifySaved(selected).then(valid=>{if(active)setValidation({id:selected.id,valid})})
-      .catch(()=>{if(active)setValidation({id:selected.id,valid:false})})
-    return ()=>{active=false}
-  },[selected,mode])
+  const againstVerified=useSnapshotCheck(against)
   useEffect(()=>{
     if(mode!=='results')return
     let active=true
@@ -126,9 +142,10 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
     return ()=>controller.abort()
   },[mode,managementTab,lastSuccess,observationRetry])
   async function refresh() {
+    if(snapshot){setMessage('这是公开快照，资料由站点发布时更新。');return}
     if(busy)return
     setBusy(true);setMessage('')
-    try{await onRefresh();setMessage('检查已提交，采集在后台继续。静态网站需重新发布快照。')}
+    try{await onRefresh();setMessage('已提交资料检查，可在采集记录查看进度。')}
     catch(error){setMessage(String((error as Error).message))}finally{setBusy(false)}
   }
   async function importRun(file?:File) {
@@ -138,11 +155,34 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
       const decoded=JSON.parse(await file.text())
       const value:SavedRun=decoded?.info&&decoded?.digest?recoveryEvidence(decoded):decoded
       if(value?.schema==='jinsha-evidence-v1'&&!inSavedWindow(value))throw new Error('证据年份缺失或超出 '+windowLabel+' 年研究范围，未导入。')
-      if(!await verifySaved(value))throw new Error('证据格式或 SHA-256 校验未通过')
+      if(!Number.isFinite(Date.parse(value?.savedAt))||!await verifySaved(value))throw new Error('证据格式或 SHA-256 校验未通过')
       await saveRun(value);setRuns(await savedRuns());clearFilters();setSelectedId(value.id);setCompareId('');setMessage('证据完整性校验通过，已导入原始快照。')
     }catch(error){setMessage(String((error as Error).message))}
   }
+  async function archive(){
+    if(!report||busy)return
+    setBusy(true)
+    try{
+      const run=assessmentEvidence(report,window.location.href)
+      await saveRun(run)
+      setRuns(await savedRuns())
+      clearFilters();setSelectedId(run.id);setCompareId('')
+      setMessage('已保存评估。校验通过后可下载证据包。')
+    }catch(error){setMessage(String((error as Error).message))}
+    finally{setBusy(false)}
+  }
+  async function pack(run:SavedRun){
+    if(!verified||busy)return
+    setBusy(true);setMessage('')
+    try{
+      const {downloadEvidencePackage}=await import('./evidence-package')
+      await downloadEvidencePackage(run)
+      setMessage('证据包已生成。解压后可导入 evidence.json 复核快照。')
+    }catch(error){setMessage(String((error as Error).message))}
+    finally{setBusy(false)}
+  }
   async function deleteRun(id:string) {
+    if(!window.confirm('移除这份本地副本？如需保留，请先下载完整证据。'))return
     try {await removeRun(id);setRuns(await savedRuns());setSelectedId('')}
     catch(error){setMessage(String((error as Error).message))}
   }
@@ -161,8 +201,12 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
       setMessage('原始成果 PDF 已导出')
     }catch(error){setMessage(String((error as Error).message))}finally{setBusy(false)}
   }
-  return <section className="research-workspace-shell" aria-label={mode==='methods'?'数据管理':'成果中心'}>
-    {mapView && <aside className="research-model-context" aria-label="当前三维模型上下文">
+  const retry=<div className="research-notice" role="status">{assessmentError?
+    <><p>{assessmentError}</p><button type="button" onClick={onRetry}>重新计算</button></>:'正在核对当前评估输入…'}</div>
+  const modelSwitch=!spatial&&!collapsedLayout&&mapView&&<button type="button" aria-pressed={pinned} onClick={()=>setPinned(!pinned)}>
+    <Layers3 size={16}/>{pinned?'收起地图':'查看地图'}</button>
+  return <section className="research-workspace-shell handoff-workspace" data-model={withModel} aria-label={mode==='methods'?'数据管理':'成果中心'}>
+    {mapView && withModel && <aside className="research-model-context" aria-label="当前三维模型上下文">
       <header><div><h2>当前三维模型</h2></div><span>{mode==='methods'?'资料与图层':'成果与证据'}</span></header>
       <button type="button" className="research-model-toggle" ref={modelToggle} aria-expanded={modelOpen} aria-controls="research-model-canvas" onClick={()=>setModelOpen(!modelOpen)}>
         <Layers3 size={18}/>{modelOpen?'收起':'展开'}三维模型<ChevronDown size={18}/>
@@ -171,26 +215,38 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
       {mapControls}
       <p>当前选区、研究站点和图层与其他工作区同步。点选模型中的站点后，可返回态势、监测或生态评估继续分析。</p>
     </aside>}
-    <section className={'workspace-sheet'+(mode==='methods'?' data-management':'')}>
-    <header className="sheet-heading"><div><span className="eyebrow">JINSHA · RESEARCH WORKSPACE</span><h2>{mode==='methods'?'数据管理':'成果中心'}</h2>
-      <p>{mode==='methods'?'核对来源与时间，处理质量问题，让每次评估都有依据。':'保存完整输入与结果；历史快照保留原数值，重新计算会生成独立运行。'}</p></div>
-      {mode==='methods'?<div className="management-actions"><button type="button" onClick={()=>onCorrection?onCorrection():onNavigate('ecology')}><SlidersHorizontal size={16}/>区域修正与复核</button>
-        {error?<button type="button" onClick={onRetryStatus}><RefreshCw size={16}/>重新核对状态</button>
-          :<button type="button" onClick={()=>void refresh()} disabled={busy || !status || status.collecting || snapshot}><RefreshCw size={16}/>{status?.collecting?'后台采集中…':'检查资料更新'}</button>}</div>:
-        <label className="button-label"><Upload size={16}/>导入证据 JSON<input aria-label="导入证据 JSON" type="file" accept="application/json,.json" onChange={event=>{void importRun(event.target.files?.[0]);event.target.value=''}}/></label>}
+    <section className={'workspace-sheet'+(mode==='methods'?' data-management':' handoff-center')}>
+    <header className="desk-title"><div><h2>{mode==='methods'?'数据来源与核查':'研究成果与证据包'}</h2>
+      <p>{mode==='methods'?managementTab==='sources'?'逐站核对年度输入、独立资料与换源影响。':managementTabs.find(tab=>tab.id===managementTab)?.description:
+        '供课题组复核的只读快照。先校验，再导出或按原条件复算。'}</p></div>
+      {mode==='methods'?<div className="management-actions">{modelSwitch}
+        <button type="button" onClick={()=>onCorrection?onCorrection():onNavigate('ecology')}><SlidersHorizontal size={16}/>区域修正与复核</button>
+        {error?<button type="button" onClick={onRetryStatus}><RefreshCw size={16}/>重新核对状态</button>:
+          !snapshot&&<button type="button" onClick={()=>void refresh()} disabled={busy||!status||status.collecting}><RefreshCw size={16}/>{status?.collecting?'后台采集中…':'检查资料更新'}</button>}
+        {managementTab==='sources'&&<button type="button" className="desk-primary" disabled={!report?.quality.review?.year} onClick={()=>{
+          if(report)downloadText('金沙江-逐站复核-'+report.run.id+'.csv',reviewCsv(report),'text/csv;charset=utf-8')
+        }}><Download size={16}/>导出复核清单</button>}
+      </div>:<div className="handoff-actions">{modelSwitch}
+        <label className="button-label"><Upload size={16}/>导入证据 JSON<input aria-label="导入证据 JSON" type="file" accept="application/json,.json" onChange={event=>{void importRun(event.target.files?.[0]);event.target.value=''}}/></label>
+        {selected&&<button type="button" className="desk-primary" disabled={busy||!verified} onClick={()=>void pack(selected)}><Download size={16}/>下载证据包</button>}
+      </div>}
     </header>
     {message && <p className="research-notice" role="status">{message}</p>}
     {mode==='methods'?<>
       <nav className="management-tabs" aria-label="数据管理内容">{managementTabs.map(tab=><button key={tab.id} type="button" aria-pressed={managementTab===tab.id} onClick={()=>setManagementTab(tab.id)}><tab.icon size={17}/>{tab.name}{tab.id==='history' && <span>{status?.history.length ?? '—'}</span>}</button>)}</nav>
-      <p className="management-tab-description">{managementTabs.find(tab=>tab.id===managementTab)?.description}</p>
-      <DataFreshnessNotice status={status} version={productVersion} error={error ?? undefined} onRefresh={()=>void refresh()}/>
+      {managementTab!=='sources'&&<DataFreshnessNotice status={status} version={productVersion} error={error ?? undefined} onRefresh={()=>void refresh()}/>}
       {managementTab==='remote' && <Suspense fallback={<p role="status">正在读取遥感处理工具…</p>}><ConnectionWorkspace onLocate={(id,result)=>{onRemote(id,result);revealModel()}} dashboard={data}/></Suspense>}
       {managementTab==='field' && <Suspense fallback={<p role="status">正在读取现场资料工具…</p>}><FieldDataPanel map={map} stations={data?.stations}/></Suspense>}
       {managementTab==='algorithms' && <Suspense fallback={<p role="status">正在加载算法与模型…</p>}><AlgorithmCenter data={data ?? null} researchScope={researchScope} eligible={report?.summary.eligibleStationIds} scopeName={report?.scope.name} onData={setManagementTab} onAssess={onAssessment} onLocate={(station,year)=>{onBacktest(station,year);revealModel()}} onPreview={onBacktestPreview} onTestSelect={onTestSelect} selectedStation={selectedStation}/></Suspense>}
       {managementTab==='sources' && <>
-      <div className="management-summary"><article><span>已登记数据源</span><strong>{status?.sources.length ?? '—'}<small> 类</small></strong><p>按来源能力分别管理</p></article><article><span>需核查的来源</span><strong>{status?status.sources.filter(source=>['delayed','failed','invalid','missing'].includes(source.state)).length:'—'}<small> 类</small></strong><p>延迟、失败、质检或缺测</p></article><article><span>运行方式</span><strong className="summary-mode">{modeLabel}</strong><p>{error?'来源时效待核对':snapshot?'资料随版本发布':status?.collecting?'正在后台检查来源':'各源按实际更新周期检查'}</p></article></div>
-      <ForestSources/>
-      <div className="management-section-title"><h3>现有资料来源</h3><span>连接状态与资料时效分别显示</span></div>
+      <div className="source-mode-line"><strong className="summary-mode">{modeLabel}</strong>
+        {error?'来源时效待核对':status?<span>已登记 {status.sources.length} 类来源 · {status.sources.filter(row=>['delayed','failed','invalid','missing'].includes(row.state)).length} 类有延迟或缺口</span>:null}
+        <a href="#source-ledger" onClick={event=>{event.preventDefault();document.getElementById('source-ledger')?.scrollIntoView()}}>查看来源表</a>
+      </div>
+      {report?<InspectionQueue report={report} key={report.run.id} station={fromQueue?.id??selectedStation} onAssessment={onAssessment}
+        onAudit={origin=>{selectFromQueue(origin);setClimateAudit(true);setManagementTab('methods')}}/>:retry}
+      <DataFreshnessNotice status={status} version={productVersion} error={error ?? undefined} onRefresh={()=>void refresh()}/>
+      <div id="source-ledger" className="management-section-title"><h3>现有资料来源</h3><span>连接状态与资料时效分别显示</span></div>
       {status && <div className="research-table source-matrix"><table aria-label="数据源状态矩阵">
         <thead><tr><th>数据源</th><th>状态</th><th>资料期次</th><th>最近尝试</th><th>最近成功</th><th>覆盖</th><th>下次检查</th></tr></thead>
         <tbody>{status.sources.map(row=><tr key={row.id}>
@@ -207,6 +263,7 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
           <button type="button" onClick={()=>{setHistorySource(source.id);setManagementTab(source.id==='sentinel2'?'remote':'history')}}>{source.id==='sentinel2'?'查看遥感任务':'查看此来源的采集记录'}</button></div>
       </article>}
       {!status && <p className="research-notice" role="status">{error?'来源状态暂不可用，恢复连接后可重新核对。':'正在读取资料来源与更新状态…'}</p>}
+      <ForestSources/>
       <article className="sheet-card algorithm-entry"><div><h3><BrainCircuit size={20}/>机器学习 · 深度学习 · 生态过程</h3><p>查看多源资料如何进入模型，运行真实 NDVI 回测，核对每种算法的训练与接入状态。</p></div><button type="button" onClick={()=>setManagementTab('algorithms')}>进入算法与模型 →</button></article>
       <p className="research-notice">{snapshot?'本网站展示发布时的资料快照。刷新网页不会更新源数据。':'采集由本机 Node 服务执行，关闭网页后继续；退出工作台服务或关闭电脑后停止。需要全天更新时须部署常驻采集节点。'} 实际传感器、水位、水质实时站网：未接入。</p>
       </>}
@@ -228,13 +285,14 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
       <button type="button" onClick={()=>onCorrection?onCorrection():onNavigate('ecology')}><SlidersHorizontal size={16}/>进入年度输入修正与影响预览</button><p className="management-footnote">当前修正工具支持项目站年度气温与降水；NOAA 日观测作为独立核查资料。</p>
       </>}
       {managementTab==='methods' && <>
-      <Suspense fallback={<p role="status">正在准备参照验证工具…</p>}><ReferenceValidationPanel/></Suspense>
-      {report && <AssessmentCoverage report={report}/>}
       <article className="sheet-card"><h3>气候来源核查</h3><p>补充来源与解释，按记录查看核查历史。批注不自动改变采用值，已保存成果仍展示保存时依据。</p>
         <button type="button" aria-expanded={climateAudit} onClick={()=>setClimateAudit(!climateAudit)}>{climateAudit?'收起气候核查台账':'打开气候核查台账'}</button>
-        {auditOrigin&&<button type="button" onClick={()=>onNavigate('dashboard')}>返回历年变化</button>}
-        {climateAudit && <Suspense fallback={<p role="status">正在读取核查台账…</p>}><ClimateReconciliationPanel origin={auditOrigin}/></Suspense>}
+        {fromQueue?<button type="button" onClick={()=>setManagementTab('sources')}>返回复核清单</button>:
+          auditOrigin&&<button type="button" onClick={()=>onNavigate('dashboard')}>返回历年变化</button>}
+        {climateAudit && <Suspense fallback={<p role="status">正在读取核查台账…</p>}><ClimateReconciliationPanel origin={fromQueue??auditOrigin}/></Suspense>}
       </article>
+      {report && <AssessmentCoverage report={report}/>}
+      <Suspense fallback={<p role="status">正在准备参照验证工具…</p>}><ReferenceValidationPanel/></Suspense>
       <div className="method-columns"><article className="sheet-card"><h3>生态评估模型卡</h3>
         {report ? <><p><b>{report.modelCard.version}</b> · {report.modelCard.purpose}</p><p>{report.modelCard.eeiRange}</p><code className="formula">{report.modelCard.formula}</code>
           <p>{report.modelCard.gradeBasis}</p><dl>{Object.entries(report.modelCard.inputs).map(([key,value])=><div key={key}><dt>{{annual:'年度输入',fixed:'固定背景',validation:'校验与资料'}[key]}</dt><dd>{value}</dd></div>)}</dl>
@@ -254,36 +312,71 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
         {!status?<p>{error?'暂时无法核对采集记录。':'正在读取采集记录…'}</p>:!history.length && <p>当前来源暂无采集事件。</p>}
       </article>}
     </>:<div className="results-layout"><aside className="saved-run-list" aria-label="已保存成果">
-      <div className="result-filters">
+      <button type="button" className="draft-selector" aria-pressed={!selected&&(!runs.length||selectedId==='preview')} onClick={()=>{setSelectedId('preview');setCompareId('')}}>
+        <FileCheck2 size={18}/><span><b>当前评估预览</b><small>{report?.scope.name??'读取中'} · {report?.year??'台账基准'}</small></span>
+      </button>
+      <h3>已归档 · {runs.length}</h3>
+      {!!runs.length&&<div className="result-filters">
         <input type="search" aria-label="检索保存成果" value={search} onChange={event=>setSearch(event.target.value)} placeholder="对象、站名或运行 ID"/>
         <label>任务<select aria-label="筛选成果任务" value={kind} onChange={event=>setKind(event.target.value)}><option value="">全部</option><option value="assessment">生态评估</option><option value="rsei">遥感 RSEI</option><option value="recovery">森林恢复</option><option value="forecast">气象预报</option></select></label>
         <label>年份<select aria-label="筛选成果年份" value={savedYear} onChange={event=>setSavedYear(event.target.value)}><option value="">全部</option>{[...new Set(runs.map(runYear))].sort().reverse().map(year=><option key={year}>{year}</option>)}</select></label>
         <label>保存日（北京）<input type="date" value={savedDate} onChange={event=>setSavedDate(event.target.value)}/></label>
-      </div>
-      {visibleRuns.map(run=><button type="button" key={run.id} aria-pressed={selected?.id===run.id} onClick={()=>{setSelectedId(run.id);setCompareId('')}}><FolderOpen size={18}/><span><b>{run.title}</b><small>{dateTime(run.savedAt)}</small></span></button>)}
+      </div>}
+      {visibleRuns.map(run=><button type="button" key={run.id} aria-pressed={selected?.id===run.id} onClick={()=>{setSelectedId(run.id);setCompareId('')}}><FolderOpen size={18}/><span><b>{run.title}</b>
+        {run.kind==='assessment'&&run.report.scope?.id==='stations'&&!!run.report.stations?.length&&<small>
+          {run.report.stations.slice(0,3).map(row=>row.name).join('、')}{run.report.stations.length>3?' 等 '+run.report.stations.length+' 站':''}
+        </small>}
+        <small>{dateTime(run.savedAt)}</small></span></button>)}
       {runs.length>0 && !visibleRuns.length && <div><p role="status">没有符合筛选条件的成果。</p><button type="button" onClick={clearFilters}>清除筛选条件</button></div>}
       {loadingRuns && <p role="status">正在读取保存的成果…</p>}
-      {!loadingRuns && !runs.length && <div className="result-empty"><FolderOpen size={32}/><h3>还没有可显示的成果</h3><p>完成评估后保存输入与结果，或导入已有的证据 JSON。</p><button type="button" onClick={()=>onNavigate('ecology')}>开始生态评估</button></div>}
-    </aside>{selected && <div ref={detail} className="sheet-card result-detail"><span className="eyebrow">{{assessment:'生态评估快照',recovery:'森林恢复快照',forecast:'气象预报快照',rsei:'遥感 RSEI 快照'}[selected.kind]}</span><h3>{selected.title}</h3>
-      <p>只读快照 · 保存时间 {dateTime(selected.savedAt)}</p><p className="run-hash">SHA-256 {selected.id}</p>
-      <p role="status">{validation?.id===selected.id?(validation.valid?'完整性校验通过':'完整性校验失败，请重新导入完整证据。'):'正在校验此成果…'}</p>
-      {selected.kind==='recovery'?(validation?.id===selected.id&&validation.valid&&<SavedForest run={selected}/>):selected.kind==='assessment'?<><p>{selected.report.summary.spatialSupport}。有效 {selected.report.summary.count}/{selected.report.summary.eligible} 站。{selected.report.modelCard.eeiRange}</p><AssessmentCoverage report={selected.report}/>
+      {!loadingRuns && !runs.length && <p>这里保留已保存的结果。可从当前评估归档，或导入同事发来的 evidence.json。</p>}
+      <p className="archive-note">{document.documentElement.dataset.jinshaMode==='public'?'仅保存在当前浏览器。':'保存在本机用户状态库。'}分享前请确认站点位置和修订记录允许披露。</p>
+    </aside>
+    {!selected&&!loadingRuns&&(!runs.length||selectedId==='preview')&&(report?<article className="sheet-card handoff-preview draft-preview">
+      <span className="paper-label">当前评估预览 · 随条件更新</span>
+      <h3>{report.scope.name} · {report.comparison?report.comparison.year+' → ':''}{report.year??'台账基准'} · {report.scenario.name}</h3>
+      <p>{report.summary.count}/{report.summary.eligible} 站有效。{assessmentComparisonNote(report)}。{report.quality.review?.year?`有 ${report.quality.review.flagged} 站触发复核提示。`:''}</p>
+      <div className="handoff-actions">
+        <button className="desk-primary" type="button" disabled={busy||!report.summary.count} onClick={()=>void archive()}>保存当前评估</button>
+        <button type="button" onClick={()=>onAssessment()}>调整分析条件</button>
+        {!report.comparison&&<button type="button" onClick={()=>onAssessment('change')}>开始两期变化分析</button>}
+      </div>
+      <p>证据包包含快照 JSON、逐站 CSV、复核说明和文件校验清单。有共同站点时附两期对照明细。</p>
+      {report.comparison?<AssessmentPairChart report={report}/>:<div className="research-table">
+        <table aria-label="评估归档预览"><thead><tr><th>站点</th><th>EEI（分）</th><th>NDVI</th><th>年降水（mm）</th><th>年均温（°C）</th></tr></thead>
+        <tbody>{report.stations.map(row=><tr key={row.id}><th scope="row">{row.name}</th><td>{fmt(row.metrics.eei)}</td><td>{fmt(row.ndvi)}</td>
+          <td>{fmt(row.inputs.precip)}</td><td>{fmt(row.inputs.temp)}</td></tr>)}</tbody></table>
+      </div>}
+    </article>:retry)}
+    {!selected&&!!runs.length&&selectedId!=='preview'&&<p>请调整左侧筛选条件，或查看当前评估预览。</p>}
+    {selected && <div key={selected.id} ref={detail} className="sheet-card result-detail handoff-preview">
+      <span className="paper-label">{{assessment:'生态评估快照',recovery:'森林恢复快照',forecast:'气象预报快照',rsei:'遥感 RSEI 快照'}[selected.kind]} · 只读 · {dateTime(selected.savedAt)}</span>
+      <h3>{selected.title}</h3>
+      <div className="paper-check">
+        <strong role="status">{verified!==undefined?(verified?'完整性校验通过':'完整性校验失败，请重新导入完整证据。'):'正在校验此成果…'}</strong>
+        <details><summary>SHA-256 · {selected.id.slice(0,12)}…</summary><code>{selected.id}</code></details>
+      </div>
+      {verified&&<>
+      {selected.kind==='recovery'?<SavedForest run={selected}/>:selected.kind==='assessment'?<><p>{selected.report.summary.spatialSupport}。有效 {selected.report.summary.count}/{selected.report.summary.eligible} 站。{selected.report.modelCard.eeiRange}</p>
         <p>{assessmentComparisonNote(selected.report)}。{selected.report.comparison && selected.report.summary.means && `本期全部有效站 EEI ${fmt(selected.report.summary.means.eei)} 分。`}</p>
-        <p>{selected.report.run.hashVersion===2 ? '校验版本 2 · 覆盖报告、分析参数与派生运行 ID' : '旧版校验覆盖报告内容。链接参数未纳入哈希。'}</p>
-        <p className="metric-reading-note"><b>如何理解“代理 / 估算”？</b>这些数值由气候、地形和土地覆盖按简化关系推算，用来比较研究站点、检查变化线索；不等于现场实测、物种数量、实际碳储量或灾害概率。</p>
         <div className="saved-key-metrics">{selected.report.metricDefinitions.filter(metric=>['eei','risk','carbon','water'].includes(metric.id)).map(metric=><article key={metric.id}><span>{metric.name}</span><strong>{fmt(savedMeans?.[metric.id],1)}<small>{metric.unit}</small></strong><p>{metric.description}</p></article>)}</div>
-        <details open className="saved-metric-details">
+        {selected.report.comparison && <details open className="saved-metric-details"><summary>查看保存的两期图表</summary><AssessmentPairChart key={selected.id} report={selected.report} exportable/></details>}
+        <details className="saved-metric-details">
           <summary>保存的分析条件与来源</summary>
           <p>运行 {selected.report.run.id} · {selected.report.scope.name} · {selected.report.year ?? '台账基准'} · {selected.report.scenario.name}</p>
           <p>模型 {selected.report.method} · 年度气候 {climateVersions(selected.report)}</p>
+          <p>{selected.report.run.hashVersion===2 ? '校验版本 2 · 覆盖报告、分析参数与派生运行 ID' : '旧版校验覆盖报告内容，链接参数未纳入哈希。'}</p>
           {selected.report.run.parameters.bbox && <p>范围坐标 {selected.report.run.parameters.bbox.join('，')}</p>}
+          <AssessmentCoverage report={selected.report}/>
         </details>
-        {selected.report.comparison && <details className="saved-metric-details"><summary>查看保存的两期图表</summary><AssessmentPairChart key={selected.id} report={selected.report} exportable/></details>}
+        <p className="metric-reading-note">指标根据气候、地形和土地覆盖估算，仅用于站点比较。物种数量、实际碳储量或灾害概率需另行实测和验证。</p>
         {comparisonRuns.length>0 && <details className="saved-metric-details"><summary>比较另一份成果</summary>
           <label className="source-filter">对照成果 <select aria-label="对照成果" value={compareId} onChange={event=>setCompareId(event.target.value)}>
             <option value="">选择成果</option>{comparisonRuns.map(run=><option key={run.id} value={run.id}>{run.title} · {run.id.slice(0,8)}</option>)}
           </select></label>
-          {against?.kind==='assessment' && <RunComparison current={selected.report} earlier={against.report}/>}
+          {against?.kind==='assessment' && (againstVerified
+            ?<RunComparison key={against.id} current={selected.report} earlier={against.report}/>
+            :<p role="status">{againstVerified===false?'对照成果完整性校验失败，无法计算差值。':'正在校验对照成果…'}</p>)}
         </details>}
         <details className="saved-metric-details"><summary>全部 {selected.report.metricDefinitions.length} 项指标 · 定义与数值</summary><div className="research-table"><table><thead><tr><th>指标</th><th>{selected.report.comparison ? '本期共同样本' : '本期值'}</th>{selected.report.comparison && <><th>对照值</th><th>差值</th></>}<th>它表示什么</th><th>输入类型</th></tr></thead><tbody>{selected.report.metricDefinitions.map(metric=><tr key={metric.id}><td>{metric.name}</td><td>{fmt(savedMeans?.[metric.id])} {metric.unit}</td>{selected.report.comparison && <><td>{fmt(selected.report.comparison.means?.[metric.id])}</td><td>{fmt(selected.report.comparison.delta?.[metric.id])}</td></>}<td>{metric.description}</td><td>{metric.inputRole ?? '参见模型卡'}</td></tr>)}</tbody></table></div></details>
         {Boolean(selected.report.stations.length) && <details className="saved-metric-details" key={selected.id}>
@@ -308,8 +401,11 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
           const view=new URL(selected.viewUrl,window.location.href)
           window.location.search=(selected.kind==='assessment'?assessmentEvidenceUrl(selected.report,view.href):view).search
         }}>{selected.kind==='forecast'?'打开预报分析条件':'按原条件重新计算'}</button>}
-        <button type="button" onClick={()=>void deleteRun(selected.id)}>移除本地副本</button></div>
-      <p className="research-notice">{document.documentElement.dataset.jinshaMode==='public'?'成果保存在本浏览器。':'成果保存在本机用户状态库，切换启动端口后仍可读取。'}下载完整证据 JSON 可跨设备复核；重开原条件时会核对运行哈希。</p>
+      </div></>}
+      <div className="paper-footer">
+        <span>下载前请核对来源和复核提示。文件校验无法证明数据真实。</span>
+        <button type="button" onClick={()=>void deleteRun(selected.id)}>移除本地副本</button>
+      </div>
     </div>}</div>}
     </section>
   </section>

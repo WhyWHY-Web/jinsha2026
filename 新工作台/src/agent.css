@@ -188,3 +188,21 @@
   .agent-shortcut {display:none}
   .global-agent .eco-content button,.agent-context-lock {min-height:44px}
 }
+.desk-assistant-icon{display:none}
+.agent-card .agent-welcome p{margin:5px 0 16px;line-height:1.7;font-size:14px}
+.agent-card .agent-welcome h3{font-weight:550;font-size:21px}
+.global-agent .agent-thread .eco-suggestions button{font-size:14px;padding:10px 12px;text-align:left;justify-content:flex-start;background:none}
+.global-agent .agent-thread .eco-suggestions button:hover{background:var(--ui-active)}
+.global-agent .agent-thread .next-prompts button{color:var(--ui-accent);font-size:13px}
+.agent-card .agent-composer .agent-context-lock{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ui-accent)}
+.global-agent .agent-composer .agent-privacy{font-size:12px;line-height:1.4}
+.global-agent .agent-composer .agent-clear,.agent-composer .agent-clear{
+  padding:0 5px 0 0;color:var(--ui-muted);font-size:13px;cursor:pointer;background:transparent;border:0
+}
+.agent-card .agent-clear:hover{text-decoration:underline;text-underline-offset:3px}
+.agent-card .agent-suggestion{border-left:2px solid var(--ui-accent);padding:2px 0 2px 12px;color:var(--ui-muted);font-size:14px;line-height:1.65}
+.agent-checks ul{padding-left:18px;margin:6px 0 12px;font-size:14px}
+@container agent (min-height:641px){
+  .global-agent .eco-form.agent-composer textarea{min-height:96px;max-height:24cqh}
+}
+@container agent (max-height:480px){.global-agent .agent-composer .agent-privacy{display:none}}

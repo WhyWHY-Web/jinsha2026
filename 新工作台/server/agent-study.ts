@@ -10,6 +10,7 @@ import type {EcologyHistory} from './year-types.ts'
 
 type Source=Pick<Dashboard,'stations'|'ndviHistory'>
 export type StudyTools={
+  stations?:{name:string}[]
   recovery?:()=>Promise<RecoveryReader>
   readHistory?:()=>Promise<EcologyHistory>
   readAnnual?:(q:URLSearchParams,ledger:boolean)=>Promise<{data:Source;climate:StudyClimate;scope:string}>
@@ -106,6 +107,19 @@ function acrossEvents(prompt:string,catalog:Catalog,selection:unknown){
     '”记录。同一林格可跨时段重复出现，缺测和再旱会影响判定，暂不排列恢复速度。',links,
     {tool:'primary-events',eventSet:set,unit:'格次',algorithm:catalog.algorithm,...s})
 }
+function recoveryEvent(prompt:string,catalog:Catalog,area?:string){
+  const years=prompt.match(/(?:19|20)\d{2}/g)??[]
+  if(!years.length)return
+  const months=Array.from(prompt.matchAll(/\d{4}\s*[-/]\s*(\d{1,2})(?!\d)|(?<!\d)(\d{1,2})\s*月/gu),m=>(m[1]??m[2]).padStart(2,'0'))
+  const start=years[0]+(months[0]?'-'+months[0]:'')
+  const end=months[1]?(years[1]??years[0])+'-'+months[1]:years[1]
+  const matches=catalog.primary.filter(row=>(!area||row.area===area)&&row.start.startsWith(start)&&(!end||row.end.startsWith(end)))
+  if(matches.length===1)return {runId:matches[0].runId}
+  const links=matches.map(r=>({label:r.name+' '+r.start+' 至 '+r.end,detail:'NDVI 主试验 · 运行 '+r.runId,
+    url:studyURL(new URLSearchParams({mode:'recovery',runId:r.runId,pane:'report'}))}))
+  return {reply:answer(matches.length?'找到 '+matches.length+' 个时段，请按样区和起止月份选择事件。':'主试验中没有对应的偏干时段，请核对样区和起止月份。',links)}
+}
+
 export async function studyAnswer(prompt:string,input:Record<string,unknown>,tools:StudyTools){
   const study=record(input.study)
   const years=prompt.match(/(?:19|20)\d{2}/g)??[]
@@ -130,18 +144,31 @@ export async function studyAnswer(prompt:string,input:Record<string,unknown>,too
     return acrossEvents(prompt,catalog,query.eventSet)
   }
   const aspect=/坡向/.test(prompt)&&!/比较|分组|慢|影响|差异|抗旱|恢复|偏北|偏南/.test(prompt)
-  if(!aspect&&!/(?:干旱|偏干|旱后|林地|林格|海拔|坡向|黏粒|土壤).*(?:慢|快|恢复|回升|抗旱|下降|受抑|确认|可判|分组)|恢复.*(?:慢|快|林格|回升期)|当前.*(?:林格|偏干事件)|哪个.*抗旱|(?:高海拔|低海拔|偏北|偏南|R\d\dC\d\d).*(?:林格|坡|绿度|恢复|偏差|确认|样本)|(?:比较|对比).*(?:A.*B|固定组)/iu.test(prompt))return
+  if(!aspect&&!/(?:干旱|偏干|旱后|林地|林格|海拔|坡向|黏粒|土壤).*(?:慢|快|恢复|回升|抗旱|下降|受抑|确认|可判|分组)|恢复.*(?:慢|快|林格|回升期)|偏干事件|确认回升|当前.*林格|哪个.*抗旱|(?:高海拔|低海拔|偏北|偏南|R\d\dC\d\d).*(?:林格|坡|绿度|恢复|偏差|确认|样本)|(?:比较|对比).*(?:A.*B|固定组)/iu.test(prompt))return
   const noAspect='站点台账没有坡向字段，坡度也无法换算成坡向。'
   if(!tools.recovery)return answer((aspect?noAspect:'')+'未连接林格研究快照，无法核对事件和有效样本。')
   try{
     const reader=await tools.recovery(),catalog=await reader.catalog()
-    const mentioned=catalog.areas.find(a=>prompt.includes(a.name.slice(0,-2)))
-    const id=requested||mentioned?.defaultRun||catalog.areas[0]?.defaultRun
+    const excluded=catalog.excluded?.find(a=>prompt.includes(a.name.slice(0,-2)))
+    if(excluded)return answer(excluded.name+'，'+excluded.classified+' 格中有 '+excluded.forest+' 个森林格，无法判定恢复。'+excluded.reason)
+    const named=catalog.areas.filter(a=>prompt.includes(a.name.slice(0,-2)))
+    const unsupported=tools.stations?.find(s=>prompt.includes(s.name)&&!named.some(a=>a.name.startsWith(s.name)))
+    if(unsupported)return answer((aspect?noAspect:'')+unsupported.name+'没有对应的林格试验样区。可核对'+catalog.areas.map(a=>a.name).join('、')+'。')
+    if(named.length>1)return answer('请先选一个样区核对事件。跨区比较可查询“各样区确认回升多少格次”。')
+    const mentioned=named[0]
+    const event=!requested?recoveryEvent(prompt,catalog,mentioned?.area):undefined
+    if(event?.reply)return event.reply
+    const id=requested||event?.runId||mentioned?.defaultRun||catalog.areas[0]?.defaultRun
     if(!id||!/^[a-f0-9]{32}$/.test(id))return answer('需要选择有效的林格试验。')
     const info=await reader.info(id)
     if(info.runId!==id||info.algorithm!==catalog.algorithm||!catalog.areas.some(a=>a.version===info.spec.version))
       return answer('运行号与当前数据版本不一致，请重新选择研究事件。')
     if(mentioned&&mentioned.area!==info.spec.area)return answer('当前试验位于'+info.name+'，请先切换到'+mentioned.name+'核对。')
+    if(requested&&years.length){
+      const match=recoveryEvent(prompt,catalog,info.spec.area)
+      if(match?.reply)return match.reply
+      if(match?.runId&&match.runId!==id)return answer('提问的时段与当前试验不一致，请先切换时段，锁定时先解锁。')
+    }
     const q=new URLSearchParams(typeof query.where==='string'?query.where:'')
     const f=parseFilter(q)
     const cells=await reader.cells(id)

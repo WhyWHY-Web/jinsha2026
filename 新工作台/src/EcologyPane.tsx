@@ -63,7 +63,7 @@ type PaneProps = {
   stations?: Station[]
   onSelectStation: (id: string | null) => void
   onOpenData?: (tab?:AgentAction['tab']) => void
-  onShowAssessment?: () => void
+  onShowAssessment?: (action:AgentAction) => void
   onRefreshData?:()=>Promise<void>
   onDataChanged?:()=>void
   onViewCommand?:(action:AgentAction)=>void
@@ -541,7 +541,7 @@ export function EcologyPane({ side, ecology, stations = noStations, onSelectStat
       if(action.stationIds!==undefined)ecology.setStationIds(action.stationIds)
       if(action.region!==undefined)ecology.setRegion(action.region)
     }
-    if (action.type==='showStation' || action.type==='showAssessment') onShowAssessment?.()
+    if (action.type==='showStation' || action.type==='showAssessment') onShowAssessment?.(action)
     if (action.type === 'draftAmendment') {
       if(action.scope && !action.stationId)ecology.setScope(action.scope)
       setPreset(action)
@@ -553,9 +553,10 @@ export function EcologyPane({ side, ecology, stations = noStations, onSelectStat
     const report=ecology.report,means=report ? assessmentMeans(report) : null
     return <div className="workspace-summary">
       {ecology.loading ? <p role="status">正在计算当前条件…</p> : ecology.error ? <p role="alert">{ecology.error}</p> : report && <>
-        <div className="workspace-metrics">{(['eei','risk','carbon','fvc'] as const).map(id=><div key={id}><span>{report.metricDefinitions.find(item=>item.id===id)?.name ?? id}</span><strong>{valueText(means?.[id],id==='fvc'?3:1)}</strong><small>{report.metricDefinitions.find(item=>item.id===id)?.unit}{report.comparison?.delta?.[id]!=null && ` · 对照差值 ${report.comparison.delta[id]!>0?'+':''}${valueText(report.comparison.delta[id],2)}`}</small></div>)}</div>
-        <p>{report.scope.name} · {report.year ?? '台账基准'} · {report.scenario.name} · 有效 {report.summary.count}/{report.summary.eligible} 站 · 站点等权 · EEI 经验分无固定上限 · {assessmentComparisonNote(report)}</p>
-        {report.comparison && report.summary.means && <p>本期全部有效站 EEI {valueText(report.summary.means.eei)} 分 · {report.summary.count} 站</p>}
+        <strong>{report.scope.name}　{report.comparison?report.comparison.year+' → ':''}{report.year ?? '台账基准'}{report.scenario.id!=='baseline'?' · '+report.scenario.name:''}</strong>
+        <span>{report.comparison?'共同有效 '+report.comparison.count+' 站':'有效 '+report.summary.count+'/'+report.summary.eligible+' 站'} · EEI 等权均值 {valueText(means?.eei,2)} 分
+          {report.comparison?.delta?.eei!=null && ` · 较对照期 ${report.comparison.delta.eei>0?'+':''}${valueText(report.comparison.delta.eei,2)} 分`}</span>
+        {report.comparison?.failureReason && <p>{report.comparison.failureReason}</p>}
       </>}
     </div>
   }

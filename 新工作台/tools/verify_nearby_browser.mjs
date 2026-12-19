@@ -34,7 +34,7 @@ async function startServer() {
 const report={origin,renderer:'headless Chromium, software WebGL; not a physical GPU FPS test',nearby:[],checks:[]}
 try {
   if(!process.env.JINSHA_BROWSER_ORIGIN)await startServer()
-  browser=await chromium.launch({headless:true,...(process.env.JINSHA_CHROME?{executablePath:process.env.JINSHA_CHROME}:{}),args:['--no-proxy-server','--use-angle=swiftshader','--enable-webgl','--ignore-gpu-blocklist']})
+  browser=await chromium.launch({headless:true,...(process.env.JINSHA_CHROME?{executablePath:process.env.JINSHA_CHROME}:{}),args:['--no-proxy-server','--use-angle=swiftshader','--disable-accelerated-2d-canvas','--enable-webgl','--ignore-gpu-blocklist']})
   const context=await browser.newContext({viewport:{width:1424,height:900},hasTouch:true})
   const errors=[]
   await context.route('https://**/*',route=>route.abort())
@@ -238,6 +238,13 @@ try {
   assert.equal(await page.getByRole('button',{name:'最小化助手',exact:true}).isVisible(),true)
   await page.screenshot({path:join(output,'agent-mobile.png')})
   await page.getByRole('button',{name:'最小化助手',exact:true}).click()
+  assert.equal(await bot.count(),0,'The compact workspace keeps its top control clear of the results')
+  await page.locator('.assistant-launch').click()
+  assert.equal(await composer.inputValue(),'窄屏草稿')
+  await page.getByRole('button',{name:'最小化助手',exact:true}).click()
+  // The compact map still supports moving the floating assistant by touch.
+  await page.goto(new URL('?scene=dashboard&board=map&online=0&year=2025',origin).href,{waitUntil:'domcontentloaded'})
+  await bot.waitFor()
   const mobileBot=await bot.boundingBox(),cdp=await context.newCDPSession(page)
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:mobileBot.x+mobileBot.width/2,y:mobileBot.y+mobileBot.height/2}]})
   await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:80,y:550}]})

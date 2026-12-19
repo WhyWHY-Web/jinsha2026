@@ -30,6 +30,7 @@ export interface AmendmentPreview {
 export interface AgentAction {
   type: 'showStation' | 'showAssessment' | 'showData' | 'draftAmendment' | 'openCorrection' | 'refreshData' | 'navigate' | 'setMapView'
   stationId?: string
+  metric?:string
   scope?: string
   year?: number
   field?: AmendmentField
@@ -49,7 +50,7 @@ export interface AgentStep {id:string;label:string}
 export type AgentStudy={year:number;base:number;drop:number;budget:number;plan:string;source:string;revision?:number
   recovery?:{runId?:string;selection:string;cell?:string;frame?:number;where:string;page:string;layer:string;groupA?:string;groupB?:string;
     eventSet?:import('../server/recovery-common.ts').EventSet}}
-export interface AgentMapContext {period?:{scope:'station'|'zone'|'all'};study?:AgentStudy;camera:{lon:number;lat:number;zoom:number}|null;layers:Record<string,boolean>}
+export interface AgentMapContext {scene?:string;monitorBlock?:'empty'|'noaa';period?:{scope:'station'|'zone'|'all'};study?:AgentStudy;camera:{lon:number;lat:number;zoom:number}|null;layers:Record<string,boolean>}
 export interface AgentFacts {metric:string;unit:string;fromYear:number|null;toYear:number|null;earlier:number|null;current:number|null;delta:number|null;count:number;runId:string;sha256:string}
 export interface AgentMetricResult extends AgentFacts {stationId:string;station:string;label:string}
 
@@ -58,6 +59,12 @@ export interface AgentReply {
   answer: string
   evidence: { label: string; detail: string; url?: string }[]
   mode: 'local' | 'ollama'
+  model?:string
+  notice?:string
+  suggestion?:string
+  suggestions?:string[]
+  stationIds?:string[]
+  checks?:{name:string;reasons:string[]}[]
   action?: AgentAction
   plan?:AgentStep[]
   facts?:AgentFacts

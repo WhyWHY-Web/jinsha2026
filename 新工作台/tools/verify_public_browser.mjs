@@ -146,7 +146,7 @@ async function startExport() {
 try {
   await startExport()
   browser=await chromium.launch({headless:true,...(process.env.JINSHA_CHROME?{executablePath:process.env.JINSHA_CHROME}:{}),
-    args:['--no-proxy-server','--use-angle=swiftshader','--enable-webgl','--ignore-gpu-blocklist']})
+    args:['--no-proxy-server','--use-angle=swiftshader','--disable-accelerated-2d-canvas','--enable-webgl','--ignore-gpu-blocklist']})
   const context=await browser.newContext({viewport:{width:1424,height:900},acceptDownloads:true})
   await context.route('https://**/*',route=>route.abort())
   const attach=target=>{target.setDefaultTimeout(25000);target.on('pageerror',error=>report.errors.push(error.stack ?? error.message));return target}
@@ -273,6 +273,11 @@ try {
     assert.equal((await read(page,'/api/monitoring/annual?metric='+metric+'&year=2025')).values.shigu,value)
   }
   assert.equal((await read(page,'/api/monitoring/annual?metric=eei&year=2025')).values.shigu,changed.stations[0].metrics.eei)
+  const july=await api(page,'/api/ecology/agent',{prompt:'石鼓2025年7月降水和气温各是多少？',year:2025,scope:'station:shigu'})
+  assert.equal(july.status,200)
+  assert.match(july.data.answer,/235 mm.*23\.59 °C/s,'Annual corrections must not replace monthly observations')
+  const dry=await api(page,'/api/ecology/agent',{prompt:'石鼓2021年11月至2022年1月偏干事件确认回升多少格？',year:2025,scope:'station:shigu'})
+  assert.match(dry.data.answer,/2021-11 至 2022-01.*确认回升 5 格/s)
   const agent=await api(page,'/api/ecology/agent',{prompt:'石鼓2025年的气温和降水各是多少？',scope:'station:shigu',year:2025,scenario:'baseline'})
   assert.equal(agent.status,200)
   assert.equal(agent.data.results.find(row=>row.metric==='temp').current,12.75)
@@ -286,7 +291,8 @@ try {
   const observer=attach(await context.newPage()),contender=attach(await context.newPage())
   await open(observer,'scene=ecology&scope=station:shigu&station=shigu&year=2025')
   await open(contender,'scene=methods&dataTab=sources&scope=station:shigu&station=shigu&year=2025')
-  await observer.locator('.workspace-metrics strong').first().waitFor()
+  const summary=observer.locator('.analysis-summary')
+  await summary.getByText(/EEI 等权均值/).waitFor()
   await observer.evaluate(()=>{window.__workspaceChanges=0;window.addEventListener('jinsha-workspace-change',()=>window.__workspaceChanges++)})
   const revision=(await read(page,'/api/ecology/amendments')).revision
   const race=await Promise.all([api(page,'/api/ecology/amendments',{...draft,field:'temperature',value:20,revision}),
@@ -295,8 +301,8 @@ try {
   const winner=race.find(value=>value.status===201).data.entries[0]
   await observer.waitForFunction(()=>window.__workspaceChanges>0)
   const concurrentReport=await read(page,endpoint)
-  const expectedEei=concurrentReport.summary.means.eei.toLocaleString('zh-CN',{maximumFractionDigits:1})
-  await observer.waitForFunction(expected=>document.querySelector('.workspace-metrics strong')?.textContent===expected,expectedEei)
+  const expectedEei=concurrentReport.summary.means.eei.toLocaleString('zh-CN',{maximumFractionDigits:2})
+  await summary.getByText('EEI 等权均值 '+expectedEei+' 分').waitFor()
   assert.equal(concurrentReport.stations[0].inputs.temp,winner.value)
   page=observer;await shot('cross-tab-assessment');page=await context.pages().find(target=>target!==observer && target!==contender)
   await contender.close();await observer.close()

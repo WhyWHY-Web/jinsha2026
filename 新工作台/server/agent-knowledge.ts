@@ -38,6 +38,31 @@ export const backendTopics = [
     routes:'/api/integrations/visualization · /api/engineering · /api/water-quality · /api/flood/replay',source:'server/index.ts · server/operations.ts · server/flood.ts'},
 ] as const;
 
+// These are questions about the project's conventions. Do not turn a named metric into a data request.
+export function projectGuidance(prompt:string,stationCount:number){
+  function note(answer:string,source:string){
+    return {mode:'local' as const,answer,evidence:[{label:'工作台依据',detail:source}]}
+  }
+  if(/(?:项目|研究站网|工作台|系统).*(?:多少|几个|几座).{0,5}站(?:点)?[？?。]?$|(?:项目|研究)站.*(?:共几|共多少|总数)/u.test(prompt))
+    return note('站点名录有 '+stationCount+' 个项目站。NOAA 日观测站、预报格点与项目站分开登记。某一指标的有效站数还要看年份和缺测。','站点名录 · stations.json')
+  if(/NOAA/iu.test(prompt)&&/能否|可以|代替|替代|区别|混用|实测/.test(prompt))
+    return note('NOAA 日观测和项目站年度档案的站址、时间及空间尺度不同，不能直接替换年降水。先核对站号、坐标、共同观测日期和缺测，再分别汇总对照。','监测检索 · server/live.ts')
+  if(/预报/.test(prompt)&&/实测|有效期|多久|匹配|格点/.test(prompt))
+    return note('七天预报来自 Open-Meteo 逐小时模型，不能作为实测。按项目站坐标请求，核对返回的实际格点和时间单位后保存。超过 12 小时没有更新，或有效期已结束，就停止展示未来驱动。','预报资料 · server/live.ts')
+  if(/月表|月值|逐月/.test(prompt)&&/核对|核查|汇总|对账|合计|复算/.test(prompt))
+    return note('先核对同站同年是否有 12 个不重复月份。逐月降水求和，月均温取算术平均，再对照年度原始档案。若差异过大，检查站号、站高与温度订正，再查看修订来源。','年度输入核查 · server/assessment-review.ts')
+  if(/台账/.test(prompt)&&/EEI|评分/iu.test(prompt)&&/影响|变化|改变|区别/.test(prompt))
+    return note('台账基准使用研究期内有效年份的平均气温和降水。固定地形、覆盖和基准情景下，EEI 只随降水通过水源涵养项改变。单年采用值和多年台账均值要分别解释。','台账基准 · server/ecology.ts')
+  if(/NDVI|绿度/iu.test(prompt)&&/EEI/iu.test(prompt)&&/为什么|影响|关系|矛盾|反而|进入/.test(prompt)&&!/\d{4}/.test(prompt))
+    return note('NDVI 独立反映植被绿度，未进入 EEI。相同覆盖和地形下，年降水减少可通过水源涵养项拉低 EEI。请先对照同站两年的降水和影像质量，再讨论原因。','指标公式 · server/ecology.ts')
+  if(/哈希|摘要|SHA-256/iu.test(prompt)&&/不同|变化|不一致|不匹配|失败/.test(prompt))
+    return note('先分清运行哈希、快照摘要和文件摘要。若文件校验失败，请向提供者索取原件。若原快照校验通过而复算的运行哈希不同，核对站点、年份、情景、资料版本与修订。保留两次结果，逐站对照输入。','成果中心 · src/saved-runs.ts · src/evidence-package.ts')
+  if(/证据包.*(?:文件|内容|包括|包含)/.test(prompt))
+    return note('证据包包含 evidence.json 原快照、summary.txt 复核说明和 manifest.json 文件摘要。站点评估另有 stations.csv，有核查记录时含 review.csv，有配对站时再附 comparison.csv 与 paired-inputs.csv。','证据包 · src/evidence-package.ts')
+  if(/同事.*(?:复算|复核)|(?:如何|怎样|怎么).*(?:原条件|复算|重现结果)/.test(prompt))
+    return note('从成果中心下载证据包，同事解压后在“导入证据 JSON”中选择 evidence.json。确认快照校验通过，再选“按原条件重新计算”，对照运行哈希、共同站点和逐项差值。','成果中心 · src/ResearchCenter.tsx')
+}
+
 export function relevantBackendTopics(prompt:string) {
   const matched=backendTopics.filter(topic=>topic.match.test(prompt));
   const priority=(id:string)=>id==='service' && !/架构|端口|监听|Node|健康|部署|启动|health|环境变量/iu.test(prompt)?-1:id==='frontend' && !/前端|界面|智能体|交互|源码/u.test(prompt)?-1:0;
