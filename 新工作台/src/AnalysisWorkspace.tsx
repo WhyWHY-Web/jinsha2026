@@ -2,6 +2,14 @@ import { useEffect,useId,useRef,useState,type ReactNode } from 'react'
 import { BrainCircuit,Database,Download,Save,Settings2,X } from 'lucide-react'
 import { useDialogFocus } from './dialog-focus'
 
+function ForecastMap({children}:{children:ReactNode}) {
+  const [open,setOpen]=useState(false)
+  return <details className="forecast-map-details" onToggle={event=>setOpen(event.currentTarget.open)}>
+    <summary>查看研究格点地图与框选范围</summary>
+    {open && children}
+  </details>
+}
+
 export type AnalysisView='results'|'map'|'tools'
 export function AnalysisWorkspace({tasks,context,summary,stations,trend,setup,results,tools,map,mapControls,view,onView,onSave,onExport,onMethods,onAlgorithms,pending,canSave,compact,stationEvidence,primaryResults,assessmentVisual}: {
   tasks:ReactNode;context:ReactNode;summary:ReactNode;stations:ReactNode;trend:ReactNode;setup:ReactNode;results:ReactNode;tools:ReactNode;map:ReactNode;mapControls:ReactNode;
@@ -69,7 +77,7 @@ export function AnalysisWorkspace({tasks,context,summary,stations,trend,setup,re
         </nav>
         {primaryResults && <div className="forecast-analysis-view">{primaryResults}</div>}
         {assessmentVisual}
-        {primaryResults?<details className="forecast-map-details"><summary>查看研究格点地图与框选范围</summary><div className="analysis-map-view"><div className="analysis-map-toolbar">{mapControls}</div><div className="analysis-map-canvas">{map}</div></div></details>:<div className="analysis-map-view">
+        {primaryResults?<ForecastMap><div className="analysis-map-view"><div className="analysis-map-toolbar">{mapControls}</div><div className="analysis-map-canvas">{map}</div></div></ForecastMap>:<div className="analysis-map-view">
           <div className="analysis-map-toolbar">{mapControls}<button type="button" disabled={pending} onClick={()=>onExport('png')}>PNG</button></div>
           <div className="analysis-map-canvas">{map}</div>
         </div>}

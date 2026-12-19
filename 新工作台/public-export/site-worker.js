@@ -70,6 +70,13 @@ async function warm(withMap){
 self.addEventListener('message',event=>{
   if(!event.source?.url?.startsWith(scope))return
   if(event.data==='jinsha-update')event.waitUntil(self.skipWaiting())
+  if(event.data?.type==='jinsha-viewed'){
+    const path=event.data.path
+    if(typeof path==='string'&&Object.hasOwn(site.hashes,path)&&
+      (path.startsWith('snapshot/recovery/')||path.startsWith('snapshot/derived/ecology/years/'))){
+      event.waitUntil(file(path,true).catch(()=>{}))
+    }
+  }
   if(event.data==='jinsha-warm'||event.data==='jinsha-warm-map'){
     warming??=warm(event.data==='jinsha-warm-map').finally(()=>{warming=undefined})
     event.waitUntil(warming)

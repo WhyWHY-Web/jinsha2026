@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { ArrowUpRight, Building2, CalendarDays, MapPin, Search, Waypoints } from 'lucide-react'
-import type { DispatchEntry, DispatchKind, EngineeringCatalog, EngineeringProject } from '../data/engineering/types'
-import type { Station, StationMark } from './data'
+import type { DispatchEntry, EngineeringCatalog, EngineeringProject } from '../data/engineering/types'
+import { currentEvent, kindColors, projectColors } from './engineering-state'
 import { PanelHeader } from './PanelHeader'
 import { DataTable } from './DataTable'
+import { windowLabel } from '../server/study-window'
 import './operations.css'
 
 type OperationsScene = 'engineering' | 'dispatch'
@@ -15,22 +16,15 @@ type PanelProps = {
   selectedId: string | null
   onSelect: (id: string) => void
   dispatchEventId?: string | null
-  onSelectDispatchEvent?: (id: string) => void
+  onDispatch: (id:string)=>void
+  onEngineering: (id:string)=>void
+  onCompare: ()=>void
+  onYears: (id:string,year:number)=>void
 }
 
 const capacities = new Intl.NumberFormat('zh-CN')
 const generation = new Intl.NumberFormat('zh-CN', { maximumFractionDigits:1 })
-const projectColors = ['#58c3ff','#4de1c2','#7498fd','#bea4fb']
 const categories = ['生态试验','管理文件','试验总结'] as const
-const kindColors: Record<DispatchKind,string> = {
-  生态试验:'#5edacb',
-  管理文件:'#82b5ff',
-  试验总结:'#e5b36e',
-}
-
-function currentEvent(catalog: EngineeringCatalog, id?: string | null) {
-  return catalog.dispatch.find(event=>event.id===id) ?? catalog.dispatch[0]
-}
 
 function Panel({title,tag,children}: {title:string;tag:string;children:ReactNode}) {
   return <section className="hud operations-panel">
@@ -91,10 +85,10 @@ function EngineeringList({catalog,selectedId,onSelect}: {
   </>
 }
 
-function EngineeringDetails({catalog,selectedId,onSelect}: {
-  catalog:EngineeringCatalog;selectedId:string|null;onSelect:(id:string)=>void
-}) {
+function EngineeringDetails({catalog,selectedId,onSelect,onCompare,onDispatch,onYears}:
+  Pick<PanelProps,'selectedId'|'onSelect'|'onCompare'|'onDispatch'|'onYears'> & {catalog:EngineeringCatalog}) {
   const selected=catalog.projects.find(project=>project.id===selectedId)
+  const related=selected?catalog.dispatch.filter(item=>item.projects.includes(selected.id)):[]
   const maxGeneration=Math.max(...catalog.projects.map(project=>project.annualGeneration2023))
   return <>
     <Panel title={selected?.name ?? '工程参数对照'} tag="公开台账">
@@ -102,14 +96,24 @@ function EngineeringDetails({catalog,selectedId,onSelect}: {
         <div><dt>装机容量</dt><dd>{capacities.format(selected.installedMW)} <small>MW</small></dd></div>
         <div><dt>正常蓄水位</dt><dd>{selected.designLevelM} <small>m</small></dd></div>
         <div><dt>年发电量</dt><dd>{generation.format(selected.annualGeneration2023)} <small>亿 kWh</small></dd></div>
-        <div><dt>首批投产</dt><dd>{selected.firstOperationYear} <small>年</small></dd></div>
+        <div><dt>首批投产</dt><dd>{selected.firstOperationYear ? <>{selected.firstOperationYear} <small>年</small></> : '—'}</dd></div>
       </dl> : <DataTable className="operations-table-wrap" name="工程参数对照" rows={catalog.projects} columns={[
         {key:'name',label:'工程',value:project=>project.name,render:project=><button type="button" onClick={()=>onSelect(project.id)}>{project.name}</button>},
         {key:'level',label:'正常蓄水位 m',value:project=>project.designLevelM,numeric:true},
         {key:'year',label:'首批投产',value:project=>project.firstOperationYear,numeric:true},
       ]}/>}
+      {!selected?.firstOperationYear && <p className="operations-note">仅列 {windowLabel} 年内的首批投产年份，空缺以“—”表示。</p>}
       <Source url={catalog.sourceUrl}>{catalog.issuer} {catalog.baselineYear} 年度报告</Source>
+      {selected && <div className="operations-links">
+        <button type="button" onClick={onCompare}>对照全部工程</button>
+        <button type="button" onClick={()=>onYears(selected.id,catalog.baselineYear)}>{catalog.baselineYear} 年本站变化</button>
+      </div>}
     </Panel>
+    {selected && related.length>0 && <Panel title={selected.name+'相关调度'} tag={related.length+' 条'}>
+      <div className="operations-events">
+        {related.map(event=><EventRow key={event.id} event={event} onSelect={onDispatch}/>)}
+      </div>
+    </Panel>}
     <Panel title="梯级年发电量" tag={catalog.baselineYear+' 年 · 亿 kWh'}>
       <div className="operations-bars">
         {catalog.projects.map((project,index)=><button key={project.id} type="button" onClick={()=>onSelect(project.id)} aria-pressed={selectedId===project.id}>
@@ -121,15 +125,15 @@ function EngineeringDetails({catalog,selectedId,onSelect}: {
   </>
 }
 
-function EventRow({event,active,onSelect}: {event:DispatchEntry;active:boolean;onSelect?:(id:string)=>void}) {
-  return <button className="operations-event" type="button" aria-pressed={active} onClick={()=>onSelect?.(event.id)}>
+function EventRow({event,active,onSelect}: {event:DispatchEntry;active?:boolean;onSelect:(id:string)=>void}) {
+  return <button className="operations-event" type="button" aria-pressed={active} onClick={()=>onSelect(event.id)}>
     <i className="operations-point" style={{background:kindColors[event.kind]}}/>
     <span><small><time dateTime={event.date}>{event.dateLabel}</time><em>{event.kind}</em></small><b>{event.title}</b></span>
   </button>
 }
 
 function DispatchArchive({catalog,dispatchEventId,onSelectDispatchEvent}: {
-  catalog:EngineeringCatalog;dispatchEventId?:string|null;onSelectDispatchEvent?:(id:string)=>void
+  catalog:EngineeringCatalog;dispatchEventId?:string|null;onSelectDispatchEvent:(id:string)=>void
 }) {
   const event=currentEvent(catalog,dispatchEventId)
   return <>
@@ -148,10 +152,11 @@ function DispatchArchive({catalog,dispatchEventId,onSelectDispatchEvent}: {
   </>
 }
 
-function DispatchDetails({catalog,dispatchEventId,selectedId,onSelect}: {
-  catalog:EngineeringCatalog;dispatchEventId?:string|null;selectedId:string|null;onSelect:(id:string)=>void
-}) {
+function DispatchDetails({catalog,dispatchEventId,selectedId,onSelect,onEngineering,onYears}:
+  Pick<PanelProps,'selectedId'|'onSelect'|'dispatchEventId'|'onEngineering'|'onYears'> & {catalog:EngineeringCatalog}) {
   const event=currentEvent(catalog,dispatchEventId)
+  const selected=catalog.projects.find(project=>project.id===selectedId)
+  const eventYear=event && Number(event.date.slice(0,4))
   return <>
     <Panel title="档案详情" tag="历史记录">
       {event && <article className="operations-detail">
@@ -166,12 +171,20 @@ function DispatchDetails({catalog,dispatchEventId,selectedId,onSelect}: {
         {catalog.projects.map(project=><ProjectRow key={project.id} project={project} selected={selectedId===project.id}
           highlighted={event?.projects.includes(project.id) ?? false} onSelect={onSelect}/>)}
       </div>
-      <p className="operations-note"><MapPin size={12}/> 点击电站定位 · 高亮为档案涉及的梯级</p>
+      <p className="operations-note"><MapPin size={12}/> 选择电站定位并查看工程参数</p>
+      {selected && <div className="operations-links">
+        <button type="button" onClick={()=>onEngineering(selected.id)}>{selected.name}工程参数</button>
+        {eventYear && event.projects.includes(selected.id) &&
+          <button type="button" onClick={()=>onYears(selected.id,eventYear)}>{eventYear} 年本站变化</button>}
+      </div>}
+      {selected && event?.projects.includes(selected.id) &&
+        <p className="operations-note">按档案年份查看站点植被变化，不能据此判断调度影响。</p>}
     </Panel>
   </>
 }
 
-export function OperationsPanel({scene,side,catalog,error,selectedId,onSelect,dispatchEventId,onSelectDispatchEvent}: PanelProps) {
+export function OperationsPanel(props:PanelProps) {
+  const {scene,side,catalog,error,selectedId,onSelect,dispatchEventId,onDispatch}=props
   if (!catalog) {
     const title=scene === 'dispatch' ? '生态调度档案' : '梯级工程台账'
     return side === 'left' ? <Panel title={title} tag="公开资料">
@@ -179,10 +192,10 @@ export function OperationsPanel({scene,side,catalog,error,selectedId,onSelect,di
     </Panel> : null
   }
   if (scene === 'engineering') {
-    const View=side === 'left' ? EngineeringList : EngineeringDetails
-    return <View catalog={catalog} selectedId={selectedId} onSelect={onSelect}/>
+    return side==='left'?<EngineeringList catalog={catalog} selectedId={selectedId} onSelect={onSelect}/>
+      :<EngineeringDetails {...props} catalog={catalog}/>
   }
   return side === 'left'
-    ? <DispatchArchive catalog={catalog} dispatchEventId={dispatchEventId} onSelectDispatchEvent={onSelectDispatchEvent}/>
-    : <DispatchDetails catalog={catalog} dispatchEventId={dispatchEventId} selectedId={selectedId} onSelect={onSelect}/>
+    ? <DispatchArchive catalog={catalog} dispatchEventId={dispatchEventId} onSelectDispatchEvent={onDispatch}/>
+    : <DispatchDetails {...props} catalog={catalog}/>
 }

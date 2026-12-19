@@ -11,7 +11,7 @@ import { ArrowUpRight, ChartNoAxesCombined, ChevronRight, Copy, Database, Downlo
 import { AgentWindow } from './AgentWindow'
 import type { AgentAction } from './ecology-types'
 import { TrendChart } from './TrendChart'
-import { useEngineering, operationalStations, operationMarks } from './engineering-state'
+import { useEngineering, operationalStations, operationMarks, currentEvent } from './engineering-state'
 import { useFloodReplay, floodColors } from './flood-state'
 import { ecologyMarks, useEcology } from './ecology-state'
 import { PanelHeader } from './PanelHeader'
@@ -206,7 +206,7 @@ export default function App() {
   const [mapView,setMapView] = useState<CameraView | null>(initialQuery.camera)
   const [mutedMap,setMutedMap] = useState(false)
   const [location,setLocation] = useState<MapLocation | null>(null)
-  const [dispatchEventId,setDispatchEventId] = useState<string | null>(null)
+  const [dispatchEventId,setDispatchEventId] = useState(initialQuery.dispatchEvent)
   const [qualityIndex,setQualityIndex] = useState(0)
   const [drawer,setDrawer] = useState<'left' | 'right' | null>(null)
   const [compact,setCompact] = useState(() => window.innerWidth < 1100)
@@ -234,6 +234,7 @@ export default function App() {
   const eco = scene === 'ecology'
   const future=scene==='forecast'
   const analysisWorkspace=eco || future
+  const topicMap=!analysisWorkspace && !overview && !dashboard && !sheet
   const ecology = useEcology(eco || future || sheet && (managementTab==='methods' || managementTab==='algorithms') || agentOpen, selected?.id,initialQuery)
   const trend=yearsOpen?yearContext(boardView.recovery!):null
   const trendId=trend&&data?(data.stations.some(s=>s.id===trend.id)?trend.id:'shigu'):null
@@ -321,12 +322,13 @@ export default function App() {
     if (!data) return
     const viewYear = eco || future || sheet ? ecology.year ? Number(ecology.year) : null : flood && replay.event ? Number(replay.event.peakDate.slice(0,4)) : year
     const view:ViewQuery = {scene,station:selectedId,year:viewYear,metric,relief,rivers,border,expanded,entire,
+      dispatchEvent:engineering.data?currentEvent(engineering.data,dispatchEventId)?.id:dispatchEventId,
       mapIndicator,rsei:ecology.rseiLayer,rseiYear:ecology.rseiYear,camera:mapView,scope:ecology.scope,bbox:ecology.bbox,
       scenario:ecology.scenario,compareYear:ecology.compareYear,analysis,forecastBatch,forecastDay,forecastStation,run:expectedRun,online:onlineImagery,flat:flatMap,model:basinModel,rseiMask:ecology.rseiMask,workspaceView,
       stationIds:ecology.stationIds,region:ecology.region,rseiCompareYear:ecology.rseiCompareYear,dashboard:boardView,stationEvidence:eco && openStationEvidence}
     const url = writeViewQuery(view)
     if (url.href !== window.location.href) window.history.replaceState(window.history.state,'',url)
-  },[data,scene,selectedId,year,metric,relief,rivers,border,expanded,entire,mapIndicator,ecology.year,ecology.rseiLayer,ecology.rseiYear,replay.event,mapView,
+  },[data,scene,dispatchEventId,engineering.data,selectedId,year,metric,relief,rivers,border,expanded,entire,mapIndicator,ecology.year,ecology.rseiLayer,ecology.rseiYear,replay.event,mapView,
     ecology.scope,ecology.bbox,ecology.scenario,ecology.compareYear,analysis,forecastBatch,forecastDay,forecastStation,expectedRun,onlineImagery,flatMap,basinModel,ecology.rseiMask,workspaceView,
     ecology.stationIds,ecology.region,ecology.rseiCompareYear,boardView,openStationEvidence])
   const index = Math.max(0,years.indexOf(year))
@@ -379,7 +381,9 @@ export default function App() {
 
   useEffect(() => {
     const resize = () => {
-      setCompact(window.innerWidth < 1100)
+      const narrow=window.innerWidth < 1100
+      setCompact(narrow)
+      if(!narrow)setDrawer(null)
     }
     resize()
     window.addEventListener('resize', resize)
@@ -584,7 +588,16 @@ export default function App() {
     if (warning) return side === 'left' ? <WarningLeft rows={warningRows}/> :
       <WarningRight rows={warningRows} indicator={mapIndicator} selectedId={selected?.id ?? null} onSelect={focusStation}/>
     if (opsScene) return <OperationsPanel scene={opsScene} side={side} catalog={engineering.data} error={engineering.error}
-      selectedId={selected?.id ?? null} onSelect={focusById} dispatchEventId={dispatchEventId} onSelectDispatchEvent={setDispatchEventId}/>
+      selectedId={selected?.id ?? null} dispatchEventId={dispatchEventId}
+      onSelect={id=>{focusById(id);if(compact && side==='left')setDrawer('right')}}
+      onCompare={()=>setSelected(null)}
+      onDispatch={id=>{
+        if(scene!=='dispatch'){changeScene('dispatch');setSelected(selected)}
+        setDispatchEventId(id)
+        if(compact)setDrawer('right')
+      }}
+      onEngineering={id=>{changeScene('engineering');focusById(id);if(compact)setDrawer('right')}}
+      onYears={(id,y)=>openYears(id,y,'ndvi')}/>
     if (topic) return <QualityResponse mode={topic} side={side} onLocate={focusLocation}
       qualityIndex={qualityIndex} onQualityIndexChange={setQualityIndex}/>
     if (flood) {
@@ -711,10 +724,10 @@ export default function App() {
       </div>
     </header>
 
-    <div className={'stage'+ (mutedMap ? ' stage-browsing' : '')}>
-      {drawer && !analysisWorkspace && !overview && !dashboard && <button type="button" className="drawer-scrim" aria-label="关闭面板" onClick={()=>setDrawer(null)}/>}
-      {!sheet && !analysisWorkspace && !overview && !dashboard && mapCanvas}
-      <div className="stage-shade" aria-hidden="true" hidden={analysisWorkspace || sheet || overview || dashboard}/>
+    <div className={'stage'+(topicMap?' topic-map':'')+(mutedMap ? ' stage-browsing' : '')}>
+      {compact && drawer && topicMap && <button type="button" className="drawer-scrim" aria-label="关闭面板" onClick={()=>setDrawer(null)}/>}
+      {topicMap && mapCanvas}
+      <div className="stage-shade" aria-hidden="true" hidden={!topicMap}/>
       {recoveryOpen && <Suspense fallback={<p className="stage-message" role="status">正在载入森林恢复研究台…</p>}>
         <RecoveryWorkspace view={boardView.recovery!} map={data?.map} update={next=>setBoardView(v=>({...v,recovery:next}))}
           onMonitor={openMonitoring} onAssess={()=>assessFromDashboard(selectedId,year)} onClimate={()=>openData('methods',true)}
@@ -796,7 +809,7 @@ export default function App() {
       {scene==='data' && archive && <Suspense fallback={<p className="stage-message">正在加载档案</p>}><ArchivePane key={archive.id} dataset={archive} onClose={()=>setArchive(null)}/></Suspense>}
       {!data && <div className="stage-message data-connection-message" role={response?.error?'alert':'status'}><b>{response?.error ? '未能读取研究资料' : '正在加载流域档案'}</b>{response?.error && <><p>{response.detail}</p><button type="button" onClick={()=>{setDataRetry(value=>value+1);live.refresh()}}>重新连接</button></>}</div>}
 
-      {!analysisWorkspace && !overview && !dashboard && !sheet && <aside ref={compact && drawer==='left'?setDrawerElement:undefined} className={'left-stack'+(drawer==='left' ? ' drawer-open' : '')} aria-label="专题分析" role={compact && drawer==='left'?'dialog':undefined} aria-modal={compact && drawer==='left'?true:undefined} inert={compact && drawer!=='left'}>
+      {topicMap && <aside id="topic-left" ref={compact && drawer==='left'?setDrawerElement:undefined} className={'left-stack'+(drawer==='left' ? ' drawer-open' : '')} aria-label="专题分析" role={compact && drawer==='left'?'dialog':undefined} aria-modal={compact && drawer==='left'?true:undefined} inert={compact && drawer!=='left'}>
         {compact && drawer==='left' && <button type="button" className="drawer-close" onClick={()=>setDrawer(null)}>关闭分析面板</button>}
         {special ? <Suspense fallback={<p className="hud panel-loading">正在加载专题</p>}>{topicPanel('left')}</Suspense> : <>
         <section className="hud summary">
@@ -844,8 +857,11 @@ export default function App() {
         </section>
       </aside>}
 
-      <div className="map-title" hidden={analysisWorkspace || overview || sheet || dashboard}><Waves size={16}/><span>{sceneCaptions[scene]}</span><small>{entire ? '全流域' : '地形窗口'}</small>
-        {compact && <button type="button" onClick={()=>setDrawer(drawer==='right'?null:'right')}>证据与工具</button>}
+      <div className="map-title" hidden={!topicMap}><Waves size={16}/><span>{sceneCaptions[scene]}</span><small>{entire ? '全流域' : '地形窗口'}</small>
+        {compact && topicMap && <>
+          <button type="button" aria-controls="topic-left" aria-expanded={drawer==='left'} aria-haspopup="dialog" onClick={()=>setDrawer('left')}>专题分析</button>
+          <button type="button" aria-controls="topic-right" aria-expanded={drawer==='right'} aria-haspopup="dialog" onClick={()=>setDrawer('right')}>证据与工具</button>
+        </>}
         <label className="map-indicator">数值 <select aria-label="地图气泡指标" value={mapIndicator} onChange={event=>setMapIndicator(event.target.value as WarningIndicator)}>
           {(Object.keys(warningIndicators) as WarningIndicator[]).map(id=><option key={id} value={id}>{warningIndicators[id].name}</option>)}
         </select></label>
@@ -859,7 +875,7 @@ export default function App() {
         {(eco || future) && <button type="button" aria-pressed={drawing} onClick={()=>setDrawing(!drawing)}>{drawing?'取消框选':'地图框选'}</button>}
         {drawing && <span role="status">按住地图拖动选择范围，也可在分析面板输入坐标</span>}
         {data?.map.expandedRiverBounds && <button type="button" onClick={()=>{setEntire(!entire);setSelected(null);setLocation(null);if(!entire){setExpanded(true);setBorder(true)}}}>{entire ? '回到三维' : '查看全流域'}</button>}</div>
-      <div className="map-footer" hidden={analysisWorkspace || overview || sheet || dashboard}>
+      <div className="map-footer" hidden={!topicMap}>
         <span><i/> 金沙江干流</span>
         {!special && <span><i className="monitor-dot"/> 研究站点</span>}
         {opsScene && <span><i className="monitor-dot"/> 梯级水电工程</span>}
@@ -873,7 +889,7 @@ export default function App() {
         <button onClick={()=>setMutedMap(!mutedMap)}>{mutedMap ? '显示面板' : '专注地图'}</button>
       </div>
 
-      {!analysisWorkspace && !overview && !dashboard && !sheet && <aside ref={compact && drawer==='right'?setDrawerElement:undefined} className={'right-stack'+(drawer==='right' ? ' drawer-open' : '')} aria-label="流域数据和站点" role={compact && drawer==='right'?'dialog':undefined} aria-modal={compact && drawer==='right'?true:undefined} inert={compact && drawer!=='right'}>
+      {topicMap && <aside id="topic-right" ref={compact && drawer==='right'?setDrawerElement:undefined} className={'right-stack'+(drawer==='right' ? ' drawer-open' : '')} aria-label="流域数据和站点" role={compact && drawer==='right'?'dialog':undefined} aria-modal={compact && drawer==='right'?true:undefined} inert={compact && drawer!=='right'}>
         {compact && drawer==='right' && <button type="button" className="drawer-close" onClick={()=>setDrawer(null)}>关闭证据面板</button>}
         <nav className="scene-breadcrumb" aria-label="当前位置"><span>金沙江</span><ChevronRight size={12}/><span>{sceneGroup(scene)}</span><ChevronRight size={12}/><strong>{sceneCaptions[scene]}</strong>{selected && <><ChevronRight size={12}/><strong>{selected.name}</strong></>}</nav>
         {comparison && !special && <section className="hud compare-panel" aria-label="A/B 差值面板"><PanelHeader title="A/B 差值" tag={activeMetric.name}/>

@@ -20,7 +20,7 @@ export type ViewQuery = {
   rseiMask:'common'|'annual'
   workspaceView:'results'|'map'|'tools'
   stationIds?:string; region?:string; rseiCompareYear?:string
-  dashboard?:DashboardView; stationEvidence?:boolean
+  dashboard?:DashboardView; stationEvidence?:boolean; dispatchEvent?:string
 }
 
 const scenes: Scene[] = ['dashboard','overview','ecology','vegetation','water','engineering','dispatch','flood','quality','emergency','warning','data','forecast','methods','results']
@@ -54,6 +54,7 @@ export function readViewQuery(search = window.location.search, onlineDefault = t
     studyView.trendScope??='all'
   }
   const station=q.get('station') || null
+  const dispatch=q.get('dispatchEvent')
   const scope=q.get('scope') || 'basin'
   const study=studyPages.find(page=>page===q.get('study'))
   const drop=q.has('drop')?studyDrops.find(value=>String(value)===q.get('drop')):undefined
@@ -63,6 +64,7 @@ export function readViewQuery(search = window.location.search, onlineDefault = t
     && !scope.startsWith('station:') && q.get('inspect')!=='1'
   return {
     ...(reset?{windowReset:true}:{}),scene,station,year:year !== null && Number.isInteger(year) ? year : null,
+    ...(scene==='dispatch' && dispatch && /^\d{4}-[a-z0-9-]{1,64}$/.test(dispatch) && inStudyYear(Number(dispatch.slice(0,4)))?{dispatchEvent:dispatch}:{}),
     metric:metrics.find(value=>value===q.get('metric')) ?? 'ndvi',
     relief:q.get('relief') !== '0', rivers:q.get('rivers') !== '0', border:q.get('border') === '1',
     expanded:q.get('expanded') === '1', entire:q.get('entire') === '1',
@@ -105,6 +107,8 @@ export function writeViewQuery(view:ViewQuery, url = new URL(window.location.hre
     if(q.getAll(field).some(v=>!/^\d{4}$/.test(v)||!inStudyYear(Number(v))))q.delete(field)
   }
   q.set('scene',view.scene)
+  if(view.scene==='dispatch' && view.dispatchEvent)q.set('dispatchEvent',view.dispatchEvent)
+  else q.delete('dispatchEvent')
   if(view.scene!=='methods')q.delete('climateAudit')
   if (view.station) q.set('station',view.station); else q.delete('station')
   q.set('year',view.year !== null ? String(view.year) : 'baseline')

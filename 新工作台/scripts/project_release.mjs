@@ -8,6 +8,7 @@ import {gunzipSync,gzipSync} from 'node:zlib'
 import {inStudyYear,studyRows,studyNdvi,studyFlood,studyWindow,windowId} from '../server/study-window.ts'
 import {releaseArchives} from '../server/archives.ts'
 import {loadRseiSupport} from '../server/ecology.ts'
+import {getEngineeringCatalog} from '../server/operations.ts'
 import {auditRelease} from './release_audit.mjs'
 
 const json=async path=>JSON.parse((await readFile(path,'utf8')).replace(/^\uFEFF/,''))
@@ -58,6 +59,7 @@ async function stage(source,data,output){
   const files=await sourceProjection(source,{hydrology:true})
   for(const [path,content] of Object.entries(files))await save('source/'+path,content)
   await save('data/ecology/rsei-support.json',await loadRseiSupport(data))
+  await save('data/engineering/catalog.json',await getEngineeringCatalog(data))
   await save('data/flood/glofas-daily.json.gz',await projectedFlood(data))
   for(const {directory,manifest,bytes} of await releaseArchives(data)){
     await save('data/'+directory+'/manifest.json',manifest)

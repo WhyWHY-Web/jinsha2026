@@ -12,7 +12,7 @@ import { researchClimate } from './workflow-core.js'
 import { createBrowserRecords } from './browser-records.js'
 
 const address = new URL(/* @vite-ignore */ '../', import.meta.url)
-enableSiteCache(address).catch(()=>{/* Storage is optional, normal network access still works. */})
+const openingCache=enableSiteCache(address).catch(()=>{/* Storage is optional. */})
 const dataRoot = new URL('snapshot/', address)
 const apiRoot = new URL('snapshot/api/', address)
 const originalFetch = window.fetch.bind(window)
@@ -30,7 +30,13 @@ function json(body, status = 200) {
 }
 
 const error = (message,status) => json({error:message},status)
-const read = async path => JSON.parse(await readFile(path))
+const read = async path => {
+  const data=JSON.parse(await readFile(path))
+  if(path.startsWith('recovery/') || path.startsWith('derived/ecology/years/')){
+    openingCache.then(keep=>keep?.(path)).catch(()=>{/* Rendering must not depend on storage. */})
+  }
+  return data
+}
 const workflow = createBrowserWorkflow(read)
 const {fieldData,climateReviews} = createBrowserRecords(read,async ()=>(await climateReconciliation(sourceData)).records)
 const dashboard = () => read('api/dashboard.json')
@@ -198,7 +204,7 @@ async function route(url, method, body, signal) {
   if (params.get('detail')==='display' && (key==='layers/basin'||key==='layers/river-network')) {
     return json(unpackNetwork(await read('map/display/'+key.slice('layers/'.length)+'.json')))
   }
-  if (Object.hasOwn(geography,url.pathname)) return originalFetch(new URL('map/'+geography[url.pathname],dataRoot),{signal})
+  if (Object.hasOwn(geography,url.pathname)) return originalFetch(replaceMapPaths(url.pathname),{signal})
   if (key==='ecology/options') return json(await ecologyOptions(sourceData))
   if (key==='ecology/history'){
     const base=params.has('baseYear')?Number(params.get('baseYear')):null

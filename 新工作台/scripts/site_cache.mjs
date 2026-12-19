@@ -42,6 +42,8 @@ function prime(pages,first,last) {
     document.head.append(link)
   }
   preload('api/dashboard')
+  if(start==='engineering'||start==='dispatch')preload('api/engineering')
+  if(start==='flood')preload('api/flood/replay')
   if(start==='years'){
     const mode=q.get('trendMode')||(home?'difference':'previous')
     const base=Number(q.get('trendBase'))
@@ -83,7 +85,11 @@ export async function pageHints(output){
   const years=page('RecoveryWorkspace','YearExplorer')
   const study=page('RecoveryWorkspace','RecoveryStudies')
   const center=page('ResearchCenter')
+  const operations=page('operations')
+  const quality=page('QualityResponse')
   const routes={overview:page('MonitoringOverview'),ecology:page('AnalysisWorkspace','EcologyPane'),
+    engineering:operations,dispatch:operations,quality,emergency:quality,flood:page('FloodPane'),
+    warning:page('WarningPane'),forecast:page('AnalysisWorkspace','ForecastPane'),
     methods:center,results:center,board:page('EcologicalDashboard'),annual:page('EcologicalDashboard','StudyWorkspace'),dashboard:years,years,
     map:page('RecoveryWorkspace','RecoveryCharts'),events:study,groups:study,validation:study,
     reviews:page('RecoveryWorkspace','FieldReview'),report:page('RecoveryWorkspace','RecoveryReport')}
@@ -119,7 +125,8 @@ export async function buildSiteCache(output,boot) {
   addData([...trial,'recovery/holdouts.json','recovery/'+area+'/terrain.json','recovery/'+area+'/'+spec.rain+'.json',
     'api/series.json','api/catalog.json','api/scientific.json','derived/scientific/profiles.json','derived/ecology/rsei-support.json',
     'source/stations.json','source/climate.json','source/climate_annual.json','source/climate_monthly.json',
-    'source/gee/annual.json','source/rain-reference.json','source/basin/jinsha_basin.geojson'])
+    'source/gee/annual.json','source/rain-reference.json','source/basin/jinsha_basin.geojson','source/rsei/rsei_all.json',
+    'api/engineering.json','api/water-quality.json','api/flood/replay.json','derived/flood/glofas-daily.json.gz'])
   if(selected)addData(['recovery/'+area+'/'+selected.id+'.json'])
   files.add('remote-sensing/manifest.json')
   const priority=Array.from(files)

@@ -4,8 +4,8 @@ import type { Station, StationMark } from './data'
 type OperationsScene = 'engineering' | 'dispatch'
 
 const capacities = new Intl.NumberFormat('zh-CN')
-const projectColors = ['#58c3ff','#4de1c2','#7498fd','#bea4fb']
-const kindColors: Record<DispatchKind,string> = {
+export const projectColors = ['#58c3ff','#4de1c2','#7498fd','#bea4fb']
+export const kindColors: Record<DispatchKind,string> = {
   生态试验:'#5edacb',
   管理文件:'#82b5ff',
   试验总结:'#e5b36e',
@@ -41,7 +41,7 @@ export function operationalStations(catalog: EngineeringCatalog | null, stations
   }) ?? []
 }
 
-function currentEvent(catalog: EngineeringCatalog, id?: string | null) {
+export function currentEvent(catalog: EngineeringCatalog, id?: string | null) {
   return catalog.dispatch.find(event=>event.id===id) ?? catalog.dispatch[0]
 }
 

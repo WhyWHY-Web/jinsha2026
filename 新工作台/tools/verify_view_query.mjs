@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import { readViewQuery, writeViewQuery } from '../src/view-query.ts'
 
+const dispatch=readViewQuery('?scene=dispatch&station=xiluodu&dispatchEvent=2018-two-reservoirs')
+assert.equal(dispatch.dispatchEvent,'2018-two-reservoirs')
+assert.deepEqual(readViewQuery(writeViewQuery(dispatch,new URL('https://example.org/')).search),dispatch)
+for(const id of ['2014-early','2026-late','bad','2020-..']){
+  assert.equal(readViewQuery('?scene=dispatch&dispatchEvent='+id).dispatchEvent,undefined)
+}
+assert.equal(writeViewQuery({...dispatch,scene:'engineering'},new URL('https://example.org/?dispatchEvent=stale')).searchParams.has('dispatchEvent'),false)
+
 const original = readViewQuery('?scene=water&station=S%201&year=2024&metric=discharge&relief=0&rivers=1&border=1&expanded=0&entire=1&indicator=eei&rsei=1&rseiYear=2020&lon=101.12345&lat=27.54321&zoom=8.25')
 assert.equal(original.scene,'water')
 assert.equal(original.station,'S 1')

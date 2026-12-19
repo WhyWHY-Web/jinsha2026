@@ -238,7 +238,7 @@ const sourceFiles=['package.json','package-lock.json','scripts/export_web.mjs','
 sourceFiles.push('server/assessment-review.ts','server/rain-reference.ts','public/remote-sensing/manifest.json','data/recovery/manifest.json','server/study-window.ts','server/agent-study.ts','server/annual-study.ts','scripts/recovery_grid.py','scripts/fetch_recovery.py',
   ...(await readdir(join(workbench,'server'))).filter(f=>/^recovery.*\.ts$/.test(f)).map(f=>'server/'+f))
 sourceFiles.push('server/assessment-history.ts','server/period-assessment.ts','server/year-types.ts',...(await readdir(join(workbench,'public','nearby','v1'))).map(file=>'public/nearby/v1/'+file))
-sourceFiles.push('scripts/release_audit.mjs','scripts/site_cache.mjs','index.html','vite.config.ts')
+sourceFiles.push('scripts/release_audit.mjs','scripts/site_cache.mjs','server/operations.ts','data/engineering/types.ts','index.html','vite.config.ts')
 const sourceHashes=Object.fromEntries(await Promise.all(sourceFiles.map(async file=>[file,createHash('sha256').update(await readFile(join(workbench,file))).digest('hex')])))
 const commit=spawnSync('git',['rev-parse','HEAD'],{cwd:workbench,encoding:'utf8'})
 const recovery=await exportRecovery(data,saveJson,commit.status===0?commit.stdout.trim():null)

@@ -30,7 +30,7 @@ function observations(data,file){
   for(const [key,value] of Object.entries(data)){
     if(value==null||key==='columnsDescription')continue
     if(key==='onlineImagery'){year(value.year.slice(0,4),file+' imagery');continue}
-    if(['year','startYear','endYear','baseYear','targetYear'].includes(key))year(value,file+' '+key)
+    if(['year','startYear','endYear','baseYear','targetYear','baselineYear','firstOperationYear'].includes(key))year(value,file+' '+key)
     if(['date','firstDate','lastDate','startDate','endDate','startMonth','endMonth','peakDate','start','end','month'].includes(key)
       &&typeof value==='string'&&/^\d{4}-/.test(value))date(value,file+' '+key)
     if(key==='rowsByYear'||key==='years'&&!Array.isArray(value)&&typeof value==='object')
@@ -75,6 +75,9 @@ export async function auditRelease(root,{web=false}={}){
     for(const rows of Object.values(series))for(const [y] of rows)year(y,'vegetation')
   const support=await read(derived+'ecology/rsei-support.json')
   observations(support,'RSEI')
+  const engineering=await read(web?'api/engineering.json':'data/engineering/catalog.json')
+  observations(engineering,'engineering')
+  for(const entry of engineering.dispatch)year(entry.date.slice(0,4),'dispatch '+entry.id)
   assert.deepEqual(span(await read('source/rsei/rsei_all.json')),support.rasterSources.map(r=>r.year),'RSEI years')
   const daily=JSON.parse(gunzipSync(await readFile(join(root,derived+'flood/glofas-daily.json.gz'))).toString('utf8'))
   for(const {daily:{time,river_discharge}} of daily){

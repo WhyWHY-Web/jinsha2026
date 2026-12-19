@@ -5,7 +5,7 @@ export interface EngineeringProject {
   region: string;
   installedMW: number;
   designLevelM: number;
-  firstOperationYear: number;
+  firstOperationYear?: number;
   annualGeneration2023: number;
 }
 

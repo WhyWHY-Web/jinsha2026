@@ -172,7 +172,7 @@ def add_data(archive, projected):
     for folder, names in WORKBENCH_DATA.items():
         for name in names:
             relative = f"{folder}/{name}"
-            root = projected if relative in ("ecology/rsei-support.json", "flood/glofas-daily.json.gz") else data
+            root = projected if relative in ("ecology/rsei-support.json", "flood/glofas-daily.json.gz", "engineering/catalog.json") else data
             add(archive, root / relative, f"app/data/{relative}", root)
     for name in RIVER_FILES:
         add(archive, data / name, f"app/data/{name}", data)

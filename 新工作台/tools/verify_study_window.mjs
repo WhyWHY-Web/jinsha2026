@@ -2,7 +2,19 @@ import assert from 'node:assert/strict'
 import {gzipSync} from 'node:zlib'
 import {auditCsv} from '../scripts/release_audit.mjs'
 import {inSavedWindow,savedRuns,saveRun} from '../src/saved-runs.ts'
-import {windowIssue} from '../server/study-window.ts'
+import {inStudyDate,inStudyYear,windowIssue} from '../server/study-window.ts'
+import {getEngineeringCatalog} from '../server/operations.ts'
+import {readFile as readArchive} from 'node:fs/promises'
+
+const original=JSON.parse(await readArchive('data/engineering/catalog.json','utf8'))
+const engineering=await getEngineeringCatalog('data')
+assert.deepEqual(engineering.projects,original.projects.map(project=>{
+  const copy={...project}
+  if(!inStudyYear(copy.firstOperationYear))delete copy.firstOperationYear
+  return copy
+}))
+assert.deepEqual(engineering.dispatch,original.dispatch.filter(entry=>inStudyDate(entry.date)))
+assert.ok(engineering.dispatch.some(entry=>entry.date==='2018'))
 
 const archive={id:'test',startYear:2015,endYear:2025,rows:2}
 const file=(first='2015-01',y='2015')=>gzipSync('date,year,value\n'+first+','+y+',0\n2025-12,2025,1\n')

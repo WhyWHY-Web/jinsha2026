@@ -44,6 +44,59 @@ async function reload(target) {
   await target.reload({waitUntil:'domcontentloaded'})
   await target.locator('.workbench').waitFor()
 }
+async function checkTopics(page) {
+  await open(page,'scene=engineering')
+  const table=page.locator('.operations-table-wrap')
+  await table.waitFor()
+  assert.deepEqual(await table.locator('tbody td:last-child').allTextContents(),['2020','2021','—','—'])
+  const download=page.waitForEvent('download')
+  await table.getByRole('button',{name:'导出 CSV'}).click()
+  const csv=await readFile(await (await download).path(),'utf8')
+  assert.deepEqual(csv.trim().split(/\r?\n/).slice(1).map(line=>line.split(',').at(-1)),['"2020"','"2021"','""','""'])
+
+  await page.setViewportSize({width:390,height:844})
+  const trigger=page.locator('.map-title [aria-controls=topic-left]')
+  await trigger.click()
+  await page.locator('.left-stack.drawer-open .operations-row').filter({hasText:'溪洛渡'}).click()
+  const panel=page.locator('.right-stack.drawer-open')
+  await panel.locator('.operations-event').filter({hasText:'2018 年'}).click()
+  await panel.locator('.operations-detail h3').filter({hasText:'联合生态试验'}).waitFor()
+  await page.waitForFunction(()=>new URLSearchParams(location.search).get('dispatchEvent')==='2018-two-reservoirs')
+  assert.equal(await page.locator('.left-stack .operations-event').count(),11)
+  await reload(page)
+  await page.locator('.map-title [aria-controls=topic-right]').click()
+  await panel.getByRole('button',{name:'2018 年本站变化'}).click()
+  await page.locator('.yr-support').waitFor()
+  const q=new URL(page.url()).searchParams
+  assert.equal(q.get('trendStation'),'xiluodu')
+  assert.equal(q.get('trendYear'),'2018')
+  assert.equal(q.get('trendMetric'),'ndvi')
+  await page.setViewportSize({width:1424,height:900})
+  report.checks.push('Engineering rows and CSV exclude out-of-period dates. Mobile station, dispatch record, share link and annual view preserve the selection.')
+}
+
+async function checkFirstLink(browser,cacheName,query,selector,paths){
+  const session=await browser.newContext({viewport:{width:1366,height:768},reducedMotion:'reduce'})
+  const target=await session.newPage()
+  target.on('pageerror',error=>report.errors.push(error.message))
+  try {
+    await session.route('https://**/*',route=>route.abort())
+    await open(target,query)
+    await target.locator(selector).first().waitFor()
+    await target.waitForFunction(()=>!!navigator.serviceWorker.controller)
+    const missing=await target.evaluate(async ({cacheName,paths,origin})=>{
+      const cache=await caches.open(cacheName),end=performance.now()+25000
+      const wanted=new Set(paths.map(path=>new URL('snapshot/'+path+'.json',origin).href))
+      do{
+        for(const req of await cache.keys())wanted.delete(req.url)
+        if(!wanted.size)break
+        await new Promise(done=>setTimeout(done,120))
+      }while(performance.now()<end)
+      return [...wanted]
+    },{cacheName,paths,origin:report.origin})
+    assert.deepEqual(missing,[],'first link must retain '+paths.join(', '))
+  } finally {await session.close()}
+}
 async function stopService() {
   if(service && service.exitCode===null && service.signalCode===null){const closed=once(service,'exit');service.kill();await closed}
   service=undefined
@@ -163,6 +216,16 @@ try {
   await page.waitForFunction(()=>!document.querySelector('.monitor-filters option[value="noaa"]').textContent.includes('读取中'))
   assert.doesNotMatch(await page.locator('.monitor-filters option[value="noaa"]').textContent(),/暂不可用/)
   report.checks.push('Cached historical views identify the public snapshot offline. Reconnecting retries source status and observations without reloading the page.')
+  await checkFirstLink(browser,cacheName,'board=study&mode=recovery&pane=years&trendMode=pair&trendBase=2019&trendYear=2020&trendStation=pingshan',
+    '.yr-map',['derived/ecology/years/2019'])
+  const {areas}=JSON.parse(await readFile(join(web,'snapshot/recovery/catalog.json'),'utf8'))
+  const {area,defaultRun}=areas.find(row=>row.area==='muli')
+  const run='recovery/runs/'+defaultRun
+  const {cells}=JSON.parse(await readFile(join(web,'snapshot',run,'cells.json'),'utf8'))
+  await checkFirstLink(browser,cacheName,'board=study&mode=recovery&runId='+defaultRun+'&cell='+cells[0].id,
+    '.rg-vi svg',[run+'/info',run+'/cells','recovery/'+area+'/'+cells[0].id])
+  report.checks.push('Opening a non-default year or a Muli cell in a fresh browser preserves the actual selection in the versioned public cache.')
+  await checkTopics(page)
   await open(page,'scene=methods&dataTab=sources&scope=station:shigu&station=shigu&year=2025')
   const baseline=await read(page,endpoint),baselinePair=await read(page,pairedEndpoint)
   assert.equal(await verifyAssessment(baseline),true)

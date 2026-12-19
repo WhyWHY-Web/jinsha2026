@@ -2,6 +2,7 @@
 export async function enableSiteCache(address) {
   if(!('serviceWorker' in navigator)||!window.isSecureContext)return
   const worker=navigator.serviceWorker
+  const firstVisit=!worker.controller
   const registration=await worker.register(new URL('site-worker.js',address),{
     scope:address.href,updateViaCache:'none',
   })
@@ -39,4 +40,14 @@ export async function enableSiteCache(address) {
   },1200)
   if(document.readyState==='complete')afterLoad()
   else window.addEventListener('load',afterLoad,{once:true})
+  // A saved link can fetch its year or grid before the first worker takes
+  // control. Keep only the public files actually read by that view.
+  if(firstVisit){
+    const sent=new Set()
+    return path=>{
+      if(sent.has(path))return
+      sent.add(path)
+      registration.active?.postMessage({type:'jinsha-viewed',path:'snapshot/'+path})
+    }
+  }
 }
