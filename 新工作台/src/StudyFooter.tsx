@@ -31,7 +31,7 @@ export default function StudyFooter({scopeName,stationCount,settings,page,active
       <span className="study-status-years"><CalendarDays/>{base} <ArrowRight/> {year}</span>
       {!issue && <span className="study-status-detail">
         {picks?<>{plans[plan]}<i/>候选 {picks.length} 站<i/>拟核查 {Math.min(picks.length,budget)} 站</>:
-          page==='site'?active?.station.name:page==='test'?'等额历史检验':'政策与研究'}
+          page==='site'?active?.station.name:page==='test'?'历史选站回放':'政策与研究'}
       </span>}
     </div>
     <span className="study-status-notice"><ShieldAlert/>{issue ?? <><span>筛查结果</span>须经地面核验</>}</span>

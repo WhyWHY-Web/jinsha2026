@@ -1,6 +1,6 @@
 import type {EcologyHistory,HistoryStation,YearMetric,HistoryPoint} from '../server/year-types.ts'
 import type {PeriodAssessment} from '../server/period-assessment.ts'
-import {mapMetrics,type StudyView} from './recovery-view.ts'
+import {mapMetrics,stationFilters,type StationFilter,type StudyView} from './recovery-view.ts'
 import {csvField} from './assessment-export.ts'
 import {changeColors,metricColor} from './chart-palette.ts'
 
@@ -17,6 +17,21 @@ export const annualLabels={
 } as const
 export type YearRow=HistoryStation&{
   review:HistoryPoint['review'];current:number|null;prior:number|null;delta:number|null;value:number|null
+}
+const jumps:Partial<Record<YearMetric,string>>={ndvi:'greenJump',temp:'tempJump',precip:'rainJump',eei:'eeiJump',risk:'riskJump'}
+export const metricAlert=(row:YearRow,metric:YearMetric)=>row.review?.flags.find(f=>f.code===jumps[metric])
+export const sourceConflicts=(row:YearRow)=>row.review?.flags.filter(f=>
+  /Source$|Flip$/.test(f.code)||['monthlyMismatch','elevation','rainDirection'].includes(f.code)||
+  (f.code==='evi'&&row.review?.delta?.evi!=null))??[]
+export function matchesStation(row:YearRow,filter:StationFilter) {
+  switch(filter){
+    case 'all':return true
+    case 'flagged':return !!row.review?.flags.length
+    case 'conflict':return !!sourceConflicts(row).length
+    case 'green':return !!metricAlert(row,'ndvi')
+    case 'missing':return !row.review||row.review.flags.some(f=>['incomplete','months','noLedger','ndviMissing','noGrid'].includes(f.code)||
+      (f.code==='evi'&&row.review?.delta?.evi==null))
+  }
 }
 export function valuesFor(history:EcologyHistory,year:number,metric:YearMetric,mode:Mode):YearRow[]{
   const frame=history.frames.find(f=>f.year===year)
@@ -50,16 +65,16 @@ export function scaleFor(metric:YearMetric,mode:Mode){
   const color=(v:number|null)=>v===null?'#b8a1d9':colors[stops.filter(n=>v>=n).length]
   return {stops,colors,color}
 }
-export function annualCsv(data:EcologyHistory,mode:Mode){
+export function annualCsv(data:EcologyHistory,mode:Mode,selection?:{year:number;rows:YearRow[];filter:StationFilter;metric:YearMetric}){
   const header=['模型','修订版','站号','站名','经度','纬度','年份','核查对照年','地图口径',
     ...mapMetrics.flatMap(m=>{
       const {name,unit,short}=annualLabels[m]
       return [!unit||name.endsWith(unit)?name:name+' '+unit,'同站差值 '+short]
     }),
-    '核查状态','说明','邻近 CHIRPS','距离 km','CHIRPS SHA-256','年度评估 SHA-256']
-  const rows=data.frames.flatMap(frame=>{
+    '核查状态','说明','邻近 CHIRPS','距离 km','CHIRPS SHA-256','年度评估 SHA-256','范围','地图指标']
+  const rows=data.frames.filter(frame=>!selection||frame.year===selection.year).flatMap(frame=>{
     const before=data.frames.find(r=>r.year===frame.before)
-    return data.stations.map(s=>{
+    return (selection?.rows??data.stations).map(s=>{
       const point=frame.points.find(p=>p.id===s.id),audit=point?.review
       const previous=before?.points.find(p=>p.id===s.id)
       const values=mapMetrics.flatMap(m=>{
@@ -68,7 +83,8 @@ export function annualCsv(data:EcologyHistory,mode:Mode){
       })
       return [data.method,data.revision,s.id,s.name,s.lon,s.lat,frame.year,frame.before,modes[mode],...values,
         !audit?'核查资料不足':audit.flags.length?'需复核':'未触发规则，未经实地验证',audit?.flags.map(f=>f.message).join('。'),
-        audit?.rainCell?.id,audit?.rainCell?.km,data.rainSha256,frame.sha256]
+        audit?.rainCell?.id,audit?.rainCell?.km,data.rainSha256,frame.sha256,
+        selection?stationFilters[selection.filter]:'全部年度档案',selection?annualLabels[selection.metric].name:'全部指标']
     })
   })
   return '\uFEFF'+[header,...rows].map(r=>r.map(csvField).join(',')).join('\r\n')

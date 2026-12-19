@@ -45,6 +45,9 @@ for(const model of ['forest','mlp']) {
         assert.equal(prediction.actual,history[prediction.station].find(row=>row.year===prediction.year).value)
         assert.equal(prediction.baseline,prediction.x[2]);assert.equal(prediction.error,prediction.predicted-prediction.actual)
         assert.equal(prediction.baselineError,prediction.baseline-prediction.actual)
+        assert.equal(prediction.mean3,prediction.x.reduce((sum,n)=>sum+n,0)/3)
+        assert.equal(prediction.mean3Error,prediction.mean3-prediction.actual)
+        assert.equal(prediction.mean3AbsoluteError,Math.abs(prediction.mean3Error))
       }
     }
     const altered=structuredClone(history)
@@ -62,6 +65,7 @@ for(const model of ['forest','mlp']) {
     assert.equal(csv.length,1+result.folds.reduce((count,fold)=>count+fold.trainCount+fold.testCount,0))
     assert.ok(csv.every(row=>row.split(',').length===width),'Training and test rows must align with the complete export schema')
     assert.match(csv[0],/input_year_1.*ndvi_t_minus_3.*absolute_error.*train_stations.*test_stations/)
+    assert.match(csv[0],/three_year_mean_error.*fold_three_year_mean_mae/)
   }
 }
 const unsafe={...history,'=formula':history.s0}
@@ -104,6 +108,16 @@ for(const [validation,expected] of Object.entries(benchmark)){
     assert.ok(result.predictions.every(p=>Math.min(...p.inputYears)>=2015))
     assert.ok(Math.abs(result.metrics.mae-expected[i])<=.000005001,model+' '+validation+': MAE differs from 2015—2025 benchmark')
     assert.ok(Math.abs(result.baseline.mae-.026)<1e-9)
+    assert.equal(Number(result.mean3.mae.toFixed(5)),.02218)
+    for(const fold of result.folds)assert.deepEqual(fold.mean3,learningMetrics(fold.predictions.map(p=>p.actual),fold.predictions.map(p=>p.mean3)))
+    if(validation==='holdout'&&model==='lstm'){
+      assert.equal(result.ranking.rounds.length,2)
+      assert.equal(result.ranking.rounds[1].candidates,2)
+      for(const method of ['model','baseline','mean3']){
+        assert.equal(result.ranking.rounds.flatMap(round=>round[method].selected).length,5)
+        assert.equal(result.ranking.rounds.reduce((n,round)=>n+round[method].hits,0),4)
+      }
+    }
     if(validation==='subbasin'&&['lstm','svr'].includes(model))
       assert.equal(result.folds.filter(f=>f.metrics.mae<f.baseline.mae).length,model==='lstm'?4:6)
   }

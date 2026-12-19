@@ -91,6 +91,9 @@ export async function checkResearchQuality(page,origin,output) {
     const experiment=JSON.parse(await readFile(await(await event).path(),'utf8'))
     assert.equal(experiment.validation,design)
     assert.equal(experiment.testCount,40)
+    assert.equal(Number(experiment.mean3.mae.toFixed(5)),.02218)
+    assert.ok(experiment.predictions.every(row=>row.mean3===row.x.reduce((sum,n)=>sum+n,0)/3))
+    assert.match(await page.locator('.learning-baseline-summary').textContent(),/前三年均值.*上一年保持/)
     assert.deepEqual([...new Set(experiment.folds.flatMap(f=>f.testYears))].sort(),[2024,2025])
     for(const fold of experiment.folds) {
       assert.ok(Math.max(...fold.trainYears)<Math.min(...fold.testYears))

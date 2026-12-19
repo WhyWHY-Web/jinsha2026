@@ -1,0 +1,223 @@
+import {lazy,Suspense,useEffect,useRef,useState} from 'react'
+import {Download,FileCheck2,ClipboardList,FileText} from 'lucide-react'
+import {deltaLabel,eventText,type Context} from './recovery-data.ts'
+import {meetingView} from './recovery-view.ts'
+import {download,exportCells} from './RecoveryTable'
+import MeetingEvidence,{outcome} from './MeetingEvidence'
+import {canIssue,initialClaims,reviewedText} from './claim-review.ts'
+import {ledgerReady,taskLabel} from './review-ledger.ts'
+import {archives,canReplace,readBatch,ready,scoped,startMeeting,storeBatch,validateState,verifyHandoff,type MeetingState} from './meeting-state.ts'
+import './meeting.css'
+const ReviewLedger=lazy(()=>import('./ReviewLedger'))
+const ClaimReview=lazy(()=>import('./ClaimReview'))
+
+function useMeeting(batch:Context){
+  const key=batch.selection
+  const [state,set]=useState<MeetingState>()
+  const [notice,warn]=useState(''),[saving,wait]=useState(false)
+  const queue=useRef(Promise.resolve<string|undefined>(undefined))
+  const stopped=useRef(false)
+  useEffect(()=>{
+    let active=true
+    readBatch(key).then(saved=>{
+      if(!active)return
+      if(saved)validateState(batch,saved.state)
+      queue.current=Promise.resolve(saved?.token)
+      set(saved?.state??startMeeting(batch))
+    }).catch(()=>{
+      if(!active)return
+      stopped.current=true
+      warn('未能验证浏览器原有记录，已暂停写入。当前操作仅在本页有效，请下载副本。')
+      set(startMeeting(batch))
+    })
+    return ()=>{active=false}
+  },[key])
+  const changing=useRef(false)
+  async function update(s:MeetingState,archive=false){
+    if(!state||changing.current||!canReplace(state,s))return false
+    const transition=archive||!!s.issued
+    if(!transition)set(s)
+    if(stopped.current)return false
+    changing.current=transition
+    wait(true)
+    const job=queue.current.then(token=>{
+      if(stopped.current)return
+      return storeBatch(key,token,s,archive)
+    }).catch(err=>{
+      stopped.current=true
+      warn(err instanceof Error?err.message:'保存失败，请在离开前下载副本。')
+      return undefined
+    })
+    queue.current=job
+    const token=await job
+    if(job===queue.current)wait(false)
+    if(transition){
+      changing.current=false
+      if(token)set(s)
+    }
+    return !!token
+  }
+  return {state,update,notice,saving}
+}
+
+function jump(id:string){
+  document.getElementById(id)?.scrollIntoView({block:'start'})
+}
+function Delivery({cx,state,update,locked}:{cx:Context;state:MeetingState;update:(s:MeetingState,archive?:boolean)=>Promise<boolean>;locked:boolean}){
+  const [feedback,note]=useState(''),[busy,wait]=useState(false)
+  const [incoming,preview]=useState<MeetingState>()
+  const [history,list]=useState<MeetingState[]>([])
+  const {claims,ledger,issued,signer,recipient}=state
+  async function save(zip:boolean,version=state){
+    note('');wait(true)
+    try{
+      const {exportMeeting}=await import('./meeting-export')
+      await exportMeeting(cx,version,zip)
+      note('已生成 V'+version.revision+(version.issued?' 签发版':' 待审稿')+' · '+cx.visible.length+' 格。请核对文件及脱敏情况。')
+    }catch(e){note(e instanceof Error?e.message:'生成失败，请重试。')}
+    finally{wait(false)}
+  }
+  async function load(file:File){
+    preview(undefined);wait(true);note('')
+    try{
+      if(file.size>12_000_000)throw Error('文件过大，请选择包内的 meeting.json。')
+      const {observations}=await import('./meeting-export')
+      const imported=await verifyHandoff(cx,await file.text(),(await observations(cx)).digest)
+      if(!canReplace(state,imported))throw Error('不能用同号或更早的交接文件覆盖已签发版，也不能回退版本。')
+      preview(imported)
+    }catch(e){note(e instanceof Error?e.message:'交接文件无法读取。')}
+    finally{wait(false)}
+  }
+  const diff=incoming?.ledger.tasks.filter((t,i)=>JSON.stringify(t)!==JSON.stringify(ledger.tasks[i]))
+  return <section id="mt-delivery" className="mt-delivery rg-surface">
+    <div className="mt-row"><h2>签发与交接</h2><strong>V{state.revision} · {issued?'已签发 '+issued.slice(0,10):'待审稿'}</strong></div>
+    <p>{reviewedText(claims)||'请逐句核对原文，保存人工意见后在这里查看修订稿。'}</p>
+    <div className="mt-row">
+      <label>负责人 <input disabled={!!issued} value={signer} maxLength={50} onChange={e=>update({...state,signer:e.target.value})}/></label>
+      <label>接收人 <input disabled={!!issued} value={recipient} maxLength={50} onChange={e=>update({...state,recipient:e.target.value})}/></label>
+      {!issued?<button disabled={locked||!ready(cx,state)} onClick={()=>{
+        if(window.confirm('确认已由第二人核查范围、措辞、证据及脱敏情况？签发后冻结本版。'))update({...state,issued:new Date().toISOString()})
+      }}>确认签发</button>:<button disabled={locked} onClick={()=>{
+        if(!window.confirm('保留原签发版归档，新建一版并重新核对全部任务与原文？'))return
+        const next=startMeeting(cx)
+        update({...next,revision:state.revision+1,recipient,claims:{...initialClaims(cx),draft:reviewedText(claims).slice(0,600)},
+          ledger:{...ledger,tasks:ledger.tasks.map(t=>({...t,stage:'草稿' as const,revision:0,decisions:[],updatedAt:''}))}},true)
+      }}>另起修订版</button>}
+    </div>
+    <small>{ledgerReady(ledger)?'任务已通过':'待完成任务和独立复核'} · {canIssue(cx,claims)?'人工逐句意见齐全':'尚有待审或需补证的原句'}。本机保存，签发记录不能替代本人签字。</small>
+    <div className="mt-row">
+      <button disabled={busy} onClick={()=>void save(false)}><FileText/>一页简报 PDF</button>
+      <button disabled={busy} className="rg-primary" onClick={()=>void save(true)}><Download/>下载{issued?'签发版':'待审稿'}交接包</button>
+      <label>导入 meeting.json <input type="file" accept=".json" disabled={busy} onChange={e=>{
+        const file=e.target.files?.[0];if(file)void load(file);e.target.value=''
+      }}/></label>
+    </div>
+    <small>交接包含整批简报、台账、17 列空模板、判据、复算数据、审稿与试用表。请先保存任务，导入时选择解压后的 meeting.json。</small>
+    <div className="mt-row">
+      <button disabled={busy} onClick={async()=>{
+        try{const old=await archives(cx.selection);list(old);note('已归档 '+old.length+' 份。')}
+        catch{note('无法读取浏览器归档。')}
+      }}>查看历史归档</button>
+      {history.map((s,i)=><button key={i} disabled={busy} onClick={()=>void save(true,s)}>
+        下载 V{s.revision} · {s.issued?s.issued.slice(0,10)+' 签发':'待审'} · {s.recipient||'未填接收人'}
+      </button>)}
+    </div>
+    {(busy||feedback)&&<p role="status">{busy?'正在核对文件…':feedback}</p>}
+    {incoming&&<div className="mt-import">
+      <p>已核对运行号、资料版本及 {cx.visible.length} 格的逐期观测和缺口。导入 V{incoming.revision} {incoming.issued?'签发版':'待审稿'} 将替换本页版本。</p>
+      <p>任务差异 {diff?.map(t=>t.cellId+' V'+ledger.tasks.find(r=>r.key===t.key)?.revision+' → V'+t.revision).join('、')||'无'} ·
+        {JSON.stringify(incoming.claims)===JSON.stringify(claims)?'审稿相同':'审稿有变化'} · 接收人 {incoming.recipient||'未填'}</p>
+      <button disabled={locked} onClick={async()=>{
+        const ok=await update(incoming,true)
+        preview(undefined)
+        note(ok?'已重建交接版本，原有浏览器存档保留。':'未能写入，当前版本未替换。')
+      }}>归档本地版并导入</button>
+      <button onClick={()=>preview(undefined)}>取消</button>
+    </div>}
+  </section>
+}
+
+export default function Meeting({cx}:{cx:Context}){
+  const {info,catalog,visible,selected,view,change}=cx
+  const batch=scoped(cx,{status:'drop'})
+  const {state,update,notice,saving}=useMeeting(batch)
+  const [panel,show]=useState<'ledger'|'claims'>('ledger')
+  const [epoch,reset]=useState(0)
+  const total=info.totals,t=batch.totals
+  const focus=(cell:string,frame?:number)=>{
+    const keep=visible.some(c=>c.id===cell)
+    change({cell,filter:keep?view.filter:batch.view.filter,...(frame!=null?{frame}:{})})
+  }
+  const current={...cx,choose:(cell:string)=>focus(cell)}
+  const cited={...batch,choose:(cell:string)=>focus(cell),change:(patch:Partial<typeof view>)=>{
+    if(patch.cell)focus(patch.cell,patch.frame)
+    jump('mt-evidence')
+  }}
+  function open(next:typeof panel){show(next);requestAnimationFrame(()=>jump('mt-work'))}
+  function exportRows(scope:Context,label:string){
+    download(label+'-'+scope.visible.length+'格-'+info.runId.slice(0,10)+'.csv',exportCells(scope),'text/csv')
+  }
+  return <div className="meeting" id="mt-evidence">
+    <header className="mt-head">
+      <div><h2>偏干事件后的林格复核与简报审查</h2>
+        <select aria-label="切换会审事件" value={info.runId} onChange={e=>{
+          const target=catalog.primary.find(p=>p.runId===e.target.value)
+          if(target&&window.confirm(info.name+' '+eventText(info.event)+' → '+target.name+' '+eventText(target)+'。保留已保存的会审和筛选，浏览器返回可恢复。未保存表单将关闭。')){
+            change({...meetingView(target.runId),cell:undefined,frame:undefined,zoom:undefined,panX:undefined,panY:undefined,review:undefined},true)
+          }
+        }}>
+          {!catalog.primary.some(p=>p.runId===info.runId)&&<option value={info.runId}>{info.name} · {eventText(info.event)}</option>}
+          {catalog.primary.map(p=><option key={p.runId} value={p.runId}>{p.name} · {eventText(p)}</option>)}
+        </select><span>{info.spec.index} · 历史回顾</span>
+      </div>
+      <div className="mt-row">
+        <button onClick={()=>open('ledger')}><ClipboardList/>会审台账</button>
+        <button className="rg-primary" onClick={()=>open('claims')}><FileCheck2/>逐句审稿</button>
+        <button onClick={()=>jump('mt-delivery')}><Download/>签发与交接</button>
+      </div>
+    </header>
+    <div className="mt-counts">
+      <span>全事件 <b>{total.included}</b> 格</span><span>可判 <b>{total.judged}</b> 格</span>
+      {([['drop','本次复核',t.included],['confirmed','首达',t.confirmed],['unknown','未定',t.statuses.unknown]] as const).map(([status,label,n])=>
+        <button key={status} aria-pressed={view.filter.status===status&&!view.filter.search} onClick={()=>change({filter:{status},cell:undefined})}>
+          {label} <b>{n}</b> 格</button>)}
+      <span>共享 {t.rain} 个雨格 · {t.soils} 个土点</span>
+    </div>
+    {notice&&<p className="mt-alert" role="alert">{notice}</p>}
+    {state&&<>
+      <MeetingEvidence cx={current} batch={batch} ledger={state.ledger} edit={()=>open('ledger')}/>
+      <section className="mt-list rg-surface">
+        <div className="mt-row">
+          <h3>待办与依据</h3>
+          <input aria-label="筛选格号" placeholder="筛选格号" maxLength={6} value={view.filter.search??''}
+            onChange={e=>change({filter:{...view.filter,search:e.target.value.toUpperCase().replace(/[^RC0-9]/g,'')||undefined}})}/>
+          <button disabled={!visible.length} onClick={()=>exportRows(cx,'当前')}>导出当前 {visible.length} 格</button>
+          <button disabled={!t.included} onClick={()=>exportRows(batch,'本次')}>导出本次 {t.included} 格</button>
+          <button onClick={()=>exportRows(scoped(cx,{}),'全事件')}>导出全事件 {total.included} 格</button>
+        </div>
+        <div className="rg-scroll"><table><thead><tr><th>林格</th><th>事件期偏差</th><th>随访证据</th><th>责任与进度</th><th>操作</th></tr></thead>
+          <tbody>{visible.map(c=><tr key={c.id} aria-selected={c.id===selected?.id}><th><button onClick={()=>{focus(c.id);jump('mt-evidence')}}>{c.id}</button></th>
+            <td>{deltaLabel(c.impact,5)}</td><td>{outcome(cx,c)}</td><td>{taskLabel(state.ledger,c.id)}</td>
+            <td><button onClick={()=>{focus(c.id);open('ledger')}}>记录依据</button></td></tr>)}</tbody></table></div>
+        <p>连续两期偏差 ≤ −{info.spec.drop} 纳入本次复核。仅覆盖本样区，邻近格存在空间相关。林格不对应经营小班，绿度变化不能证明灾损。</p>
+        <div className="mt-row"><button onClick={()=>change({page:'map'},true)}>逐期原始证据</button>
+          <button onClick={()=>change({page:'reviews'},true)}>林格影像复核与原生回填</button>
+          <small>运行 {info.runId} · {batch.selection.split('?')[1]}</small></div>
+      </section>
+      <div id="mt-work">
+        <div className="mt-row"><button aria-pressed={panel==='ledger'} onClick={()=>show('ledger')}>任务 · 当前 {visible.length} 格</button>
+          <button aria-pressed={panel==='claims'} onClick={()=>show('claims')}>逐句审稿 · 锁定 {t.included} 格</button>
+          <small>{notice?'未同步':saving?'保存中…':'会审记录保存在当前浏览器'}</small></div>
+        <Suspense fallback={<p>正在打开会审记录…</p>}>
+          <div hidden={panel!=='ledger'}><ReviewLedger key={epoch} cx={{...current,selection:batch.selection}} state={state.ledger} disabled={!!state.issued} onChange={ledger=>update({...state,ledger})}/></div>
+          <div hidden={panel!=='claims'}><fieldset disabled={!!state.issued}><ClaimReview key={epoch} cx={cited} state={state.claims} onChange={claims=>update({...state,claims})}/></fieldset></div>
+        </Suspense>
+      </div>
+      <Delivery cx={batch} state={state} locked={saving||!!notice} update={async(s,archive)=>{
+        const ok=await update(s,archive)
+        if(ok&&archive)reset(n=>n+1)
+        return ok
+      }}/>
+    </>}
+  </div>
+}

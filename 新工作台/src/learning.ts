@@ -16,16 +16,17 @@ export type LearningMetrics={mae:number;rmse:number;r2:number|null}
 export type LearningValidation='holdout'|'rolling'|'subbasin'
 export type LearningGroup={id:string;name:string;kind:'subbasin';stationIds:string[]}
 export type LearningOptions={validation?:LearningValidation;groups?:LearningGroup[]}
-export type LearningPrediction={station:string;year:number;x:number[];inputYears:number[];actual:number;predicted:number;baseline:number;error:number;absoluteError:number;baselineError:number;baselineAbsoluteError:number;fold:string}
+export type LearningPrediction={station:string;year:number;x:number[];inputYears:number[];actual:number;predicted:number;baseline:number;error:number;absoluteError:number;baselineError:number;baselineAbsoluteError:number;mean3:number;mean3Error:number;mean3AbsoluteError:number;fold:string}
 export type LearningPartition={id:string;name:string;groupId?:string;train:LearningSample[];test:LearningSample[]}
 export type LearningFold={
   id:string;name:string;groupId?:string;trainYears:number[];testYears:number[];trainStations:string[];testStations:string[];
   trainCount:number;testCount:number;trainSamples:LearningSample[];predictions:LearningPrediction[];
-  metrics:LearningMetrics;baseline:LearningMetrics;loss:{epoch:number;mse:number}[];
+  metrics:LearningMetrics;baseline:LearningMetrics;mean3:LearningMetrics;loss:{epoch:number;mse:number}[];
 }
 export type LearningResult={
   version:string;model:LearningModel;parameters:Record<string,unknown>;seed:number;trainYears:number[];testYears:number[];trainCount:number;testCount:number;
-  metrics:LearningMetrics;baseline:LearningMetrics;loss:{epoch:number;mse:number}[];
+  metrics:LearningMetrics;baseline:LearningMetrics;mean3:LearningMetrics;loss:{epoch:number;mse:number}[];
+  ranking?:ReturnType<typeof replayRanking>;
   predictions:LearningPrediction[];validation:LearningValidation;folds:LearningFold[];warnings:string[];
   trainStations:string[];testStations:string[];worstFoldId:string;
 }
@@ -236,6 +237,31 @@ export function planLearningValidation(history:Record<string,Point[]>,options:Le
 
 const sampleYears=(rows:{year:number}[])=>[...new Set(rows.map(row=>row.year))].sort((a,b)=>a-b)
 const sampleStations=(rows:{station:string}[])=>[...new Set(rows.map(row=>row.station))].sort()
+
+function evaluatePredictions(predictions:LearningPrediction[]) {
+  const actual=predictions.map(row=>row.actual)
+  const score=(method:'predicted'|'baseline'|'mean3')=>learningMetrics(actual,predictions.map(row=>row[method]))
+  return {metrics:score('predicted'),baseline:score('baseline'),mean3:score('mean3')}
+}
+
+// Compare the same retrospective shortlist under three rankings. x[1] is the
+// original reference year, x[2] the decision year. Only score after ranking.
+function replayRanking(predictions:LearningPrediction[]) {
+  const budget=3,drop=.02
+  const reaches=(base:number,value:number)=>Number((base-value).toFixed(9))>=drop
+  const rounds=sampleYears(predictions).map(year=>{
+    const candidates=predictions.filter(row=>row.year===year&&reaches(row.x[1],row.x[2]))
+    const rank=(method:'predicted'|'baseline'|'mean3')=>{
+      const sorted=candidates.map(row=>({row,delta:row[method]-row.x[1]}))
+        .sort((a,b)=>a.delta-b.delta || a.row.station.localeCompare(b.row.station,'en'))
+      const selected=sorted.slice(0,budget).map(({row,delta})=>({id:row.station,delta,hit:reaches(row.x[1],row.actual)}))
+      return {selected,hits:selected.filter(item=>item.hit).length}
+    }
+    return {year:year-1,candidates:candidates.length,model:rank('predicted'),baseline:rank('baseline'),mean3:rank('mean3')}
+  })
+  return {budget,drop,rounds}
+}
+
 export function runLearningExperiment(history:Record<string,Point[]>,model:LearningModel,options:LearningOptions={},onProgress?:(stage:string)=>void):LearningResult {
   if(!Object.hasOwn(learningModelNames,model))throw new Error('请选择有效的研究算法')
   const plan=planLearningValidation(history,options),seed=20261202
@@ -245,27 +271,28 @@ export function runLearningExperiment(history:Record<string,Point[]>,model:Learn
     const predict=model==='forest'?fitForest(fold.train,random):model==='mlp'?fitNetwork(fold.train,random,loss):model==='svr'?fitSvr(fold.train,loss):model==='boost'?fitBoost(fold.train,loss):fitLstm(fold.train,random,loss)
     const predictions=fold.test.map(row=>{
       const predicted=predict(row.x),baseline=row.x[2],error=predicted-row.y,baselineError=baseline-row.y
-      return {station:row.station,year:row.year,x:[...row.x],inputYears:[row.year-3,row.year-2,row.year-1],actual:row.y,predicted,baseline,error,absoluteError:Math.abs(error),baselineError,baselineAbsoluteError:Math.abs(baselineError),fold:fold.id}
+      const mean3=avg(row.x),mean3Error=mean3-row.y
+      return {station:row.station,year:row.year,x:[...row.x],inputYears:[row.year-3,row.year-2,row.year-1],actual:row.y,predicted,baseline,error,absoluteError:Math.abs(error),baselineError,baselineAbsoluteError:Math.abs(baselineError),mean3,mean3Error,mean3AbsoluteError:Math.abs(mean3Error),fold:fold.id}
     })
-    const actual=predictions.map(row=>row.actual)
     return {id:fold.id,name:fold.name,...(fold.groupId?{groupId:fold.groupId}:{}),trainYears:sampleYears(fold.train),testYears:sampleYears(fold.test),
       trainStations:sampleStations(fold.train),testStations:sampleStations(fold.test),trainCount:fold.train.length,testCount:fold.test.length,
-      trainSamples:fold.train.map(row=>({...row,x:[...row.x]})),predictions,metrics:learningMetrics(actual,predictions.map(row=>row.predicted)),baseline:learningMetrics(actual,predictions.map(row=>row.baseline)),loss}
+      trainSamples:fold.train.map(row=>({...row,x:[...row.x]})),predictions,...evaluatePredictions(predictions),loss}
   })
   const predictions=folds.flatMap(fold=>fold.predictions),train=[...new Map(plan.folds.flatMap(fold=>fold.train).map(row=>[row.station+'|'+row.year,row])).values()]
-  const actual=predictions.map(row=>row.actual)
-  return {version:'jinsha-ndvi-backtest-v3',model,parameters:structuredClone(learningParameters[model]),seed,validation:plan.validation,folds,warnings:plan.warnings,
+  return {version:'jinsha-ndvi-backtest-v4',model,parameters:structuredClone(learningParameters[model]),seed,validation:plan.validation,folds,warnings:plan.warnings,
+    ...(plan.validation==='holdout'?{ranking:replayRanking(predictions)}:{}),
     trainYears:sampleYears(train),testYears:sampleYears(predictions),trainCount:train.length,testCount:predictions.length,
     trainStations:sampleStations(train),testStations:sampleStations(predictions),worstFoldId:[...folds].sort((a,b)=>b.metrics.mae-a.metrics.mae)[0].id,
-    metrics:learningMetrics(actual,predictions.map(row=>row.predicted)),baseline:learningMetrics(actual,predictions.map(row=>row.baseline)),loss:folds.length===1?folds[0].loss:[],predictions}
+    ...evaluatePredictions(predictions),loss:folds.length===1?folds[0].loss:[],predictions}
 }
 
 export function learningResultsCsv(result:LearningResult) {
   const header=['validation','fold','group_id','role','station','target_year','input_year_1','input_year_2','input_year_3','ndvi_t_minus_3','ndvi_t_minus_2','ndvi_t_minus_1','actual_ndvi','predicted_ndvi','previous_year_baseline','error_predicted_minus_actual','absolute_error','baseline_error','baseline_absolute_error','train_stations','test_stations','train_target_years','test_target_years','fold_model_mae','fold_baseline_mae','model','seed','method_version']
+  header.push('three_year_mean','three_year_mean_error','three_year_mean_absolute_error','fold_three_year_mean_mae')
   const rows=result.folds.flatMap(fold=>{
     const tail=[fold.trainStations.join('|'),fold.testStations.join('|'),fold.trainYears.join('|'),fold.testYears.join('|'),fold.metrics.mae,fold.baseline.mae,result.model,result.seed,result.version]
-    return [...fold.trainSamples.map(row=>[result.validation,fold.id,fold.groupId ?? '', 'train',row.station,row.year,row.year-3,row.year-2,row.year-1,...row.x,row.y,'','','','','','',...tail]),
-      ...fold.predictions.map(row=>[result.validation,fold.id,fold.groupId ?? '', 'test',row.station,row.year,...row.inputYears,...row.x,row.actual,row.predicted,row.baseline,row.error,row.absoluteError,row.baselineError,row.baselineAbsoluteError,...tail])]
+    return [...fold.trainSamples.map(row=>[result.validation,fold.id,fold.groupId ?? '', 'train',row.station,row.year,row.year-3,row.year-2,row.year-1,...row.x,row.y,'','','','','','',...tail,'','','',fold.mean3.mae]),
+      ...fold.predictions.map(row=>[result.validation,fold.id,fold.groupId ?? '', 'test',row.station,row.year,...row.inputYears,...row.x,row.actual,row.predicted,row.baseline,row.error,row.absoluteError,row.baselineError,row.baselineAbsoluteError,...tail,row.mean3,row.mean3Error,row.mean3AbsoluteError,fold.mean3.mae])]
   })
   return '\uFEFF'+[header,...rows].map(row=>row.map(csvField).join(',')).join('\r\n')
 }

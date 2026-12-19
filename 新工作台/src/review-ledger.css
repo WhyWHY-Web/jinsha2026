@@ -1,0 +1,55 @@
+.review-ledger {
+  display:grid; gap:14px; grid-template-columns:minmax(0,1fr); min-width:0;
+  scroll-margin-block:16px; color:var(--ui-ink); font-variant-numeric:tabular-nums;
+  container-type:inline-size;
+}
+.review-ledger :is(p,h3) {margin:0}
+.review-ledger .rl-row {display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px}
+.review-ledger>.rl-row:first-child button {margin-inline-start:auto}
+.review-ledger :is(p,small,.rl-row>span) {color:var(--ui-muted); font-size:.92em; overflow-wrap:anywhere}
+.review-ledger p[role="alert"] {color:var(--ui-alert)}
+.review-ledger :is(p[role="status"],.rl-row strong) {color:var(--ui-accent)}
+.review-ledger :is(.rl-gap,fieldset,.rl-fields,label) {display:grid; min-width:0; gap:10px}
+.review-ledger fieldset {margin:0; padding:0; border:0}
+.review-ledger .rl-fields {grid-template-columns:repeat(4,minmax(0,1fr))}
+.review-ledger .rl-half {grid-column:span 2}
+.review-ledger .rl-wide {grid-column:span 3}
+.review-ledger label {align-content:end; font-size:.93em; gap:5px}
+.review-ledger :is(input,select,textarea) {
+  box-sizing:border-box; width:100%; min-width:0; min-height:40px; padding:7px 10px;
+  border:1px solid var(--ui-edge); border-radius:6px; background-color:var(--ui-paper);
+  font:inherit; color:var(--ui-ink); caret-color:var(--ui-accent); color-scheme:dark;
+}
+.review-ledger .rl-row select {width:auto; max-width:100%}
+.review-ledger textarea {resize:vertical}
+.review-ledger :is(input,textarea)::placeholder {color:var(--ui-muted); opacity:1}
+.review-ledger fieldset:disabled :is(input,textarea,select) {opacity:1; background-color:var(--ui-ground)}
+.review-ledger .rl-periods {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px 14px;
+  border-block:1px solid var(--ui-line); padding-block:10px; font-size:.92em;
+}
+.review-ledger .rl-periods span:first-child {grid-column:1/-1; color:var(--ui-muted)}
+.review-ledger .rl-periods span[data-hit=true] {color:var(--ui-accent); font-weight:600}
+.review-ledger .rl-periods small {display:block; font-weight:400}
+.review-ledger .rl-list {overflow:auto; max-height:22rem; scrollbar-width:thin}
+.review-ledger .rl-list table {width:100%; border-collapse:collapse; text-align:left; font-size:.93em; color:var(--ui-ink)}
+.review-ledger .rl-list :is(th,td) {padding:5px 10px; white-space:nowrap; border-bottom:1px solid var(--ui-line)}
+.review-ledger .rl-list thead th {position:sticky; top:0; background:var(--ui-paper); color:var(--ui-muted); z-index:1}
+.review-ledger .rl-list tr[data-selected=true] {background:var(--ui-active)}
+.review-ledger button[aria-pressed=true] {color:var(--ui-accent); background-color:var(--ui-active); border-color:currentColor}
+.review-ledger :is(input,select,textarea,button,[tabindex]):focus-visible {outline:2px solid var(--ui-focus); outline-offset:2px}
+@container (max-width:850px) {
+  .review-ledger :is(.rl-fields,.rl-periods) {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .review-ledger .rl-wide {grid-column:span 2}
+}
+@container (max-width:500px) {
+  .review-ledger>.rl-row:first-child button {margin-inline-start:0}
+  .review-ledger .rl-row {gap:8px}
+  .review-ledger .rl-row :is(button,select),.review-ledger :is(button,input,select) {min-height:44px}
+  .review-ledger .rl-gap .rl-row {display:grid; grid-template-columns:1fr 1fr}
+  .review-ledger .rl-periods {gap:10px}
+  .review-ledger .rl-periods small {font-size:.88em}
+  .review-ledger .rl-fields {grid-template-columns:minmax(0,1fr)}
+  .review-ledger :is(.rl-wide,.rl-half) {grid-column:auto}
+  .review-ledger .rl-list :is(td,th) {padding:4px 6px}
+}

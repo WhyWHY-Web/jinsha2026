@@ -4,6 +4,7 @@ import {existsSync} from 'node:fs'
 import {dirname,join} from 'node:path'
 import {promisify} from 'node:util'
 import {parseProposal, type ModelProposal} from './agent-analysis.ts'
+import {claimModel,claimPrompt,parseHints,type ClaimAnalysis} from './claim-analysis.ts'
 
 const execute=promisify(execFile)
 const services=['glm-4.7-flash','glm-4-flash-250414'] as const
@@ -83,4 +84,42 @@ export async function planWithCloud(question:string, signal?:AbortSignal):Promis
   }catch{signal?.throwIfAborted()}
   finally{active=false}
   return fallback('未能使用智谱')
+}
+
+// One versioned classifier call per paragraph, sharing the existing service's
+// concurrency guard. No station or grid records, decisions or identities are sent.
+export async function classifyClaims(texts:string[],signal:AbortSignal):Promise<ClaimAnalysis>{
+  const start=Date.now()
+  let calls=0,tokens:number|null=null
+  const result=(notice:string,hints:ClaimAnalysis['hints']=[]):ClaimAnalysis=>({
+    hints,model:calls?claimModel:null,calls,tokens,costCny:null,elapsedMs:Date.now()-start,notice,
+  })
+  if(!cloudConfigured())return result('本机未配置智谱。')
+  if(active)return result('另一次模型查询正在进行。')
+  active=true
+  try{
+    const timeout=AbortSignal.any([signal,AbortSignal.timeout(20000)])
+    const key=await readKey(timeout)
+    if(!key)return result('无法读取本机密钥。')
+    calls++
+    const response=await fetch(endpoint,{
+      method:'POST',redirect:'error',signal:timeout,
+      headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+      body:JSON.stringify({model:claimModel,stream:false,temperature:0.1,max_tokens:2048,
+        response_format:{type:'json_object'},
+        messages:[{role:'system',content:claimPrompt},{role:'user',content:JSON.stringify(texts)}]}),
+    })
+    if(!response.ok){
+      await response.body?.cancel()
+      return result('智谱请求未成功（HTTP '+response.status+'）。')
+    }
+    const body=await response.json() as {choices?:{message?:{content?:string}}[];usage?:{total_tokens?:number}}
+    const count=body.usage?.total_tokens
+    if(typeof count==='number'&&Number.isSafeInteger(count)&&count>=0)tokens=count
+    const parsed=JSON.parse(body.choices?.[0]?.message?.content||'null')
+    const hints=parseHints(parsed?.hints,texts)
+    return hints?result('',hints):result('模型未能逐项回指原文，已舍弃本次分类。')
+  }catch{
+    return result('连接超时或响应格式异常，已舍弃本次分类。')
+  }finally{active=false}
 }

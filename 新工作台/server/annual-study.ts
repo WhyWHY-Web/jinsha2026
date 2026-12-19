@@ -4,7 +4,7 @@ import type { researchClimate } from './workflow-core.ts'
 
 export type StudyClimate=ReturnType<typeof researchClimate>
 export type StudySettings={year:number;base:number;drop:number;budget:number;source?:'ledger'}
-export const ruleVersion='jinsha-rain-ndvi-v2'
+export const ruleVersion='jinsha-rain-ndvi-v3'
 export const plans={decline:'仅按降幅',rain:'增雨且降绿',low:'五年新低'}
 export type Plan=keyof typeof plans
 type Archive=Pick<Dashboard,'stations'|'ndviHistory'>
@@ -69,21 +69,34 @@ export function replayStudy(data:Archive,climate:StudyClimate,settings:StudySett
     .filter(year=>inStudyYear(year-lag) && inStudyYear(year+1) && year<settings.year && years.includes(year-lag) && years.includes(year+1))
     .map(year=>{
       const base=year-lag
-      const {priority,baseline,valid}=screenStations(data,climate,{...settings,year,base})
+      const {priority,baseline,declines,valid}=screenStations(data,climate,{...settings,year,base})
       const follow=(row:StudyRow)=>{
         const next=observation(data,climate,row.station,year+1).ndvi
         return {id:row.station.id,name:row.station.name,next,hit:next===null?null:falls(delta(row.before.ndvi,next),settings.drop)}
       }
-      const joint=priority.map(follow),simple=baseline.map(follow)
+      const joint=priority.map(follow),simple=baseline.map(follow),full=declines.slice(0,settings.budget).map(follow)
+      const candidates=declines.map(follow)
       const missing=[...joint,...simple].some(row=>row.hit===null)
       const included=joint.length>0 && !missing
-      return {base,year,valid:valid.length,included,missing,joint,simple,
+      return {base,year,valid:valid.length,included,missing,joint,simple,full,candidates,
+        possible:candidates.filter(row=>row.hit).length,unknown:candidates.filter(row=>row.hit===null).length,
         jointHits:joint.filter(row=>row.hit).length,simpleHits:simple.filter(row=>row.hit).length,
         common:joint.filter(row=>simple.some(other=>other.id===row.id)).length}
     })
   const used=folds.filter(row=>row.included)
   const sum=(get:(fold:typeof used[number])=>number)=>used.reduce((total,fold)=>total+get(fold),0)
-  return {folds,used:used.length,count:sum(row=>row.joint.length),joint:sum(row=>row.jointHits),
+  // Count every decision year, including empty selections. Unobserved outcomes
+  // remain unknown and never enter the denominators of the three hit rates.
+  const capacity=(key:'joint'|'simple'|'full')=>{
+    const selected=folds.flatMap(f=>f[key])
+    const hits=selected.filter(row=>row.hit).length
+    const observed=selected.filter(row=>row.hit!==null).length
+    return {rounds:folds.filter(f=>f[key].length).length,selected:selected.length,observed,hits,
+      missed:folds.reduce((n,f)=>n+f.possible,0)-hits}
+  }
+  const workload={joint:capacity('joint'),simple:capacity('simple'),full:capacity('full'),
+    unknown:folds.reduce((n,f)=>n+f.unknown,0)}
+  return {folds,workload,used:used.length,count:sum(row=>row.joint.length),joint:sum(row=>row.jointHits),
     simple:sum(row=>row.simpleHits),common:sum(row=>row.common)}
 }
 

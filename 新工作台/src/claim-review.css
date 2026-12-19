@@ -1,0 +1,42 @@
+.claim-review {
+  color:var(--ui-ink);line-height:1.6;font-size:15px;overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;background:var(--ui-paper);
+}
+.claim-review * {min-width:0;box-sizing:border-box}
+.claim-review :is(p,h3,h4,fieldset){padding:0;margin:0;border:0}
+.claim-review h3{font-size:1.12em}
+.claim-review h4{font-size:1.02em}
+.claim-review :is(small,.claim-parts span){color:var(--ui-muted);font-size:.9em}
+.claim-review strong,.claim-review b{color:var(--ui-accent)}
+.claim-review .claim-issue{color:var(--ui-alert)}
+.claim-head,.claim-result{display:flex;align-items:baseline;gap:8px 18px;flex-wrap:wrap;padding:14px 18px}
+.claim-grid{display:grid;grid-template-columns:1fr 1.13fr 1fr;border-block:1px solid var(--ui-line)}
+.claim-grid>section,.claim-grid form{display:flex;flex-direction:column;gap:10px;padding:18px}
+.claim-grid>*+*{border-left:1px solid var(--ui-line)}
+.claim-grid .claim-facts{grid-column:span 2;max-width:65ch}
+.claim-grid label{display:block;font-size:1em}
+.claim-review :is(button,input,textarea,select){
+  background:var(--ui-ground);color:var(--ui-ink);border:1px solid var(--ui-edge);font:inherit;
+  min-height:40px;width:100%;border-radius:6px;padding:7px 10px;white-space:normal;display:block;
+}
+.claim-review :is(button,select){cursor:pointer}
+.claim-review :disabled{cursor:default;opacity:.65}
+.claim-review :is(input,textarea,select){margin-top:5px}
+.claim-review textarea{resize:vertical}
+.claim-review .claim-consent input{display:inline-block;min-height:auto;width:auto;margin:0 6px 0 0}
+.claim-review button:is(:hover,[aria-pressed=true]){background:var(--ui-active);border-color:var(--ui-accent)}
+.claim-review :focus-visible{outline:2px solid var(--ui-focus);outline-offset:1px}
+.claim-review .claim-action{background:var(--ui-action);border-color:var(--ui-action);font-weight:600;color:white}
+.claim-review .claim-action:hover{background:var(--ui-action-hover)}
+.claim-parts,.claim-refs{display:grid;grid-auto-rows:max-content;gap:7px;max-height:420px;overflow:auto;padding:3px;scrollbar-width:thin}
+.claim-review :is(.claim-refs,.claim-parts) button{text-align:left;height:auto}
+.claim-review :is(.claim-refs,.claim-parts) span{display:block}
+.claim-refs button span{font-size:.92em}
+@media(max-width:960px){
+  .claim-grid{grid-template-columns:minmax(0,1fr)}
+  .claim-grid .claim-facts{grid-column:auto}
+  .claim-grid>*+*{border-left:none;border-top:1px solid var(--ui-line)}
+  .claim-grid>section,.claim-grid form{padding:14px}
+  .claim-refs{max-height:300px}
+  .claim-review :is(button,input,textarea,select){min-height:44px;font-size:16px}
+}

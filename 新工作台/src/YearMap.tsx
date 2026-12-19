@@ -4,10 +4,11 @@ import type {MapConfig} from './data'
 import type {YearMetric} from '../server/year-types.ts'
 import {cached,fit,loadNetwork,north,type View,type Bounds,type Layers} from './study-network'
 import {drawAnchors,stationSymbols} from './station-symbols'
-import {annualLabels,reading,scaleFor,type Mode,type YearRow} from './year-series'
+import {annualLabels,metricAlert,reading,scaleFor,type Mode,type YearRow} from './year-series'
 
 type Props={
   map?:MapConfig;year:number;before:number|null;rows:YearRow[];active:string;metric:YearMetric;mode:Mode
+  basinCount:number;wide:boolean
   pick:(id:string)=>void;hover?:(id?:string)=>void;highlight?:string
 }
 type Rect={x:number;y:number;w:number;h:number}
@@ -26,6 +27,14 @@ export default function YearMap(props:Props){
   const [layers,setLayers]=useState(cached)
   const [failed,fail]=useState(false)
   const [camera,set]=useState<Camera>(null)
+  const [compact,setCompact]=useState(()=>window.matchMedia('(max-width: 640px)').matches)
+  const [prior,setPrior]=useState(false)
+  useEffect(()=>{
+    const query=window.matchMedia('(max-width: 640px)')
+    const update=()=>setCompact(query.matches)
+    query.addEventListener('change',update)
+    return ()=>query.removeEventListener('change',update)
+  },[])
   useEffect(()=>{
     if(failed||layers)return
     const stop=new AbortController()
@@ -38,10 +47,16 @@ export default function YearMap(props:Props){
   const colorScale=scaleFor(metric,mode)
   const shared={...props,camera,set,layers}
   const comparison=pair?rows.map(row=>({...row,review:null,value:row.prior})):[]
+  const basinTotal=props.basinCount
+  const basinSample=new Set(rows.flatMap(row=>row.basins)).size
   return <section className="yr-map-block">
-    <div className="yr-views" data-pair={pair}>
-      {pair&&<MapPanel {...shared} year={before} rows={comparison} reference/>}
-      <MapPanel {...shared}/>
+    {compact&&pair&&<div className="yr-swap" role="group" aria-label="同位置前后切换">
+      <button aria-pressed={prior} onClick={()=>setPrior(true)}>对照年 {before}</button>
+      <button aria-pressed={!prior} onClick={()=>setPrior(false)}>当前年 {props.year}</button>
+    </div>}
+    <div className="yr-views" data-pair={pair&&!compact}>
+      {pair&&(!compact||prior)&&<MapPanel {...shared} year={before} rows={comparison} reference showTools={compact}/>}
+      {(!pair||!compact||!prior)&&<MapPanel {...shared}/>}
       {failed?<button className="yr-retry" onClick={()=>fail(false)}>边界读取失败，重新加载</button>:
         !layers?<span className="yr-retry" role="status">正在读取河网与边界…</span>:null}
     </div>
@@ -51,13 +66,13 @@ export default function YearMap(props:Props){
       </div>
       <span>{meta.short}{meta.unit?' · '+meta.unit:''}　{changed?'− 降低　+ 升高':'由浅至深'}　× 缺测</span>
     </div>
-    <p className="yr-support">{layers?'有值子流域 '+(pair?supported(comparison).size+' → ':'')+supported(rows).size+' / '+layers.areas.size+'。':''}
-      {pair?'两图同色阶、同步缩放。':'深色区无有效站，金边为本站分区。'}三角标示突变或换源翻转。站点值不代表整片区域。</p>
+    <p className="yr-support">{basinSample}/{basinTotal} 子流域有站 · 有值 {pair&&supported(comparison).size+' → '}{supported(rows).size} / {basinTotal}。
+      {pair?'两期同色阶。':'深色区无有效站。'}{rows.some(row=>metricAlert(row,metric))&&'三角标示本指标突变。'}站点值不代表区域。</p>
   </section>
 }
 
-function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,camera,set,layers,reference=false}:Props&{
-  camera:Camera;set:(v:Camera)=>void;layers?:Layers;reference?:boolean
+function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,camera,set,layers,reference=false,showTools=true,wide}:Props&{
+  camera:Camera;set:(v:Camera)=>void;layers?:Layers;reference?:boolean;showTools?:boolean
 }){
   const ref=useRef<HTMLCanvasElement>(null)
   const [size,resize]=useState({w:1,h:1})
@@ -167,7 +182,7 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
     for(const {rect:{x,y,w,h},point,text,font} of labels){
       const current=point.lit||point.chosen
       ctx.font=font
-      ctx.fillStyle=current?'#ffd28b':'rgba(6,21,36,.84)'
+      ctx.fillStyle=point.chosen?'#ffd28b':point.lit?'#86e9eb':'rgba(6,21,36,.84)'
       ctx.beginPath();ctx.roundRect(x,y,w,h,4);ctx.fill()
       ctx.fillStyle=current?'#142539':'#edf6ff';ctx.fillText(text,x+w/2,y+h/2)
     }
@@ -176,7 +191,7 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
       ctx.save();ctx.translate(cx,cy)
       const r=chosen||lit?9:7.5
       if(chosen||lit){
-        ctx.lineWidth=2;ctx.strokeStyle='#ffd286'
+        ctx.lineWidth=2;ctx.strokeStyle=chosen?'#ffd286':'#86e9eb'
         ctx.beginPath();ctx.arc(0,0,r+5,0,Math.PI*2);ctx.stroke()
       }
       ctx.shadowColor=fill;ctx.shadowBlur=chosen?13:5
@@ -185,7 +200,7 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
       ctx.fillStyle='#08182d';ctx.font='bold 12px "Segoe UI",sans-serif'
       if(value===null)ctx.fillText('×',0,-.5)
       else if(changed)ctx.fillText(value===0?'=':value>0?'+':'−',0,-.5)
-      if(row.review?.flags.some(f=>/Jump$|Flip$/.test(f.code))){
+      if(metricAlert(row,metric)){
         ctx.beginPath();ctx.moveTo(0,-r-7);ctx.lineTo(-3.5,-r-2);ctx.lineTo(3.5,-r-2);ctx.closePath()
         ctx.fillStyle='#ffcf77';ctx.fill()
       }
@@ -200,7 +215,7 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
     if(label)return label.id
     return markers.map(p=>({id:p.row.id,d:Math.hypot(x-p.cx,y-p.cy)})).filter(p=>p.d<15).sort((a,b)=>a.d-b.d)[0]?.id
   }
-  return <div className="yr-map" data-stations={rows.length} data-year={year}
+  return <div className="yr-map" data-stations={rows.length} data-station-ids={rows.map(row=>row.id).join(',')} data-year={year}
     data-view={[x,y,scale].map(v=>v.toFixed(3)).join(',')}>
       {bounds&&relief&&!missingRelief&&<img alt="" draggable={false} src={relief.url} onError={()=>setMissing(true)}
         style={{left:px(bounds[0]),top:py(bounds[3]),width:(bounds[2]-bounds[0])*scale,height:py(bounds[1])-py(bounds[3])}}/>}
@@ -210,6 +225,7 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
         onPointerMove={e=>{
           const d=drag.current
           if(!d){hover?.(nearest(e));return}
+          if(e.pointerType==='touch'&&!wide)return
           const dx=e.clientX-d.x,dy=e.clientY-d.y
           if(!d.moving&&Math.hypot(dx,dy)<4)return
           d.moving=true;hover?.(undefined)
@@ -224,7 +240,7 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
       <div className="yr-stamp"><strong key={year}>{year}</strong>
         <span>{mode==='pair'?(reference?'对照年':'当前年'):changed?before===null?'窗内无上年':'相对 '+before+' 年':'年度值'} · 北向上</span>
       </div>
-      {!reference&&<div className="yr-map-tools">{([
+      {showTools&&<div className="yr-map-tools">{([
         ['放大地图',Plus,()=>zoom(1.5),scale>=stations.scale*10],['缩小地图',Minus,()=>zoom(1/1.5),scale<=basin.scale],
         ['定位当前站',LocateFixed,focus,false],['全部站点',Crosshair,()=>set(null),false],['查看全流域',Route,()=>set('basin'),false]
       ] as const).map(([label,Icon,action,disabled])=><button key={label} aria-label={label} title={label} disabled={disabled} onClick={action}><Icon/></button>)}</div>}

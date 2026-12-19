@@ -379,7 +379,7 @@ export async function checkRecovery(browser,origin,output,{snapshot=false,isolat
       await root.locator('[data-return^="block-"]').first().waitFor()
       assert.equal(q('block'),block)
       await screenshot('verification')
-      await tab('复核清单','reviews')
+      await tab('林格影像复核','reviews')
       await root.locator('input[name=visitId]').waitFor()
       if(snapshot){
         assert.equal((await api(page,'/api/recovery/runs',info.spec)).status,403)

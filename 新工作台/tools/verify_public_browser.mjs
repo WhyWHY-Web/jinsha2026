@@ -152,8 +152,10 @@ try {
   const attach=target=>{target.setDefaultTimeout(25000);target.on('pageerror',error=>report.errors.push(error.stack ?? error.message));return target}
   page=attach(await context.newPage())
   await open(page,'')
+  await page.locator('.meeting').waitFor()
+  await page.getByRole('button',{name:'历年变化',exact:true}).click()
   await page.locator('.yr-spark').first().waitFor()
-  await page.locator('.yr-support').filter({hasText:'7 / 27'}).waitFor()
+  await page.locator('.yr-support').filter({hasText:/7\s*\/\s*27/}).waitFor()
   await page.locator('.rg-foot').getByText('公开只读快照',{exact:true}).waitFor()
   const initial=await page.evaluate(()=>performance.getEntriesByType('resource').map(r=>r.name))
   for(const path of ['derived/ecology/years/2015','api/dashboard','recovery/catalog','map/display/basin','map/display/river-network']){

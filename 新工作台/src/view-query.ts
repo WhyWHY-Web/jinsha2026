@@ -1,4 +1,4 @@
-import {readStudyView,writeStudyView,type StudyView} from './recovery-view.ts'
+import {meetingView,readStudyView,writeStudyView,type StudyView} from './recovery-view.ts'
 import {studyWindow,windowIssue,inStudyYear} from '../server/study-window.ts'
 import type { Metric, Scene } from './data'
 
@@ -47,7 +47,9 @@ export function readViewQuery(search = window.location.search, onlineDefault = t
   const recovery=q.get('mode')==='recovery'||home
   const studyView=recovery?readStudyView(q):undefined
   if(home&&studyView){
-    studyView.page='years'
+    Object.assign(studyView,meetingView())
+  }
+  if(studyView&&(home||studyView.page==='years'&&!studyView.trendMode&&!studyView.trendStation)){
     studyView.trendYear??=studyWindow.to
     studyView.trendBase??=studyWindow.from
     studyView.trendMode??='difference'

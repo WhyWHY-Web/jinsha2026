@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 
 const button=(root,name)=>root.getByRole('button',{name,exact:true})
-const dimensions=[[1440,900],[1366,768],[1920,1080],[768,1024],[390,844],[320,690]]
+const dimensions=[[1440,900],[1366,768],[1920,1080],[768,1024],[390,844],[360,800],[320,690]]
 const q=(page,key)=>new URL(page.url()).searchParams.get(key)
 
 // Test the computed cells after the other lazy screens have also loaded.
@@ -40,7 +40,7 @@ export async function checkYears(page,origin,output,{snapshot=false,isolated=fal
   }
   const report={sizes:[]}
   await resize(dimensions[0])
-  await route('')
+  await route('board=study&mode=recovery&pane=years')
   await ready()
   await waitQuery('trendScope','all')
   assert.deepEqual(['trendYear','trendBase','trendMode'].map(k=>q(page,k)),['2025','2015','difference'])
@@ -71,6 +71,19 @@ export async function checkYears(page,origin,output,{snapshot=false,isolated=fal
   report.linkedTrends=true
   await button(years,'18 站需复核').click()
   assert.equal(await years.locator('.yr-rows tbody tr').count(),18)
+  const selected=await years.locator('.yr-rows tbody tr').evaluateAll(rows=>rows.map(r=>r.dataset.station))
+  const mapIds=await years.locator('.yr-map').first().getAttribute('data-station-ids')
+  assert.deepEqual(mapIds.split(','),selected)
+  const [current]=await Promise.all([page.waitForEvent('download'),button(years,'导出当前 18 站').click()])
+  const currentRows=(await readFile(await current.path(),'utf8')).trim().split(/\r?\n/).slice(1)
+  assert.deepEqual(currentRows.map(r=>r.split(',')[2].replaceAll('"','')),selected)
+  await page.reload({waitUntil:'domcontentloaded'})
+  await ready()
+  assert.deepEqual(await years.locator('.yr-rows tbody tr').evaluateAll(rows=>rows.map(r=>r.dataset.station)),selected)
+  await years.getByLabel('站点资料筛选').selectOption('missing')
+  assert.equal(await years.locator('.yr-rows tbody tr').count(),0)
+  assert.equal(await years.locator('.yr-map').count(),0)
+  assert.ok(await button(years,'导出当前 0 站').isDisabled())
   await button(years,'显示全部站').click()
   const overview=page.locator('dialog.rg-modal[open]')
   const period=overview.locator('.period-table')
@@ -218,7 +231,13 @@ export async function checkYears(page,origin,output,{snapshot=false,isolated=fal
     })
     report.sizes.push(result)
     assert.ok(result.overflow<2&&result.cells===20&&result.metricWidth>=100,JSON.stringify(result))
-    assert.ok(result.maps.length===2&&result.maps.every(([w,h])=>w>=226&&h>=200),JSON.stringify(result))
+    assert.ok(result.maps.length===(size[0]<=640?1:2)&&result.maps.every(([w,h])=>w>=226&&h>=200),JSON.stringify(result))
+    if(size[0]<=640){
+      await button(years,'对照年 2019').click()
+      assert.equal(await years.locator('.yr-map').getAttribute('data-year'),'2019')
+      await button(years,'当前年 2020').click()
+      assert.equal(await years.locator('.yr-map').getAttribute('data-year'),'2020')
+    }
     await verifyCells(cells)
     await capture(size[0])
   }

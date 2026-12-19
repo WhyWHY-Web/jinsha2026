@@ -19,7 +19,7 @@ const pages=[
   ['field','外业核查',Route],['sources','政策与研究',BookOpen]
 ] as const
 const titles:Record<Page,string>={
-  overview:'植被异常检测',site:'土壤、植被与降水的变化线索',test:'加上降水条件，选站效果更好吗？',
+  overview:'站点资料核查',site:'土壤、植被与降水的变化线索',test:'增雨筛选会漏选哪些站点？',
   field:'从影像核查到样地复测',sources:'为什么要追踪增雨后的绿度下降？'
 }
 type Props={
@@ -97,8 +97,10 @@ function Overview({filter,setFilter,screen,settings,active,choose,go,assess,plan
     if(first)choose(first.station)
   }
   const hint=low?'研究年 NDVI 低于此前连续五年的最低值，按低出幅度排序。':
-    plan==='rain'?'在降幅达标站中，保留同期降水增加的站点。':'按两期 NDVI 降幅从大到小选站。'
-  const detail=!active.validPair?studyReason(active):active.gap===null?'前五年记录不足。':active.low?'较前五年最低值低 '+display(-active.gap,4)+'。':'未低于前五年最低值。'
+    plan==='rain'?'在降幅达标站中，保留同期降水增加的站点。':'按降幅排序，增雨仅作标签。'
+  const rank=candidates.indexOf(active)+1
+  const decision=!rank?'未入选':rank>settings.budget?'候补第 '+(rank-settings.budget)+' 位，超出 '+settings.budget+' 个名额':'入选第 '+rank+' 位'
+  const detail=!low||!active.validPair?studyReason(active)+'。':active.gap===null?'前五年记录不足。':active.low?'较前五年最低值低 '+display(-active.gap,4)+'。':'未低于前五年最低值。'
   return <div className="js-detection">
     <aside className={'js-settings'+(editing?' is-open':'')} aria-label="检测设置">
       <header><h2>{titles.overview}</h2>
@@ -159,7 +161,7 @@ function Overview({filter,setFilter,screen,settings,active,choose,go,assess,plan
         </div>
       </div>
     </dialog>
-    <aside className="js-inspector" aria-label="站点核查">
+    <aside className="js-inspector" aria-label="站点资料核查">
       <section className="js-queue">
         <header><h3><Table2/>核查排序</h3><div className="js-switch">
           <button aria-pressed={filter==='all'} onClick={()=>selectFilter('all')}>全部 {rows.length}</button>
@@ -180,7 +182,7 @@ function Overview({filter,setFilter,screen,settings,active,choose,go,assess,plan
         <h3><MapPin/>{active.station.name}<small>{active.station.zone} · 林地 {display(active.forest,1,'%')}</small></h3>
         <dl>{([['植被绿度',active.before.ndvi,active.now.ndvi,4],['年降水 (mm)',active.before.rain,active.now.rain,1],['年均温 (°C)',active.before.temp,active.now.temp,2]] as const).map(([name,a,b,n])=>
           <div key={name}><dt>{name}</dt><dd>{display(b,n)}</dd><dd>基期 {display(a,n)}</dd></div>)}</dl>
-        <p>{detail}{inspection(active)}</p>
+        <p>{decision}。{detail}{inspection(active)}</p>
         <div className="js-actions"><button onClick={()=>go('site')}>查看站点证据</button><button onClick={assess}>生态评估 <ArrowRight/></button></div>
       </section>}
     </aside>

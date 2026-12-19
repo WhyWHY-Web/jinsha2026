@@ -30,18 +30,21 @@ function parse(file:string,cx:Context,records:Review[],cells:ResultCell[]){
   return draft
 }
 
+export function reviewTemplate({visible,info}:Context,records:Review[]){
+  const rows=visible.map(c=>{
+    const ids=new Set(records.filter(r=>r.cellId===c.id).map(r=>r.visitId))
+    let i=1
+    while(ids.has(c.id+'-'+i))i++
+    return [info.runId,info.spec.eventId,c.id,c.id+'-'+i,0,reviewRole(c),...Array(columns.length-6).fill('')]
+  })
+  return csv([[...columns],...rows])
+}
 export function ReviewBatch({cx,records,store,load}:{cx:Context;records:Review[];store:(r:Review[])=>void;load:(r?:Review[])=>Review[]}){
   const [preview,set]=useState<{rows:Draft[];cells:ResultCell[]}>()
   const [notice,note]=useState(''),[busy,wait]=useState(false)
   const {info,visible,catalog}=cx
   function template(){
-    const rows=visible.map(c=>{
-      const ids=new Set(records.filter(r=>r.cellId===c.id).map(r=>r.visitId))
-      let i=1
-      while(ids.has(c.id+'-'+i))i++
-      return [info.runId,info.spec.eventId,c.id,c.id+'-'+i,0,reviewRole(c),...Array(columns.length-6).fill('')]
-    })
-    download('林格复核回填-'+info.runId.slice(0,10)+'.csv',csv([[...columns],...rows]),'text/csv')
+    download('林格复核回填-'+info.runId.slice(0,10)+'.csv',reviewTemplate(cx,records),'text/csv')
   }
   async function pick(file:File){
     set(undefined);note('');wait(true)

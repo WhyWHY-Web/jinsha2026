@@ -5,11 +5,13 @@ import {annualMetrics as mapMetrics,type YearMetric} from '../server/year-types.
 import type {ProjectMetric} from './monitoring-data.ts'
 import type {PeriodScope} from '../server/period-assessment.ts'
 
-export const pages=['map','years','events','groups','validation','reviews','report'] as const
+export const pages=['meeting','map','years','events','groups','validation','reviews','report'] as const
 export {mapMetrics}
 export const mapModes=['previous','level','difference','pair'] as const
 export const fixedReference=(mode:StudyView['trendMode'])=>mode==='difference'||mode==='pair'
-const timeKeys=['trendYear','trendBase','trendMetric','trendStation','trendMode','trendScope'] as const
+const timeKeys=['trendYear','trendBase','trendMetric','trendStation','trendMode','trendScope','trendFilter'] as const
+export const stationFilters={all:'全部站点',flagged:'需复核',conflict:'资料冲突',missing:'观测不足',green:'绿度突变'}
+export type StationFilter=keyof typeof stationFilters
 export const layers=['delta','progress','quality','altitude','soil','pair'] as const
 export const sorts=['id','z','face','clay','impact','confirm','status','rainId'] as const
 export const matrixMetrics=['support','decline','confirmed','impact'] as const
@@ -19,10 +21,13 @@ export type StudyView={
   metric?:typeof matrixMetrics[number];block?:number;warning?:string;rainMonth?:string;rainGauge?:number
   zoom?:number;panX?:number;panY?:number;eventSet?:EventSet
   trendYear?:number;trendBase?:number;trendMetric?:YearMetric;trendStation?:string;trendMode?:typeof mapModes[number]
-  trendScope?:PeriodScope
+  trendScope?:PeriodScope;trendFilter?:StationFilter
 }
 export type ChangeView=(patch:Partial<StudyView>,push?:boolean)=>void
 export function newStudy():StudyView{return {page:'map',layer:'delta',filter:{}}}
+export function meetingView(runId?:string):StudyView{
+  return {page:'meeting',layer:'progress',filter:{status:'drop'},runId}
+}
 
 export function projectMetricFor(metric:YearMetric='ndvi'):ProjectMetric{
   return metric==='precip'?'precipitation':metric==='temp'?'temperature':metric
@@ -39,7 +44,7 @@ export function yearContext(view:StudyView){
 export function stationView(view:StudyView,station:string,year:number,metric?:YearMetric,base?:number):StudyView{
   const fixed=inStudyYear(base)&&(base!==year-1||fixedReference(view.trendMode))
   const mode=fixed?(view.trendMode==='pair'?'pair':'difference'):view.trendMode==='level'?'level':'previous'
-  return {...view,page:'years',trendStation:station,trendYear:year,trendMetric:metric??view.trendMetric,trendScope:'station',
+  return {...view,page:'years',trendStation:station,trendYear:year,trendMetric:metric??view.trendMetric,trendScope:'station',trendFilter:undefined,
     ...(base!==undefined?{trendMode:mode,trendBase:fixed?base:undefined}:{})}
 }
 export function readStudyView(q:URLSearchParams):StudyView{
@@ -54,6 +59,8 @@ export function readStudyView(q:URLSearchParams):StudyView{
   if(q.has('trendMode'))state.trendMode=mapModes.find(m=>m===q.get('trendMode'))
   if(q.has('trendMetric'))state.trendMetric=mapMetrics.find(m=>m===q.get('trendMetric'))
   if(q.has('trendScope'))state.trendScope=(['all','zone','station'] as const).find(s=>s===q.get('trendScope'))
+  const filterName=q.get('trendFilter')
+  if(filterName&&Object.hasOwn(stationFilters,filterName))state.trendFilter=filterName as StationFilter
   const station=q.get('trendStation')
   if(station&&/^[a-zA-Z0-9_-]{1,64}$/.test(station))state.trendStation=station
   const filter=new URLSearchParams()
@@ -85,6 +92,11 @@ export function readStudyView(q:URLSearchParams):StudyView{
   for(const key of ['zoom','panX','panY'] as const){
     const v=q.get('grid_'+key)
     if(v&&Number.isFinite(+v)&&(key==='zoom'?+v>=1&&+v<=6:Math.abs(+v)<=2))state[key]=+v
+  }
+  if(state.page==='meeting'){
+    if(state.layer!=='quality')state.layer='progress'
+    const {status,search}=state.filter
+    state.filter={status:status==='unknown'||status==='confirmed'?status:'drop',search}
   }
   return state
 }

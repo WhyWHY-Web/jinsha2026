@@ -9,7 +9,7 @@ import {verifyAssessment} from '../server/assessment-integrity.ts'
 import {studyYears,climateYears,studyNdvi} from '../server/study-window.ts'
 import {ecologyHistory} from '../server/assessment-history.ts'
 import {checkMonths,unusualChange,reviewStation} from '../server/assessment-review.ts'
-import {valuesFor,annualCsv,periodCsv} from '../src/year-series.ts'
+import {valuesFor,annualCsv,periodCsv,matchesStation,metricAlert} from '../src/year-series.ts'
 import {deriveRainReference} from '../server/rain-reference.ts'
 import {assessmentCsv} from '../src/assessment-export.ts'
 const data=fileURLToPath(new URL('../../系统/data/',import.meta.url))
@@ -77,6 +77,21 @@ const annualRows=annualCsv(annual,'previous').split('\r\n')
 assert.equal(annualRows.length,221)
 assert.ok(annualRows[0].includes('"植被绿度","同站差值 NDVI","年降水量 mm"'))
 assert.ok(annualRows[0].includes('"EEI 经验分","同站差值 EEI"'))
+const windowHistory=await ecologyHistory(data,new URLSearchParams('baseYear=2015'),0,()=>({}))
+const current=valuesFor(windowHistory,2025,'ndvi','difference')
+assert.equal(current.filter(r=>r.review.delta.ndvi*r.review.delta.eei<0).length,9)
+const leibo=current.find(r=>r.name==='雷波').review.current
+assert.deepEqual([leibo.grade,leibo.ledgerGrade],['D','C'])
+for(const [filter,n] of [['all',20],['flagged',18],['missing',0]]){
+  const rows=current.filter(r=>matchesStation(r,filter))
+  assert.equal(rows.length,n)
+  const exported=annualCsv(windowHistory,'difference',{year:2025,filter,rows,metric:'ndvi'}).split('\r\n').slice(1)
+  assert.deepEqual(exported.map(s=>s.split(',')[2].replaceAll('"','')),rows.map(r=>r.id))
+}
+for(const row of current){
+  assert.equal(Boolean(metricAlert(row,'ndvi')),row.review.flags.some(f=>f.code==='greenJump'))
+  assert.equal(metricAlert(row,'carbon'),undefined)
+}
 await verifyPeriod(annual)
 const same=await assess(2015,2015)
 assert.deepEqual(same.quality.review.records.map(s=>s.flags),first.quality.review.records.map(s=>s.flags))

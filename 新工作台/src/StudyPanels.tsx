@@ -108,12 +108,22 @@ export function StudyReplay({data,climate,settings,years,setDrop,inspect,lossOnl
 }) {
   const tests=studyDrops.map(drop=>({drop,...replayStudy(data,climate,{...settings,drop},years)}))
   const result=tests.find(t=>t.drop===settings.drop)!
-  const {folds,used,count,joint,simple,common}=result
+  const {folds,workload,used,count,joint,simple,common}=result
   const losses=folds.filter(f=>f.included && f.jointHits<f.simpleHits)
   const wins=folds.filter(f=>f.included && f.jointHits>f.simpleHits).length
   const rate=(n:number,total:number)=>total?display(n/total*100,1,'%'):'—'
   const names=(list:typeof folds[number]['joint'])=>list.map(item=>item.name+(item.hit===null?'（缺测）':item.hit?' ✓':'')).join('、') || '—'
   return <>
+    <section className="js-card">
+      <header><h3>站点资料核查 · 工作量与漏选</h3><span>每年最多 {settings.budget} 站 · 保留空名单</span></header>
+      <p>共 {folds.length} 轮。次年 NDVI 相对原基期仍{settings.drop?'下降至少 '+settings.drop:'下降'}的候选共 {workload.full.hits+workload.full.missed} 站次，另有 {workload.unknown} 站次缺少随访。命中率按入选且有随访的站次计算。</p>
+      <div className="js-scroll" tabIndex={0}><table aria-label="不同名额使用方式的选站回放">
+        <thead><tr><th>选站方式</th><th>有名单轮数</th><th>入选</th><th>有随访</th><th>命中</th><th>漏选</th><th>命中率</th></tr></thead>
+        <tbody>{([['增雨且降绿',workload.joint],['仅按降幅 · 与上行逐年等额',workload.simple],['仅按降幅 · 用足可用名额',workload.full]] as const).map(([label,r])=>
+          <tr key={label}><th scope="row">{label}</th><td>{r.rounds} / {folds.length}</td><td>{r.selected}</td><td>{r.observed}</td><td>{r.hits}</td><td>{r.missed}</td><td>{rate(r.hits,r.observed)}</td></tr>)}</tbody>
+      </table></div>
+      <p>仅按降幅用足名额，相对逐年等额多查 {workload.full.selected-workload.simple.selected} 站次，多命中 {workload.full.hits-workload.simple.hits} 站次。当前档案未还原历史发布延迟。命中不代表连续下降或实地林损，也不能据此判断单位工时效率。</p>
+    </section>
     <section className="js-card js-body">
       <span className="js-kicker">历史回放 · 同年等额对照 · 五年新低未纳入本项检验</span>
       <h3>{!count?'没有可比较的历史轮次':joint===simple?'两种方法命中站次相同':'加入降水条件后，次年仍低于基期的站次'+(joint>simple?'多':'少')+'了 '+Math.abs(joint-simple)+' 次'}</h3>
@@ -139,8 +149,8 @@ export function StudyReplay({data,climate,settings,years,setDrop,inspect,lossOnl
     </div>
     <section className="js-card"><header><h3>逐轮选站与次年结果</h3><button aria-pressed={lossOnly} onClick={()=>setLossOnly(!lossOnly)}>只看加降水后命中变少的年份 · {losses.length}</button></header>
       <p>✓ 表示次年仍达到下降条件。点击最右列的站名，回看当年证据。{lossOnly && !losses.length?'当前范围没有命中变少的年份。':''}</p>
-      <div className="js-scroll" tabIndex={0}><table><thead><tr><th>基期 → 选站年</th><th>增雨且降绿</th><th>仅按降幅</th><th>比较结果</th><th>联合筛选漏选的命中站</th></tr></thead>
-        <tbody>{(lossOnly?losses:folds).slice().reverse().map(f=><tr key={f.year}><td>{f.base} → {f.year}</td><td>{names(f.joint)}</td><td>{names(f.simple)}</td>
+      <div className="js-scroll" tabIndex={0}><table><thead><tr><th>基期 → 选站年</th><th>候选 / 命中 / 缺测</th><th>用足名额</th><th>增雨且降绿</th><th>仅按降幅 · 等额</th><th>等额比较</th><th>等额中联合筛选漏选</th></tr></thead>
+        <tbody>{(lossOnly?losses:folds).slice().reverse().map(f=><tr key={f.year}><td>{f.base} → {f.year}</td><td>{f.candidates.length} / {f.possible} / {f.unknown}</td><td>{names(f.full)}</td><td>{names(f.joint)}</td><td>{names(f.simple)}</td>
           <td>{f.missing?'次年缺测':!f.valid?'无可比站点':!f.included?'无联合候选':f.jointHits+' 比 '+f.simpleHits}</td><td>{f.included && f.simple.filter(s=>s.hit && !f.joint.some(j=>j.id===s.id)).map(s=><button key={s.id} data-fold={[f.base,f.year,s.id].join('.')} onClick={()=>inspect(data.stations.find(row=>row.id===s.id)!,f.year,f.base)}>{s.name} ↗</button>)}</td></tr>)}</tbody>
       </table></div>
     </section>

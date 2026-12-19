@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {studyYears} from '../server/study-window.ts'
 import { researchClimate } from '../server/workflow-core.ts'
 import { fieldPreview } from '../server/field-core.ts'
 import { screenStations,replayStudy } from '../src/rain-study.ts'
@@ -29,9 +31,11 @@ assert.equal(replayStudy(data,edited,settings,years).count,0,'No validation beyo
 const replay={...settings,year:2022,base:2021}
 const check=replayStudy(data,edited,replay,years)
 assert.deepEqual([check.used,check.joint,check.simple,check.count,check.common],[1,1,0,1,0])
+assert.deepEqual(check.workload.full,{rounds:1,selected:2,observed:2,hits:1,missed:0})
 const missing=structuredClone(data)
 missing.ndviHistory.a[2].value=null
 assert.equal(replayStudy(missing,edited,replay,years).count,0,'Missing next year excludes both selections')
+assert.equal(replayStudy(missing,edited,replay,years).workload.unknown,1)
 assert.equal(replayStudy(data,edited,{...replay,base:2020},years).used,0,'Only replay matching time intervals')
 const exported=evidence(data,edited,settings,result,'basin')
 assert.equal(exported.climateRevision,1)
@@ -63,4 +67,15 @@ assert.equal(recent.lows[0].median,.71)
 assert.deepEqual(evidence(archive,original,settings,recent,'basin','low').fieldSelection,['a'])
 const review={a:{decision:'暂缓外业',note:'=测试',updated:'2026-12-14'}}
 assert.ok(planCsv(recent.lows,settings,0,'五年新低',review).includes('"暂缓外业","\'=测试"'))
-console.log('Verified rain/greenness selections, corrections, equal-capacity replays, timing, missing samples, field roundtrip and shared URLs.')
+const source=async file=>JSON.parse(await readFile(new URL('../../系统/data/'+file+'.json',import.meta.url),'utf8'))
+const [{stations:network},{ndvi},archiveRain]=await Promise.all(['stations','gee/annual','climate_annual'].map(source))
+const ndviHistory=Object.fromEntries(network.map(s=>[s.id,ndvi[s.name].map(([year,value])=>({year:+year,value}))]))
+const current=researchClimate({stations:network,climate:archiveRain},()=>new Map(),0)
+const {workload,folds}=replayStudy({stations:network,ndviHistory},current,{base:2024,year:2025,budget:3,drop:.02},studyYears)
+assert.equal(folds.length,9)
+const empty=folds.find(f=>f.year===2019)
+assert.deepEqual([empty.candidates.length,empty.possible,empty.joint.length],[12,8,0])
+assert.deepEqual(workload.joint,{rounds:6,selected:11,observed:11,hits:7,missed:19})
+assert.deepEqual(workload.simple,workload.joint)
+assert.deepEqual(workload.full,{rounds:9,selected:24,observed:24,hits:13,missed:13})
+console.log('Verified rain/greenness selections, corrections, all decision years, equal and full capacity, timing, missing samples, field roundtrip and shared URLs.',workload)

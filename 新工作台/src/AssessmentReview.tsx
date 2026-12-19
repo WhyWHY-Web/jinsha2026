@@ -27,7 +27,8 @@ export function StationCheck({record:r,rainSha256}:{record:StationReview;rainSha
           {b&&<td>{d===null?'—':(d>0?'+':'')+fmt(d,digits)}</td>}</tr>
       })}</tbody>
     </table>
-    {[b,a].map((p,i)=>p&&<p key={i}>{p.year} 年 · {p.monthly.months} 个不同月份 / {p.monthly.rows} 行，月年汇总{p.monthly.ok?'相符':'待查'}。
+    {[b,a].map((p,i)=>p&&<p key={i}>{p.year} 年 · 采用等级 {p.grade??'缺测'} · 换源等级 {p.ledgerGrade??'缺测'}{p.gradeFlip?'，分级对来源敏感':''}。
+      月表 {p.monthly.months} 个不同月份 / {p.monthly.rows} 行，月年汇总{p.monthly.ok?'相符':'待查'}。
       月表站高 {fmt(p.monthly.stationM)} m，格点 {fmt(p.monthly.gridM)} m，登记 {fmt(r.elevation)} m。
       月温订正算术最大残差 {fmt(p.monthly.lapseError,4)} ℃。{p.manual?'采用了人工修订。':''}</p>)}
     <p>{rainCell?'最近 CHIRPS 采样点 '+rainCell.id+'，距登记位置 '+fmt(rainCell.km,2)+' km。邻近站可共用一个采样点。':'缺少 CHIRPS 旁证。'}

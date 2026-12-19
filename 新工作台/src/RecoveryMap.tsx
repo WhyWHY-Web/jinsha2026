@@ -210,8 +210,9 @@ function Grid({cx,base,boxing,boxed,reference=false}:GridProps){
     {!reference&&<div aria-hidden="true" className="rg-north">N<svg width="22" height="27" viewBox="0 0 22 27"><path fill="currentColor" d="M11 1 21 26 11 20 1 26Z"/><path fill="#13263a" d="M11 5 18 22 11 18Z"/></svg></div>}
     <span className="rg-ruler"><i style={{width:ruler*scale}}/>{unit(ruler)}</span>
     {hover==='empty'?<span className="rg-grid-warning">框内没有候选格</span>:
-      active&&ax>0&&ax<w&&ay>0&&ay<h&&<span className="rg-callout" style={{left:Math.min(w-60,Math.max(60,ax)),top:ay<45?ay+14:ay-42}}>
+      active&&ax>0&&ax<w&&ay>0&&ay<h&&<span className="rg-callout" style={{left:Math.min(w-85,Math.max(85,ax)),top:ay<65?ay+14:ay-(hover?60:42)}}>
         <b>{active.id}</b> {label}
+        {hover&&<><br/>{f.start} · {deltaLabel(active.delta[frame],5)} · {active.validity[frame]}/4</>}
       </span>}
     {view.layer==='pair'&&<strong className="rg-pair-title">{reference?referenceLabel+' 同期中位数':'本期 '+info.spec.index}</strong>}
     {failed&&<span className="rg-grid-warning">地图不可用，请使用下方明细表</span>}
@@ -248,6 +249,26 @@ export function RecoveryMap({cx,playing,play}:{cx:Context;playing:boolean;play:(
     change({zoom:z,panX:limit(view.panX??0,(z-1)/2),panY:limit(view.panY??0,(z-1)/2)})
   }
   const remaining=visible.filter(c=>c.confirm&&c.confirm<=(f.step??0)).length
+  if(view.page==='meeting')return <section className="mt-map rg-surface" aria-label="林格空间证据">
+    <header><h3>林格分布 <small>{visible.length} 格</small></h3>
+      <button aria-pressed={layer==='progress'} onClick={()=>change({layer:'progress'})}>累计首达</button>
+      <button aria-pressed={layer==='quality'} onClick={()=>change({layer:'quality'})}>本期有效性</button>
+    </header>
+    <div className="rg-canvas">
+      <Grid cx={cx} base={base} boxing={false} boxed={()=>{}}/>
+      <div className="rg-zoom">
+        <button aria-label="放大" disabled={view.zoom===6} onClick={()=>zoom(1)}><Plus/></button>
+        <button aria-label="缩小" disabled={(view.zoom??1)===1} onClick={()=>zoom(-1)}><Minus/></button>
+        <button aria-label="重置视野" onClick={()=>change({zoom:undefined,panX:undefined,panY:undefined})}><Scan/></button>
+      </div>
+      <span className="rg-credit">Mapzen · USGS · MODIS</span>
+    </div>
+    <div className="rg-legend">
+      {legend(layer).filter((_,i)=>layer==='quality'||i>0).map(([color,label])=><span key={label}><i style={{background:color}}/>{label}</span>)}
+      {layer==='progress'&&<span><i className="rg-hatch"/>当期缺测且未确认</span>}
+    </div>
+    <footer>{dateLabel(f)} · 累计首达 {remaining} 格 · 当期偏差有效 {ready} 格</footer>
+  </section>
   const metric=layer==='altitude'?'高程中位数 · m':layer==='soil'?'0–30 cm 黏粒比例':layer==='progress'?
     (totals.declined?remaining+' / '+totals.declined+' 下降格已确认':'无持续下降格'):layer==='quality'?'每格 4 个子格':
     info.spec.index+(layer==='pair'?' 共同有效 ':' 偏差有效 ')+ready+' / '+visible.length+' 格'

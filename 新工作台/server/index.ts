@@ -19,7 +19,8 @@ import { EcologyInputError, climateReconciliation, ledgerSeries, ecologyOptions,
 import { createWorkflow, readJsonBody, WorkflowError } from "./workflow.ts";
 import { researchClimate } from "./workflow-core.ts";
 import { agentCapabilities,runEcologyAgent } from "./agent.ts";
-import {cloudConfigured,planWithCloud} from './agent-cloud.ts'
+import {cloudConfigured,planWithCloud,classifyClaims} from './agent-cloud.ts'
+import {splitDraft} from './claim-analysis.ts'
 import { readAgentSources } from './agent-sources.ts';
 import { readScientificSummary } from "./scientific.ts";
 import { fileURLToPath } from "node:url";
@@ -387,6 +388,18 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     return
   }
   if (request.method === "POST") {
+    if(path==='/api/agent/claim-review'){
+      const {draft,useCloud}=await readJsonBody(request,4096)
+      if(useCloud!==true||typeof draft!=='string'||draft.length>600||/[\r\n]/.test(draft)){
+        throw new WorkflowError('请确认发送一段 600 字以内的脱敏文本。')
+      }
+      const texts=splitDraft(draft).map(row=>row.text)
+      if(!texts.length||texts.length>24)throw new WorkflowError('每次请核查 1 至 24 个片段。')
+      const controller=new AbortController()
+      response.once('close',()=>controller.abort())
+      reply(request,response,200,await classifyClaims(texts,controller.signal))
+      return
+    }
     if (path === '/api/evidence') {
       const body=await readJsonBody(request,8_100_000);
       const db=evidenceDatabase();

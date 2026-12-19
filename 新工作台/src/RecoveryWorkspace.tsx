@@ -2,10 +2,10 @@ import {Component,lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useStat
 import {BookOpen,CalendarRange,ChartNoAxesCombined,Check,ChevronDown,ChevronRight,CircleHelp,ClipboardCheck,Download,GripVertical,Layers,MapPin,MapPinned,PanelTop,RotateCcw,Settings2,SlidersHorizontal,Sparkles,Trees,X} from 'lucide-react'
 import {faces,filterQuery,forestNames,qaNames,rainRules,selectCells,statusNames,summarize} from '../server/recovery-common.ts'
 import {firstEvidenceCell} from './recovery-entry.ts'
-import {referenceLabel,studyYears,studyWindow,windowLabel} from '../server/study-window.ts'
-import type {AreaInfo,Catalog,EventBook,Filter,RunInfo,StudySpec} from '../server/recovery-types.ts'
-import {newStudy,type ChangeView,type StudyView} from './recovery-view.ts'
-import {eventText,filterLabel,message,readRecovery,root,soilLabel,stageNote,useRecovery,type Context,type GridList,type JobError} from './recovery-data.ts'
+import {windowLabel} from '../server/study-window.ts'
+import type {Catalog,Filter,RunInfo,StudySpec} from '../server/recovery-types.ts'
+import {meetingView,newStudy,type ChangeView,type StudyView} from './recovery-view.ts'
+import {eventText,filterLabel,root,soilLabel,stageNote,useRecovery,type Context,type GridList} from './recovery-data.ts'
 import {RecoveryMap} from './RecoveryMap'
 import {Feedback,Modal,RecoveryEvidence} from './RecoveryEvidence'
 import {GridTable} from './RecoveryTable'
@@ -13,6 +13,7 @@ import './recovery.css'
 import {Orbit} from 'lucide-react'
 import type {MapConfig} from './data'
 const Years=lazy(()=>import('./YearExplorer'))
+const Meeting=lazy(()=>import('./Meeting'))
 const Studies=lazy(()=>import('./RecoveryStudies'))
 const Reviews=lazy(()=>import('./FieldReview'))
 const Report=lazy(()=>import('./RecoveryReport'))
@@ -22,8 +23,9 @@ type Props={view:StudyView;update:(next:StudyView)=>void;map?:MapConfig
   onAssess:()=>void;onMonitor:()=>void;onClimate:()=>void
   onData:(tab:'algorithms'|'sources')=>void;onAssistant:()=>void}
 const tabs=[
+  ['meeting','本次会审',ClipboardCheck],
   ['map','空间证据',MapPinned],['years','历年变化',Orbit],['events','事件库',CalendarRange],['groups','分组对照',Layers],
-  ['validation','历史验证',ChartNoAxesCombined],['reviews','复核清单',ClipboardCheck],['report','方法与导出',BookOpen],
+  ['validation','历史验证',ChartNoAxesCombined],['reviews','林格影像复核',ClipboardCheck],['report','方法与导出',BookOpen],
 ] as const
 
 class MapFallback extends Component<{children:ReactNode},{failed:boolean}>{
@@ -53,60 +55,7 @@ function Split({cx}:{cx:Context}){
   </div>
 }
 
-function Criteria({cx,meta,close}:{cx:Context;meta:AreaInfo;close:()=>void}){
-  const {catalog,info,change,view}=cx
-  const [draft,setDraft]=useState(info.spec)
-  const [boundary,setBoundary]=useState(view.filter.boundary??2500)
-  const [error,setError]=useState<JobError>()
-  const [busy,setBusy]=useState(false)
-  const current=useRef<AbortController|null>(null)
-  useEffect(()=>()=>current.current?.abort(),[])
-  const book=useRecovery<EventBook>('/api/recovery/events?area='+draft.area+'&rain='+draft.rain+'&version='+draft.version)
-  const events=book.value?.events??[]
-  const active=events.find(e=>e.id===draft.eventId)??events.find(e=>e.start<=info.event.end&&info.event.start<=e.end)??events[0]
-  const request={...draft,eventId:active?.id}
-  const found=meta.choices.find(c=>Object.entries(request).every(([k,v])=>c.spec[k as keyof StudySpec]===v))
-  const readOnly=catalog.mode==='snapshot'||!catalog.canReview
-  async function apply(){
-    setBusy(true);setError(undefined)
-    current.current=new AbortController()
-    try{
-      const id=found?.runId??(await readRecovery<{runId:string}>('/api/recovery/runs',current.current.signal,request)).runId
-      if(current.current.signal.aborted)return
-      change({runId:id,filter:{...view.filter,boundary},frame:undefined,review:undefined,groupA:undefined,groupB:undefined},true)
-      close()
-    }catch(e){setError(message(e))}
-    finally{setBusy(false)}
-  }
-  const update=<K extends keyof StudySpec>(k:K,value:StudySpec[K])=>setDraft({...draft,[k]:value})
-  return <Modal title="偏干与恢复判据" close={close}>
-    <p>{referenceLabel} 年为固定参照，{studyWindow.baselineEnd+1}—{studyWindow.to} 年识别事件。主试验采用 NDVI、P20、连续两月和事前林地。调整任一判据将切换试验。</p>
-    <div className="rg-form">
-      <label>降水判据<select value={draft.rain} onChange={e=>update('rain',e.target.value as StudySpec['rain'])}>
-        {Object.entries(rainRules).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-      <label>偏干事件<select value={active?.id??''} onChange={e=>update('eventId',e.target.value)}>
-        {events.map(e=><option key={e.id} value={e.id}>{eventText(e)} · {e.exposures.length} 雨格</option>)}</select></label>
-      <label>植被指数<select value={draft.index} onChange={e=>update('index',e.target.value as StudySpec['index'])}><option>NDVI</option><option>EVI</option></select></label>
-      <label>质量控制<select value={draft.qa} onChange={e=>update('qa',e.target.value as StudySpec['qa'])}>
-        {Object.entries(qaNames).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-      <label>连续两期下降线<select value={draft.drop} onChange={e=>update('drop',+e.target.value as StudySpec['drop'])}>
-        {[.02,.03,.04].map(n=><option key={n} value={n}>≤ −{n}</option>)}</select></label>
-      <label>连续两期回升线<select value={draft.tolerance} onChange={e=>update('tolerance',+e.target.value as StudySpec['tolerance'])}>
-        {[.01,.02,.03].map(n=><option key={n} value={n}>≥ −{n}</option>)}</select></label>
-      <label>林地掩膜<select value={draft.mask} onChange={e=>update('mask',e.target.value as StudySpec['mask'])}>
-        <option value="baseline">事前连续 5 年林地</option><option value="stable">稳定 {studyYears.length} 年 · 事后对照</option></select></label>
-      <label>响应延迟<select value={draft.lag} onChange={e=>update('lag',+e.target.value as 0|1)}>
-        <option value="0">不延迟</option><option value="1">后移 1 期</option></select></label>
-      <label>海拔分界（分组显示）<select value={boundary} onChange={e=>setBoundary(+e.target.value as typeof boundary)}>
-        {[2400,2500,2600].map(n=><option key={n} value={n}>{n} m</option>)}</select></label>
-    </div>
-    {book.error&&<Feedback error={book.error} retry={book.retry}/>}
-    <p className="rg-explain">{readOnly?!found?'只读快照中没有这组判据，请恢复到已有试验。':'只读快照 · 选择预计算试验，不会执行新任务。':found?'该组合已有结果，将直接查看。':'将使用当前版本资料在本地计算独立试验。'}</p>
-    {error&&<p role="alert">{error.message}</p>}
-    <footer><button onClick={()=>{setDraft(meta.choices.find(c=>c.runId===meta.defaultRun)!.spec);setBoundary(2500)}}>恢复主试验</button>
-      <button className="rg-primary" disabled={busy||!active||!found&&readOnly} onClick={()=>void apply()}>{busy?'计算中…':found?'查看试验':'运行判据'}</button></footer>
-  </Modal>
-}
+const Criteria=lazy(()=>import('./RecoveryCriteria'))
 
 function briefPeriod(id:string){
   const [start,end]=id.split('_')
@@ -195,13 +144,15 @@ function StudyCounts({cx}:{cx:Context}){
 
 export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant,onAssess,onMonitor,onClimate,map}:Props){
   const years=view.page==='years'
+  const meeting=view.page==='meeting'
   const [revision,refresh]=useState(0)
   const [advanced,toggle]=useState(false)
   const scroller=useRef<HTMLDivElement>(null)
   const retry=()=>refresh(n=>n+1)
   const catalogResponse=useRecovery<Catalog>('/api/recovery/catalog',undefined,revision)
   const catalog=catalogResponse.value
-  const id=years?undefined:view.runId??catalog?.areas[0]?.defaultRun
+  const example=catalog?.primary.find(p=>p.area==='shigu'&&p.start==='2021-11'&&p.end==='2022-01')
+  const id=years?undefined:view.runId??(meeting?example?.runId:undefined)??catalog?.areas[0]?.defaultRun
   const infoResponse=useRecovery<RunInfo>(id?root(id):null,id,revision)
   const info=infoResponse.value
   const listResponse=useRecovery<GridList>(id&&view.runId?root(id)+'/cells?limit=500':info?root(info.runId)+'/cells?limit=500':null,id,revision)
@@ -209,7 +160,7 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
   const visible=useMemo(()=>rows?selectCells(rows,view.filter):[],[rows,view.filter])
   const totals=useMemo(()=>summarize(visible),[visible])
   const selected=useMemo(()=>visible.find(c=>c.id===view.cell)??firstEvidenceCell(visible),[visible,view.cell])
-  const frame=info?Math.max(0,Math.min(info.frames.length-1,view.frame??info.frames.map(p=>p.phase).lastIndexOf('event'))):0
+  const frame=info?Math.max(0,Math.min(info.frames.length-1,view.frame??(meeting?info.frames.length-1:info.frames.map(p=>p.phase).lastIndexOf('event')))):0
   const meta=catalog?.areas.find(a=>a.area===info?.spec.area)
   const stale=catalog&&info&&(meta?.version!==info.spec.version||catalog.algorithm!==info.algorithm||
     rows&&rows.length!==info.totals.included)
@@ -265,7 +216,11 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
   }
   const destination=useRef<HTMLDetailsElement>(null)
   const jump=(page:StudyView['page'])=>{
-    if(page==='years'&&!years&&meta)change({page,trendStation:view.trendStation??meta.area},true)
+    if(page==='meeting'&&!meeting){
+      if(view.runId&&!window.confirm('从'+(years?'站点资料核查':filterLabel(view.filter))+'进入同一事件的持续下降林格会审。返回可恢复原筛选。'))return
+      change({...meetingView(view.runId),frame:view.frame,review:undefined,zoom:undefined,panX:undefined,panY:undefined},true)
+    }
+    else if(page==='years'&&!years&&meta)change({page,trendStation:view.trendStation??meta.area},true)
     else if(page!==view.page)change({page,review:undefined},true)
     else scroller.current?.scrollTo(0,0)
   }
@@ -277,7 +232,7 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
     <nav aria-label="森林研究导航" className="rg-nav">
       <details ref={destination} onKeyDown={e=>{if(e.key==='Escape'){destination.current!.open=false;destination.current?.querySelector('summary')?.focus()}}}
         onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false}}>
-        <summary><Trees/>{years?'生态研究':'干旱与恢复'}<ChevronDown/></summary>
+        <summary><Trees/>{years?'生态研究':'研究工具'}<ChevronDown/></summary>
         <div><button data-scene-target="annual" onClick={annual}>年度选站研究</button><button data-scene-target="board" onClick={()=>onExit('map')}>站点地图</button>
           <button data-scene-target="board" onClick={()=>onExit('charts')}>图表大屏</button><button data-scene-target="methods" onClick={()=>onData('algorithms')}>算法与模型</button></div>
       </details>
@@ -297,18 +252,18 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
             else switchRun(area.defaultRun,'map')
           }}/>
       </Suspense>:!context?<Feedback error={error} retry={retry} reset={()=>{update(newStudy());retry()}}/>:<>
-        {!across&&<>
+        {!across&&!meeting&&<>
           <Filters cx={context} criteria={()=>toggle(true)}/>
           <StudyCounts cx={context}/>
         </>}
         <Suspense fallback={<Feedback retry={retry}/>}>
-          {view.page==='map'?<>
+          {meeting?<Meeting key={id} cx={context}/>:view.page==='map'?<>
             {rows!.length>0?<Split cx={context}/>:<section className="rg-empty">该掩膜没有可纳入的林格，请切换试验。</section>}
             <GridTable cx={context}/>
           </>:view.page==='reviews'?<Reviews key={info!.runId} cx={context}/>:view.page==='report'?<Report cx={context} onData={onData}/>:
           <Studies cx={context} annual={()=>onExit('study','test')} algorithms={()=>onData('algorithms')}/>}
         </Suspense>
-        {advanced&&<Criteria cx={context} meta={meta!} close={()=>toggle(false)}/>}
+        {advanced&&<Suspense fallback={<p>正在打开判据…</p>}><Criteria cx={context} meta={meta!} close={()=>toggle(false)}/></Suspense>}
       </>}
     </div>
     <footer className="rg-foot">

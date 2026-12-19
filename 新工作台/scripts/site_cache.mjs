@@ -28,7 +28,7 @@ function prime(pages,first,last) {
   const scene=q.get('scene')||'dashboard'
   const home=!['board','boardMetric','remote','study','station','year','plan','drop','scope','budget','mode','pane','runId'].some(k=>q.has(k))
   const study=q.has('board')?q.get('board')==='study':!q.has('boardMetric')&&!q.has('remote')
-  const start=scene!=='dashboard'?scene:home?'years':!study?'board':q.get('mode')==='recovery'?q.get('pane')||'map':'annual'
+  const start=scene!=='dashboard'?scene:home?'meeting':!study?'board':q.get('mode')==='recovery'?q.get('pane')||'map':'annual'
   prepare(start)
   // Start the default dataset alongside the app. Never turn an unchecked
   // value from the address bar into a preload URL.
@@ -55,7 +55,7 @@ function prime(pages,first,last) {
       preload('map/display/river-network','low')
     }
   }
-  if(['years','map','events','groups','validation','reviews','report'].includes(start))preload('recovery/catalog')
+  if(['meeting','years','map','events','groups','validation','reviews','report'].includes(start))preload('recovery/catalog')
   const intent=event=>{
     const key=event.target.closest?.('[data-scene-target]')?.dataset.sceneTarget
     if(key&&!navigator.connection?.saveData)prepare(key)
@@ -91,7 +91,7 @@ export async function pageHints(output){
     engineering:operations,dispatch:operations,quality,emergency:quality,flood:page('FloodPane'),
     warning:page('WarningPane'),forecast:page('AnalysisWorkspace','ForecastPane'),
     methods:center,results:center,board:page('EcologicalDashboard'),annual:page('EcologicalDashboard','StudyWorkspace'),dashboard:years,years,
-    map:page('RecoveryWorkspace','RecoveryCharts'),events:study,groups:study,validation:study,
+    meeting:page('RecoveryWorkspace','Meeting'),map:page('RecoveryWorkspace','RecoveryCharts'),events:study,groups:study,validation:study,
     reviews:page('RecoveryWorkspace','FieldReview'),report:page('RecoveryWorkspace','RecoveryReport')}
   return '<script>('+prime.toString()+')('+JSON.stringify(routes)+','+studyWindow.from+','+studyWindow.to+')</script>'
 }
@@ -104,7 +104,7 @@ export async function buildSiteCache(output,boot) {
   const files=new Set(['index.html',boot])
   const collect=name=>include(manifest,files,name)
   for(const [key,item] of Object.entries(manifest))if(item.isEntry)collect(key)
-  for(const page of ['RecoveryWorkspace','YearExplorer'])collect('src/'+page+'.tsx')
+  for(const page of ['RecoveryWorkspace','Meeting','YearExplorer'])collect('src/'+page+'.tsx')
   const initial=Array.from(files)
   const data=[
     'api/dashboard.json','recovery/catalog.json','derived/ecology/years/'+studyWindow.from+'.json',
@@ -113,6 +113,8 @@ export async function buildSiteCache(output,boot) {
   const catalog=JSON.parse(await read('snapshot/recovery/catalog.json'))
   const runFiles=id=>['info','cells','validation'].map(part=>'recovery/runs/'+id+'/'+part+'.json')
   const addData=paths=>paths.forEach(p=>files.add('snapshot/'+p))
+  const meeting=catalog.primary.find(p=>p.area==='shigu'&&p.start==='2021-11'&&p.end==='2022-01')
+  if(meeting)addData(runFiles(meeting.runId))
   addData(data)
   files.add('assets/source/context-relief.webp')
   for(const page of ['MonitoringOverview','AnalysisWorkspace','EcologyPane','ResearchCenter','EcologicalDashboard',
