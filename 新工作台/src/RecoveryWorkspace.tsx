@@ -228,8 +228,7 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
   const across=view.page==='events'&&view.eventSet&&catalog?.primary
   const context:Context|undefined=loaded?{view,change,catalog:catalog!,info:info!,rows:rows!,visible,selected,totals,frame,
     selection:info!.runId+'?'+filterQuery(view.filter),switchRun,choose,retry}:undefined
-  return <section className="rg-shell" data-page={view.page} aria-label="森林恢复研究台">
-    <nav aria-label="森林研究导航" className="rg-nav">
+  const navigation=<nav aria-label="森林研究导航" className="rg-nav">
       <details ref={destination} onKeyDown={e=>{if(e.key==='Escape'){destination.current!.open=false;destination.current?.querySelector('summary')?.focus()}}}
         onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false}}>
         <summary><Trees/>{years?'生态研究':'研究工具'}<ChevronDown/></summary>
@@ -239,10 +238,12 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
       <select className="rg-tab-select" aria-label="研究页面" value={view.page} onChange={e=>jump(e.target.value as StudyView['page'])}>
         {tabs.map(([id,label])=><option key={id} value={id}>{label}</option>)}
       </select>
-      <div className="rg-tabs">{tabs.map(([page,label,Icon])=><button key={page} data-scene-target={page} aria-current={view.page===page?'page':undefined} onClick={()=>jump(page)}>
+      <div className="rg-tabs">{tabs.filter(([page])=>!meeting||page==='years'||page==='map').map(([page,label,Icon])=><button key={page} data-scene-target={page} aria-current={view.page===page?'page':undefined} onClick={()=>jump(page)}>
         <Icon/>{label}</button>)}</div>
       <button className="rg-annual" data-scene-target="annual" onClick={annual} title={years?'在全流域选站，保留关注站点和年份':'年度选站研究'}><PanelTop/>年度选站</button>
     </nav>
+  return <section className="rg-shell" data-page={view.page} aria-label="森林恢复研究台">
+    {(!meeting||!context)&&navigation}
     <div className="rg-content" ref={scroller}>
       {view.warning&&<div role="alert" className="rg-explain">{view.warning}<button onClick={()=>change({warning:undefined})}>知道了</button></div>}
       {years?<Suspense fallback={<Feedback retry={retry}/>}>
@@ -257,7 +258,7 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
           <StudyCounts cx={context}/>
         </>}
         <Suspense fallback={<Feedback retry={retry}/>}>
-          {meeting?<Meeting key={id} cx={context}/>:view.page==='map'?<>
+          {meeting?<Meeting key={id} cx={context} navigation={navigation}/>:view.page==='map'?<>
             {rows!.length>0?<Split cx={context}/>:<section className="rg-empty">该掩膜没有可纳入的林格，请切换试验。</section>}
             <GridTable cx={context}/>
           </>:view.page==='reviews'?<Reviews key={info!.runId} cx={context}/>:view.page==='report'?<Report cx={context} onData={onData}/>:

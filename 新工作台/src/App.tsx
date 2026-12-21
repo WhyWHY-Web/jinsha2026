@@ -148,11 +148,7 @@ export default function App() {
   const live=useLiveStatus()
   const sheet=scene==='methods' || scene==='results'
   const [analysis,setAnalysis]=useState(initialQuery.analysis)
-  const [workspaceView,setWorkspaceView]=useState(()=>{
-    const hasView=new URLSearchParams(window.location.search).has('view')
-    if (hasView) return initialQuery.workspaceView
-    return initialQuery.scene==='ecology'?'results':'map'
-  })
+  const [workspaceView,setWorkspaceView]=useState(initialQuery.workspaceView)
   const [forecastBatch,setForecastBatch]=useState(initialQuery.forecastBatch)
   const [forecastDay,setForecastDay]=useState(initialQuery.forecastDay)
   const [forecastStation,setForecastStation]=useState(initialQuery.forecastStation)
@@ -421,7 +417,7 @@ export default function App() {
       if(monitorBlock){setExportMessage(monitorBlock==='noaa'?'请先切换到项目研究站。':'请先清除空筛选或选择研究站。');return}
       const monitor=readMonitoringQuery(window.location.search,years,[])
       if(ecology.compareYear)setPairMetric(monitor.projectMetric)
-      setOpenStationEvidence(false);setExpectedRun('');setWorkspaceView('results');changeScene('ecology')
+      setOpenStationEvidence(false);setExpectedRun('');setWorkspaceView('chart');changeScene('ecology')
     }
     else if(value==='dashboard' && boardView.recovery?.page==='years' && selected && (overview || eco && ecology.year)) {
       const monitoring=overview?readMonitoringQuery(window.location.search,years,[]):null
@@ -500,7 +496,7 @@ export default function App() {
     ecology.setStationIds(scope?.stationIds.join(',') ?? '');ecology.setRegion(scope?.region ?? '')
     ecology.setYear(String(selectedYear));setYear(selectedYear)
     setOpenStationEvidence(showEvidence);setReturnToDashboard(scene==='dashboard')
-    ecology.setScenario('baseline');ecology.setCompareYear('');setExpectedRun('');setAnalysis('current');changeScene('ecology');setWorkspaceView('results')
+    ecology.setScenario('baseline');ecology.setCompareYear('');setExpectedRun('');setAnalysis('current');changeScene('ecology');setWorkspaceView(showEvidence?'results':'chart')
   }
   function assessFromDashboard(id:string|null,selectedYear:number) {
     const compare=ecology.compareYear || (studyOpen && selectedYear>studyWindow.from?String(selectedYear-1):'')
@@ -513,7 +509,7 @@ export default function App() {
       ecology.setScenario('baseline')
       setAnalysis(ecology.compareYear?'change':'current')
       changeScene('ecology')
-      setWorkspaceView('results')
+      setOpenStationEvidence(false);setWorkspaceView('chart')
     }
   }
   function openMonitoring() {
@@ -527,7 +523,7 @@ export default function App() {
   function startTask(task:'current'|'change'|'future') {
     closeHelp();setExpectedRun('');ecology.setScenario('baseline');ecology.setScope('station:shigu');ecology.setBbox('');setSelectedId('shigu');ecology.setYear('2025')
     ecology.setCompareYear(task==='change'?'2020':'');setAnalysis(task==='change'?'change':'current');changeScene(task==='future'?'forecast':'ecology')
-    setWorkspaceView('map')
+    setOpenStationEvidence(false);setWorkspaceView('chart')
   }
   async function refreshLive() {
     if(readOnly)throw new Error('此网址尚未连接在线采集服务。数据修正、核查和现场导入可直接在网页使用；自动采集需部署在线后端。')
@@ -707,7 +703,7 @@ export default function App() {
         setPairMetric(action.metric??'eei')
         setOpenStationEvidence(false)
       }
-      if(side==='assistant'){changeScene('ecology');setWorkspaceView('map')}
+      if(side==='assistant'){changeScene('ecology');setWorkspaceView(action.type==='showAssessment'?'chart':'map')}
     }}/>
   const forecastPane=(side:'setup'|'results'|'right'|'summary')=><ForecastPane side={side} ecology={ecology} stations={data?.stations ?? []} reply={forecast?.data?{...forecast.data,sourceStatus:forecastSource ?? forecast.data.sourceStatus}:null} error={forecast?.error ?? false}
     day={forecastDay} onDay={setForecastDay} scoped={forecastScoped} analysis={forecastAnalysis} usable={forecastView} fresh={forecastValid} onStation={setForecastStation}
@@ -719,7 +715,7 @@ export default function App() {
       else {changeScene('ecology');setAnalysis(task);if(task==='change'){ecology.setScenario('baseline');if(!ecology.compareYear||ecology.compareYear===ecology.year)ecology.setCompareYear(String(Number(ecology.year)>studyWindow.from?Number(ecology.year)-1:ecology.year?studyWindow.to:studyWindow.to-1));if(!ecology.year)ecology.setYear('2025')}
         if(task==='current'){ecology.setCompareYear('');ecology.setScenario('baseline')}
         if(task==='sensitivity'){ecology.setCompareYear('');if(ecology.scenario==='baseline')ecology.setScenario('restoration')}}
-      setWorkspaceView(task==='future'?'map':'results')
+      setOpenStationEvidence(false);setWorkspaceView('chart')
     }}><b>{{current:'年度状态',change:'两期变化',future:'未来七天',sensitivity:'情景敏感性'}[task]}</b><small>{{current:'看综合分与站点等级',change:'比较同一批站点的变化',future:'查有效期内的气象驱动',sensitivity:'检验输入变化的影响'}[task]}</small></button>)}</div>
     {eco && expectedRun && ecology.report && ecology.report.run.sha256!==expectedRun && <p className="run-mismatch" role="alert">原运行与当前输入不一致，请导入原证据 JSON 核对。当前结果保留独立运行号。</p>}
   </div>
@@ -798,8 +794,8 @@ export default function App() {
           {eco && analysis==='sensitivity' && <label>情景<select aria-label="工作区评估情景" value={ecology.scenario} onChange={event=>ecology.setScenario(event.target.value)}>{ecology.options?.scenarios.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
         </>}
         summary={future?forecastPane('summary'):ecologyPane('summary')}
-        stationEvidence={eco && selected?{selection:selected.id+'|'+ecology.year,content:ecologyPane('station-evidence'),initialOpen:openStationEvidence}:undefined}
-        report={eco?ecology.report:null} task={future?'future':analysis} onResults={()=>changeScene('results')} saved={eco&&!!savedId&&savedId===ecology.report?.run.sha256}
+        stationEvidence={eco && selected?{content:ecologyPane('station-evidence'),open:openStationEvidence}:undefined}
+        report={eco?ecology.report:null} onResults={()=>changeScene('results')} saved={eco&&!!savedId&&savedId===ecology.report?.run.sha256}
         assessmentVisual={inspect=>eco && ecology.report && <AssessmentVisual task={analysis} report={ecology.report} selected={selectedId}
           metric={pairMetric} onMetric={setPairMetric} onSelect={id=>{focusById(id);inspect()}}/>}
         stations={future?<>
@@ -816,7 +812,9 @@ export default function App() {
         </>}
 
         setup={future?forecastPane('setup'):ecologyPane('setup')} results={future?forecastPane('right'):ecologyPane('results')} primaryResults={future?forecastPane('results'):undefined}
-        tools={ecologyPane('right')} map={mapCanvas} view={workspaceView} onView={setWorkspaceView} onSave={()=>void saveCurrent()} onExport={kind=>void runExport(kind)} pending={exporting}
+        tools={ecologyPane('right')} map={mapCanvas} view={workspaceView} onView={(next,evidence=false)=>{
+          setWorkspaceView(next);setOpenStationEvidence(evidence);setDrawing(false)
+        }} onSave={()=>void saveCurrent()} onExport={kind=>void runExport(kind)} pending={exporting}
         canSave={future?forecastValid && Boolean(forecastAnalysis?.days.some(row=>!forecastDay || row.date===forecastDay)):Boolean(ecology.report)}
         onMethods={()=>openData('sources')} onAlgorithms={()=>openData('algorithms')} mapControls={<><button type="button" aria-pressed={drawing} onClick={()=>setDrawing(!drawing)}>{drawing?'取消框选':'地图框选'}</button>
           {eco && <button type="button" aria-pressed={ecology.rseiLayer} onClick={()=>{if(!ecology.rseiYear)ecology.setRseiYear('2025');ecology.setRseiLayer(!ecology.rseiLayer)}}>RSEI · {ecology.rseiMask==='common'?'三期共同覆盖':'当期覆盖'}</button>}
@@ -837,7 +835,7 @@ export default function App() {
             ecology.setCompareYear(task==='change'?String(end>studyWindow.from?end-1:studyWindow.to):'')
             setAnalysis(task)
           }
-          changeScene('ecology');setWorkspaceView('results')
+          changeScene('ecology');setOpenStationEvidence(false);setWorkspaceView('chart')
         }}
         onRemote={(id,result)=>{setContextRemote(result);setContextRemoteVisible(true);setContextRemoteTick(tick=>tick+1);setBoardView({...boardView,remote:id});setSelected(null)}}
         onBacktest={(id,testYear)=>{setYear(testYear);ecology.setYear(String(testYear));focusById(id)}}
@@ -963,9 +961,9 @@ export default function App() {
       </aside>}
     </div>
 
-    {!studyOpen && <div className="timeline-dock">
+    {!studyOpen && !sheet && !overview && !eco && <div className="timeline-dock">
       <div className="timeline-row">
-        <div className="timeline-stations"><small>{sheet||overview?'项目站总数':analysisWorkspace?'评估范围':'研究站点'}</small><strong>{timelineCount ?? '—'}<small> 站</small></strong></div>
+        <div className="timeline-stations"><small>{analysisWorkspace?'评估范围':'研究站点'}</small><strong>{timelineCount ?? '—'}<small> 站</small></strong></div>
         {flood ? <Suspense fallback={null}><FloodTimeline replay={replay}/></Suspense> : !special ? <section className={'timebar'+(comparison?' compare-on':'')} aria-label="观测年份时间轴">
       <button type="button" onClick={play} className="play" aria-label={playing ? '暂停播放' : comparison ? '同步播放 A/B' : '播放年份'} disabled={!years.length}>{playing ? <Pause size={18}/> : <Play size={18}/>}</button>
       {comparison ? <div className="compare-axes">
@@ -978,12 +976,12 @@ export default function App() {
           <div><span>{years[0]}</span><span>{years[Math.floor(years.length/2)]}</span><span>{years.at(-1)}</span></div></div></>}
       <button type="button" className="compare-toggle" aria-pressed={comparison} onClick={()=>{setComparison(!comparison);setPlaying(false);if(!comparison)setCompareYear(years[Math.max(0,index-1)] ?? year)}}>A/B 对比 {comparison?'开':'关'}</button>
       {!comparison && <div className="timeline-meta"><span>数据口径</span><b>{metric === 'ndvi' ? '遥感年度合成' : metric === 'discharge' ? '历史模型径流' : '气候再分析'}</b></div>}
-        </section> : <div className="timeline-context"><span>{sceneCaptions[scene]}</span><span>{dashboard ? '年度指标 · 等级为经验敏感性，非灾害概率' : overview ? '项目档案 / 独立气象站网 · 来源与原生时间分别显示' : future?'预报有效至 '+dateTime(forecastSnapshot?.validTo):'研究资料 · '+(ecology.year?ecology.year+' 年':'台账基准')+' · 非实时生态状态'}</span></div>}
+        </section> : <div className="timeline-context"><span>{sceneCaptions[scene]}</span><span>{dashboard ? '年度指标 · 等级为经验敏感性，非灾害概率' : future?'预报有效至 '+dateTime(forecastSnapshot?.validTo):'研究资料 · '+(ecology.year?ecology.year+' 年':'台账基准')+' · 非实时生态状态'}</span></div>}
       </div>
     </div>}
 
   </main>
-  <AgentWindow open={agentOpen} hidden={helpOpen || !agentOpen && (dashboard && boardView.view!=='map' || compact && (analysisWorkspace || sheet || overview))} modal={agentTool==='correction'} onElement={setAgentElement}
+  <AgentWindow open={agentOpen} hidden={helpOpen || !agentOpen && (dashboard && boardView.view!=='map' || sheet || overview || analysisWorkspace && (compact || workspaceView!=='map'))} modal={agentTool==='correction'} onElement={setAgentElement}
     onOpen={()=>{setAgentTool('assistant');setAgentOpen(true)}} onClose={()=>setAgentOpen(false)} title={agentTool==='assistant'?'生态协同智能体':'区域修正与复核'}
     context={<>{recoveryOpen&&!yearsOpen?'森林恢复 · '+(boardView.recovery?.cell ?? '样区'):selected?.name ?? ecology.report?.scope.name ?? '全流域研究站点'} · {recoveryOpen&&!yearsOpen?windowLabel:ecology.year || '台账基准'} · {readOnly?'浏览器工作台':'研究数据服务'}</>}>
     <Suspense fallback={<p role="status">正在加载研究工具…</p>}><div hidden={agentTool!=='assistant'}>{ecologyPane('assistant')}</div>{agentTool==='correction' && ecologyPane('correction')}</Suspense>

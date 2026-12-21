@@ -27,7 +27,7 @@ export const monitoringQualityNames:Record<MonitoringQuality,string> = {
 }
 export type MonitoringView = {
   network:'project'|'noaa';element:string;search:string;zone:string;quality:string;station:string|null;
-  year:number;projectMetric:ProjectMetric;tab:'trend'|'comparison'|'coverage'|'table';flat:boolean;borders:boolean;bbox:string;comparisonDate:string
+  year:number;projectMetric:ProjectMetric;tab:'map'|'trend'|'comparison'|'coverage'|'table';flat:boolean;borders:boolean;bbox:string;comparisonDate:string
   model:boolean;lon:string;lat:string;zoom:string
 }
 export function readMonitoringQuery(search:string,years:number[],zones:string[]):MonitoringView {
@@ -44,12 +44,15 @@ export function readMonitoringQuery(search:string,years:number[],zones:string[])
     search:q.get('monitorSearch') ?? '',zone:zones.includes(q.get('monitorZone') ?? '')?q.get('monitorZone')!:'all',
     quality:Object.hasOwn(monitoringQualityNames,q.get('monitorQuality') ?? '')?q.get('monitorQuality')!:'all',
     station:q.has('monitorStation')?q.get('monitorStation') || null:q.get('station') || null,year:years.includes(year)?year:years.at(-1) ?? 2025,
-    tab:q.get('monitorTab')==='comparison'?'comparison':q.get('monitorTab')==='table'?'table':q.get('monitorTab')==='coverage'?'coverage':'trend',
+    tab:monitorTab(q.get('monitorTab')),
     flat:q.get('monitorFlat')!=='0',borders:q.get('monitorBorders')!=='0',
     model,
     lon:savedCamera?lon!:'',lat:savedCamera?lat!:'',zoom:savedCamera?zoom!:'',
     bbox:validBox?box.join(','):'',comparisonDate:/^\d{4}-\d{2}-\d{2}$/.test(q.get('monitorComparisonDate') ?? '')?q.get('monitorComparisonDate')!:'',
   }
+}
+function monitorTab(value:string|null):MonitoringView['tab'] {
+  return value==='comparison'||value==='table'||value==='coverage'||value==='trend'?value:'map'
 }
 export function writeMonitoringQuery(view:MonitoringView,url:URL):URL {
   url.searchParams.delete('monitorOnline')

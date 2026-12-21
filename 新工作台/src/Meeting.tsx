@@ -1,5 +1,5 @@
-import {lazy,Suspense,useEffect,useRef,useState} from 'react'
-import {Download,FileCheck2,ClipboardList,FileText} from 'lucide-react'
+import {lazy,Suspense,useEffect,useRef,useState,type ReactNode} from 'react'
+import {Download,FileText,Search,X} from 'lucide-react'
 import {deltaLabel,eventText,type Context} from './recovery-data.ts'
 import {meetingView,patrolRun} from './recovery-view.ts'
 import {download,exportCells} from './RecoveryTable'
@@ -61,9 +61,8 @@ function useMeeting(batch:Context){
   return {state,update,notice,saving}
 }
 
-function jump(id:string){
-  document.getElementById(id)?.scrollIntoView({block:'start'})
-}
+const stages=[['evidence','林格证据'],['list','复核清单'],['ledger','会审台账'],['claims','逐句审稿'],['delivery','签发与交接']] as const
+type Stage=(typeof stages)[number][0]
 function Delivery({cx,state,update,locked}:{cx:Context;state:MeetingState;update:(s:MeetingState,archive?:boolean)=>Promise<boolean>;locked:boolean}){
   const [feedback,note]=useState(''),[busy,wait]=useState(false)
   const [incoming,preview]=useState<MeetingState>()
@@ -138,11 +137,12 @@ function Delivery({cx,state,update,locked}:{cx:Context;state:MeetingState;update
   </section>
 }
 
-export default function Meeting({cx}:{cx:Context}){
+export default function Meeting({cx,navigation}:{cx:Context;navigation:ReactNode}){
   const {info,catalog,visible,selected,view,change}=cx
   const batch=scoped(cx,{status:'drop'})
   const {state,update,notice,saving}=useMeeting(batch)
-  const [panel,show]=useState<'ledger'|'claims'>('ledger')
+  const [panel,show]=useState<Stage>(()=>stages.find(([id])=>id===window.history.state?.meetingPanel)?.[0]??'evidence')
+  const [visited,visit]=useState({claims:panel==='claims',ledger:panel==='ledger'})
   const [epoch,reset]=useState(0)
   const total=info.totals,t=batch.totals
   const focus=(cell:string,frame?:number)=>{
@@ -152,9 +152,18 @@ export default function Meeting({cx}:{cx:Context}){
   const current={...cx,choose:(cell:string)=>focus(cell)}
   const cited={...batch,choose:(cell:string)=>focus(cell),change:(patch:Partial<typeof view>)=>{
     if(patch.cell)focus(patch.cell,patch.frame)
-    jump('mt-evidence')
+    open('evidence')
   }}
-  function open(next:typeof panel){show(next);requestAnimationFrame(()=>jump('mt-work'))}
+  function open(next:Stage){
+    if(next==='ledger'||next==='claims')visit(current=>({...current,[next]:true}))
+    show(next)
+    window.history.replaceState({...window.history.state,meetingPanel:next},'')
+    requestAnimationFrame(()=>{
+      const target=document.getElementById('mt-stage-'+next)
+      target?.focus({preventScroll:true})
+      document.getElementById('mt-evidence')?.scrollIntoView({block:'start'})
+    })
+  }
   function exportRows(scope:Context,label:string){
     download(label+'-'+scope.visible.length+'格-'+info.runId.slice(0,10)+'.csv',exportCells(scope),'text/csv')
   }
@@ -176,7 +185,7 @@ export default function Meeting({cx}:{cx:Context}){
       </Suspense>}
     </section>}
     <header className="mt-head">
-      <div><h2>偏干事件后的林格复核与简报审查</h2>
+      <div>
         <select aria-label="切换会审事件" value={info.runId} onChange={e=>{
           const target=catalog.primary.find(p=>p.runId===e.target.value)
           if(target&&window.confirm(info.name+' '+eventText(info.event)+' → '+target.name+' '+eventText(target)+'。保留已保存的会审和筛选，浏览器返回可恢复。未保存表单将关闭。')){
@@ -185,56 +194,72 @@ export default function Meeting({cx}:{cx:Context}){
         }}>
           {!catalog.primary.some(p=>p.runId===info.runId)&&<option value={info.runId}>{info.name} · {eventText(info.event)}</option>}
           {catalog.primary.map(p=><option key={p.runId} value={p.runId}>{p.name} · {eventText(p)}</option>)}
-        </select><span>{info.spec.index} · 历史回顾</span>
+        </select>
+        <span className="mt-scope">{info.spec.index} · 偏干事件 · {total.included} 格中 {total.judged} 格可判</span>
       </div>
-      <div className="mt-row">
-        <button onClick={()=>open('ledger')}><ClipboardList/>会审台账</button>
-        <button className="rg-primary" onClick={()=>open('claims')}><FileCheck2/>逐句审稿</button>
-        <button onClick={()=>jump('mt-delivery')}><Download/>签发与交接</button>
-      </div>
+      {navigation}
     </header>
-    <div className="mt-counts">
-      <span>全事件 <b>{total.included}</b> 格</span><span>可判 <b>{total.judged}</b> 格</span>
-      {([['drop','本次复核',t.included],['confirmed','首达',t.confirmed],['unknown','未定',t.statuses.unknown]] as const).map(([status,label,n])=>
-        <button key={status} aria-pressed={view.filter.status===status&&!view.filter.search} onClick={()=>change({filter:{status},cell:undefined})}>
-          {label} <b>{n}</b> 格</button>)}
-      <span>共享 {t.rain} 个雨格 · {t.soils} 个土点</span>
-    </div>
+    {t.included>0&&<div className="mt-toolbar">
+      <nav className="mt-stages" aria-label="会审环节">
+        {stages.map(([id,label])=><button key={id} type="button" id={'mt-stage-'+id} aria-pressed={panel===id} onClick={()=>open(id)}>{label}</button>)}
+      </nav>
+      {panel==='claims'||panel==='delivery'?<span className="mt-scope">整批 {t.included} 格 · 不受清单筛选影响</span>:
+        <div className="mt-counts" role="group" aria-label="筛选持续下降的林格">
+          {([['drop','本次复核',t.included],['confirmed','随访首达',t.confirmed],['unknown','未定',t.statuses.unknown]] as const).map(([status,label,n])=>
+            <button key={status} aria-pressed={view.filter.status===status} onClick={()=>change({filter:{status},cell:undefined})}>
+              {label} <b>{n}</b> 格</button>)}
+          {view.filter.search&&panel!=='list'&&<button aria-label="清除格号筛选" onClick={()=>change({filter:{...view.filter,search:undefined}})}>{view.filter.search}<X/></button>}
+        </div>}
+    </div>}
     {notice&&<p className="mt-alert" role="alert">{notice}</p>}
-    {state&&<>
-      <MeetingEvidence cx={current} batch={batch} ledger={state.ledger} edit={()=>open('ledger')}/>
-      <section className="mt-list rg-surface">
+    {!t.included?<section className="rg-empty rg-surface">
+      <h3>{total.judged?'本次事件未检出持续下降林格':'本次事件缺少可判断持续下降的林格'}</h3>
+      <p>没有可分配的复核任务，不能据此判断森林没有受到影响。</p>
+      <div className="mt-row">
+        <button onClick={()=>change({page:'map',filter:{},cell:undefined,layer:'delta',frame:undefined},true)}>查看全事件证据</button>
+        <button disabled={!total.included} onClick={()=>exportRows(scoped(cx,{}),'全事件')}>导出全事件 {total.included} 格</button>
+      </div>
+    </section>:state&&<>
+      <div hidden={panel!=='evidence'} className="mt-observations">
+        <MeetingEvidence cx={current} batch={batch} ledger={state.ledger} edit={()=>open('ledger')}/>
+      </div>
+      <section hidden={panel!=='list'} className="mt-list rg-surface">
         <div className="mt-row">
-          <h3>待办与依据</h3>
-          <input aria-label="筛选格号" placeholder="筛选格号" maxLength={6} value={view.filter.search??''}
+          <h3>待办与依据 · {visible.length} 格</h3>
+          <label className="mt-search"><Search/>
+            <input aria-label="筛选格号" placeholder="筛选格号" maxLength={6} value={view.filter.search??''}
             onChange={e=>change({filter:{...view.filter,search:e.target.value.toUpperCase().replace(/[^RC0-9]/g,'')||undefined}})}/>
+          </label>
           <button disabled={!visible.length} onClick={()=>exportRows(cx,'当前')}>导出当前 {visible.length} 格</button>
           <button disabled={!t.included} onClick={()=>exportRows(batch,'本次')}>导出本次 {t.included} 格</button>
           <button onClick={()=>exportRows(scoped(cx,{}),'全事件')}>导出全事件 {total.included} 格</button>
         </div>
         <div className="rg-scroll"><table><thead><tr><th>林格</th><th>事件期偏差</th><th>随访证据</th><th>责任与进度</th><th>操作</th></tr></thead>
-          <tbody>{visible.map(c=><tr key={c.id} aria-selected={c.id===selected?.id}><th><button onClick={()=>{focus(c.id);jump('mt-evidence')}}>{c.id}</button></th>
+          <tbody>{visible.map(c=><tr key={c.id} aria-selected={c.id===selected?.id}><th><button onClick={()=>{focus(c.id);open('evidence')}}>{c.id}</button></th>
             <td>{deltaLabel(c.impact,5)}</td><td>{outcome(cx,c)}</td><td>{taskLabel(state.ledger,c.id)}</td>
             <td><button onClick={()=>{focus(c.id);open('ledger')}}>记录依据</button></td></tr>)}</tbody></table></div>
-        <p>连续两期偏差 ≤ −{info.spec.drop} 纳入本次复核。仅覆盖本样区，邻近格存在空间相关。林格不对应经营小班，绿度变化不能证明灾损。</p>
+        {!visible.length&&<p role="status">没有匹配的林格。<button onClick={()=>change({filter:batch.view.filter,cell:undefined})}>显示本次全部 {t.included} 格</button></p>}
+        <p>本批共享 {t.rain} 个雨格、{t.soils} 个土点。连续两期偏差 ≤ −{info.spec.drop} 纳入本次复核。仅覆盖本样区，邻近格存在空间相关。林格不对应经营小班，绿度变化不能证明灾损。</p>
         <div className="mt-row"><button onClick={()=>change({page:'map'},true)}>逐期原始证据</button>
           <button onClick={()=>change({page:'reviews'},true)}>林格影像复核与原生回填</button>
           <small>运行 {info.runId} · {batch.selection.split('?')[1]}</small></div>
       </section>
-      <div id="mt-work">
-        <div className="mt-row"><button aria-pressed={panel==='ledger'} onClick={()=>show('ledger')}>任务 · 当前 {visible.length} 格</button>
-          <button aria-pressed={panel==='claims'} onClick={()=>show('claims')}>逐句审稿 · 锁定 {t.included} 格</button>
-          <small>{notice?'未同步':saving?'保存中…':'会审记录保存在当前浏览器'}</small></div>
-        <Suspense fallback={<p>正在打开会审记录…</p>}>
-          <div hidden={panel!=='ledger'}><ReviewLedger key={epoch} cx={{...current,selection:batch.selection}} state={state.ledger} disabled={!!state.issued} onChange={ledger=>update({...state,ledger})}/></div>
-          <div hidden={panel!=='claims'}><fieldset disabled={!!state.issued}><ClaimReview key={epoch} cx={cited} state={state.claims} onChange={claims=>update({...state,claims})}/></fieldset></div>
-        </Suspense>
+      <div id="mt-work" hidden={panel!=='ledger'&&panel!=='claims'}>
+        <small role="status">{notice?'未同步':saving?'保存中…':'会审记录保存在当前浏览器'}</small>
+        {visited.ledger&&<div hidden={panel!=='ledger'}><Suspense fallback={<p>正在打开会审台账…</p>}>
+          <ReviewLedger key={epoch} cx={{...current,selection:batch.selection}} state={state.ledger} disabled={!!state.issued} onChange={ledger=>update({...state,ledger})}/>
+        </Suspense></div>}
+        {visited.claims&&<div hidden={panel!=='claims'}><Suspense fallback={<p>正在打开审稿记录…</p>}>
+          <fieldset disabled={!!state.issued}><ClaimReview key={epoch} cx={cited} state={state.claims} onChange={claims=>update({...state,claims})}/></fieldset>
+        </Suspense></div>}
       </div>
+      <div hidden={panel!=='delivery'}>
       <Delivery cx={batch} state={state} locked={saving||!!notice} update={async(s,archive)=>{
         const ok=await update(s,archive)
         if(ok&&archive)reset(n=>n+1)
         return ok
       }}/>
+      </div>
     </>}
   </div>
 }

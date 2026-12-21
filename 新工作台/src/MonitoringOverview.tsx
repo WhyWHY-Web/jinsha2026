@@ -1,6 +1,6 @@
 import {metricColor} from './chart-palette.ts'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Check, Database, Download, Filter, Layers3, Leaf, LockKeyhole, MapPin, RefreshCw, Search, SlidersHorizontal, UnlockKeyhole, X } from 'lucide-react'
+import { ArrowRight, ChevronDown, Database, Download, Filter, LockKeyhole, MapPin, RefreshCw, Search, SlidersHorizontal, UnlockKeyhole, X } from 'lucide-react'
 import type { Dashboard, Point, Series, Station, StationMark } from './data'
 import type { LiveStatus, ObservationSnapshot } from '../server/live-types'
 import { dateTime, freshnessNames, isPublishedSnapshot, useReadRetry, type useLiveStatus } from './live-state'
@@ -14,6 +14,7 @@ import { monitoringQualityNames, observationRow, projectRow, projectMetrics, rea
 import './monitoring.css'
 import './task-desk.css'
 
+const evidenceTabs=[['map','站点地图'],['trend','指标时序'],['comparison','同期对比'],['coverage','覆盖'],['table','数据明细']] as const
 const TerrainMap=lazy(()=>import('./TerrainMap').then(module=>({default:module.TerrainMap})))
 const fmt=(value:number|null|undefined,digits=3)=>value==null?'—':value.toLocaleString('zh-CN',{maximumFractionDigits:digits})
 const statusVersion=(status:LiveStatus|null)=>status?.sources.map(source=>[source.id,source.contentHash,source.state].join(':')).join('|') ?? ''
@@ -48,6 +49,8 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,onComp
   const [layerBusy,setLayerBusy]=useState(true),[layerError,setLayerError]=useState('')
   const [locked,setLocked]=useState<{status:LiveStatus|null;data:Dashboard;at:string}|null>(null)
   const [tab,setTab]=useState(initial.tab)
+  const [listOpen,setListOpen]=useState(false)
+  const [filtersOpen,setFiltersOpen]=useState(false)
   const [flat,setFlat]=useState(initial.flat),[borders,setBorders]=useState(initial.borders)
   const [model,setModel]=useState(initial.model)
   const [mapCamera,setMapCamera]=useState(()=>({lon:initial.lon,lat:initial.lat,zoom:initial.zoom}))
@@ -238,14 +241,19 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,onComp
     })
     downloadText('金沙江-监测总览-'+(network==='project'?year:'NOAA')+'.csv','\uFEFF'+[header,...values].map(row=>row.map(csvField).join(',')).join('\r\n'),'text/csv;charset=UTF-8')
   }
+  const unavailable=rows.filter(row=>row.quality==='missing').length
+  const delayed=rows.filter(row=>row.quality==='delayed'||row.quality==='failed').length
+  const object=selected?.station.name??(project?(activeIds.length?'已选 '+activeIds.length+' 站':zone==='all'?'筛选范围':zone):'请选择 NOAA 站点')
+  const filterCount=Number(zone!=='all')+Number(quality!=='all')
   return <section className="monitor-overview" aria-label="监测总览">
     <header className="monitor-context desk-title">
-      <div><h2>{project?'筛选研究站点':'检索气象观测'}</h2>
-        <p>{project?(base?base+' — '+year+' 年 · '+metric+' · '+pairs.length+' / '+sample.length+' 站两期均有记录':year+' 年 · '+metric+' · '+validRows.length+' / '+rows.length+' 站有效'):'NOAA 独立站网 · 最近观测 '+(latestDates.at(-1)??'暂无')}</p></div>
+      <div><h2>{project?'研究站点':'气象观测'}</h2>
+        <span>{project?(base?pairs.length+' / '+sample.length+' 站两期可比':validRows.length+' / '+rows.length+' 站有效'):'NOAA 独立站网 · 最近观测 '+(latestDates.at(-1)??'暂无')}</span>
+      </div>
       <div className="monitor-context-actions">
         <button type="button" className={locked?'is-locked':'is-following'} disabled={lockBusy||!!base&&referenceBusy} onClick={()=>locked?setLocked(null):setLocked({status:live.status,data,at:new Date().toISOString()})}>
           {locked?<LockKeyhole size={16}/>:<RefreshCw size={16}/>} {locked?'已锁定当前快照':'跟随最新'}</button>
-        <button type="button" onClick={exportRows} disabled={busy||!rows.length||!!base&&!earlier}><Download size={16}/>{activeIds.length?'导出所选':'导出明细'}</button>
+        <button type="button" onClick={exportRows} disabled={busy||!rows.length||!!base&&!earlier||!project&&tab==='comparison'&&!compareAt}><Download size={16}/>{activeIds.length?'导出所选':!project&&tab==='comparison'?'导出同日':'导出明细'}</button>
         {project&&base&&<button type="button" className="desk-primary" disabled={!ready} onClick={()=>onCompare(year,base,assessmentScope,projectMetric)}>
           比较{activeIds.length?'所选':'筛选的'} {analysisIds.length} 站 <ArrowRight size={16}/></button>}
       </div>
@@ -255,12 +263,17 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,onComp
     {(error || live.error) && <div className="monitor-banner monitor-error" role="alert">{error || live.error}<button type="button" onClick={()=>{retryReads();live.refresh()}} disabled={Boolean(locked)}>重试读取</button></div>}
     <div className="monitor-filters">
       <label>站网<select aria-label="站网" disabled={!!locked} value={network} onChange={event=>changeNetwork(event.target.value as 'project'|'noaa')}><option value="project">项目研究站 · {currentData.stations.length}</option><option value="noaa">NOAA 气象站 · {observations?.stations.length ?? (observationsBusy?'读取中':observationsError?'暂不可用':'暂无资料')}</option></select></label>
-      <label>研究范围<select value={zone} disabled={network==='noaa'} onChange={event=>{setZone(event.target.value);setSelectedId(null)}}><option value="all">全流域</option>{zones.map(value=><option key={value}>{value}</option>)}</select></label>
       <label>指标<select disabled={Boolean(locked)} value={network==='project'?projectMetric:element} onChange={event=>{if(network==='project')setProjectMetric(event.target.value as ProjectMetric);else setElement(event.target.value);setQuality('all')}}>{network==='project'?Object.entries(projectMetrics).map(([id,item])=><option key={id} value={id}>{item.name}</option>):<><option value="TAVG">日均气温</option><option value="PRCP">日降水量</option></>}</select></label>
       {network==='project'?<label>档案年份<select value={year} disabled={Boolean(locked)} onChange={event=>setYear(Number(event.target.value))}>{years.map(value=><option key={value} value={value}>{value} 年</option>)}</select></label>:<span className="monitor-time-note">各站各变量最新有效观测</span>}
-      <label>质量状态<select value={quality} onChange={event=>setQuality(event.target.value)}><option value="all">全部状态</option>{Object.entries(monitoringQualityNames).filter(([key])=>network==='project'?['archive','missing'].includes(key):key!=='archive').map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></label>
       {comparable&&!!base&&<label>对照年<select aria-label="监测对照年" disabled={!!locked} value={base} onChange={e=>setBefore(Number(e.target.value))}>{candidates.map(y=><option key={y} value={y}>{y} 年</option>)}</select></label>}
-      <span className="monitor-mode-note"><Database size={15}/>{snapshot?'静态发布快照':live.error?'来源时效待核对':busy?'正在读取资料':'现有源 · 每 30 秒核对版本'}</span>
+      <button type="button" aria-expanded={filtersOpen} aria-controls="station-filters" onClick={()=>setFiltersOpen(!filtersOpen)}>
+        <SlidersHorizontal size={16}/>筛选{filterCount?' · '+filterCount:''}<ChevronDown size={14}/>
+      </button>
+      <span className="monitor-mode-note"><Database size={15}/>{snapshot?'静态发布快照':live.error?'来源时效待核对':busy?'正在读取资料':'每 30 秒核对版本'}</span>
+      <div hidden={!filtersOpen} id="station-filters">
+        <label>研究范围<select value={zone} disabled={network==='noaa'} onChange={event=>{setZone(event.target.value);setSelectedId(null)}}><option value="all">全流域</option>{zones.map(value=><option key={value}>{value}</option>)}</select></label>
+        <label>质量状态<select value={quality} onChange={event=>setQuality(event.target.value)}><option value="all">全部状态</option>{Object.entries(monitoringQualityNames).filter(([key])=>network==='project'?['archive','missing'].includes(key):key!=='archive').map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></label>
+      </div>
     </div>
     <div className="monitor-filter-tags" aria-label="已启用的筛选">
       {search && <button type="button" onClick={()=>setSearch('')}>站名 {search} <X size={12}/></button>}
@@ -269,8 +282,11 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,onComp
       {bbox && <button type="button" onClick={()=>setBbox('')}>地图框选 <X size={12}/></button>}
     </div>
     <div className="monitor-main">
-      <aside className="monitor-stations monitor-card" aria-label="筛选后的站点">
-        <div className="monitor-card-title"><h3><MapPin size={17}/>站点清单</h3><span>{validRows.length} / {rows.length} 站有效</span></div>
+      <button type="button" className="station-list-toggle" aria-expanded={listOpen} aria-controls="monitor-stations" onClick={()=>setListOpen(!listOpen)}>
+        <MapPin size={16}/>{listOpen?'收起站点清单':'查找或勾选站点'} · {rows.length} 站<ChevronDown size={16}/>
+      </button>
+      <aside id="monitor-stations" className="monitor-stations" data-open={listOpen} aria-label="筛选后的站点">
+        <div className="monitor-card-title"><h3>站点清单</h3><span>{validRows.length} / {rows.length} 站有效</span></div>
         <label className="monitor-search"><Search size={17}/><input aria-label="搜索监测站点" value={search} onChange={event=>setSearch(event.target.value)} placeholder="搜索站名、站号或分区"/>{search && <button type="button" aria-label="清除站点搜索" onClick={()=>setSearch('')}><X size={14}/></button>}</label>
         {project&&<div className="station-order">
           <button type="button" disabled={!activeIds.length} onClick={()=>setPicked([])}>{activeIds.length?'清空已选 '+activeIds.length+' 站':'勾选参与比较'}</button>
@@ -280,7 +296,7 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,onComp
         </div>}
         <div className="monitor-station-list">{sorted.map(row=><div className="sample-line" key={row.id} data-current={row.id===selected?.id}>
           {project&&<label><input type="checkbox" aria-label={'纳入'+row.station.name+'站'} checked={activeIds.includes(row.id)} onChange={()=>togglePick(row.id)}/></label>}
-          <button type="button" aria-pressed={selected?.id===row.id} onClick={()=>choose(row.station)}>
+          <button type="button" aria-pressed={selected?.id===row.id} onClick={()=>{choose(row.station);setListOpen(false)}}>
             <span className="monitor-station-name"><b>{row.station.name}</b><small>{project?row.station.zone:row.time+' · '+monitoringQualityNames[row.quality]}</small></span>
             <span className="sample-value"><strong>{fmt(row.value,projectMetric==='ndvi'&&project?4:digits)}</strong>
               {base&&<small data-dir={Math.sign(row.delta??0)}>{earlier?row.delta==null?'缺测':deltaText(row.delta):'—'}</small>}</span>
@@ -288,51 +304,54 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,onComp
         </div>)}{!rows.length&&<p className="monitor-empty">没有匹配的站点。请调整上方筛选或清除框选。</p>}</div>
         <p className="monitor-station-foot">{base?'本期值 / 较 '+base+' 年差值':project?'项目站年度档案':'NOAA 独立观测'} · {unit}</p>
       </aside>
-      <section className="monitor-map monitor-card" aria-label="联动地图">
-        <div className="monitor-card-title"><h3><Layers3 size={17}/>{bbox?'框选研究区域':zone==='all'?'金沙江流域':zone}</h3><div><button type="button" aria-pressed={drawing} onClick={()=>setDrawing(!drawing)}><Filter size={15}/>{drawing?'取消框选':'地图框选'}</button>{bbox && <button type="button" onClick={()=>setBbox('')}>清除范围</button>}</div></div>
-        <div className="monitor-map-canvas"><Suspense fallback={<p className="monitor-empty">正在加载地理视图…</p>}><TerrainMap initialModel={initial.model} onModelChange={setModel}
-          initialView={initial.zoom?{lon:Number(initial.lon),lat:Number(initial.lat),zoom:Number(initial.zoom)}:null} onViewChange={rememberCamera}
-          config={currentData.map} stations={mapStations} selected={selected?.station ?? null} scene="overview" relief rivers border={borders} expanded entire onSelect={choose} marks={marks} stationIds={mapStationIds} focusTick={focusTick} online={online} flat={flat} onFlatChange={setFlat} drawing={drawing} bbox={bbox || undefined} onBounds={value=>{setBbox(value);setSelectedId(null);setDrawing(false)}}/></Suspense></div>
-        <div className="monitor-map-bottom"><div className="monitor-map-key">{network==='project'?<><span><i style={{background:'hsl(31 82% 62%)'}}/>低值</span><span><i style={{background:'hsl(162 82% 62%)'}}/>高值</span></>:<><span><i style={{background:qualityColor.fresh}}/>近三日</span><span><i style={{background:qualityColor.delayed}}/>延迟</span></>}<span><i style={{background:qualityColor.missing}}/>缺测</span></div><label><input type="checkbox" checked={borders} onChange={event=>setBorders(event.target.checked)}/>子流域</label><label><input type="checkbox" checked={online} onChange={event=>onOnline(event.target.checked)}/>在线增强</label></div>
-      </section>
-      <aside className="monitor-insights">
-        <section className="monitor-card monitor-reading">
-          <div className="monitor-card-title"><h3><Leaf size={17}/>{selected?'站点读数':activeIds.length?'所选样本':'当前范围'}</h3>
-            {selected&&<button type="button" aria-label="清除监测对象选择" onClick={()=>setSelectedId(null)}><X size={15}/></button>}
+      <section className="monitor-evidence" aria-label="监测证据">
+        <div className="monitor-reading">
+          <div className="monitor-measure">
+            <div><h3>{object}</h3>{selected&&<button type="button" aria-label="清除监测对象选择" onClick={()=>setSelectedId(null)}><X size={15}/></button>}</div>
+            <span>{metric}{!selected&&project?' · 有效站点均值':''}{selected?' · '+selected.time+' · '+monitoringQualityNames[selected.quality]:project?' · '+year+' 年':' · 各站日期可能不同'}</span>
           </div>
-          <div className="monitor-reading-body">
-            <span className="monitor-reading-label">{selected?.station.name??(project?(activeIds.length?'已选 '+activeIds.length+' 站':zone==='all'?'筛选范围':zone):'请选择 NOAA 站点')}</span>
-            <div className="monitor-reading-value">{fmt(selected?selected.value:project?sampleMean:null,project&&projectMetric==='ndvi'?4:digits)}<small>{unit}</small></div>
-            <b>{metric}{!selected&&project?' · 有效站点均值':''}</b>
-            <p>{selected?selected.time+' · '+monitoringQualityNames[selected.quality]:project?year+' 年 · '+usable.length+' 个有效站点':'各站日期可能不同。请在同期站点对比中选择共同日期。'}</p>
-            {!!base&&<div className="paired-sample">
-              <strong>{selected?'本站两期对照':'共同样本 · '+pairs.length+' 站'}</strong>
-              {earlier&&layerCurrent?<dl>
-                <div><dt>{base} 年</dt><dd>{fmt(pairedBefore,4)}</dd></div>
-                <div><dt>{year} 年</dt><dd>{fmt(pairedAfter,4)}</dd></div>
-                <div><dt>差值</dt><dd data-dir={Math.sign(change??0)}>{deltaText(change)}</dd></div>
-              </dl>:<p role="status">{referenceError||layerError?'两期数据不全':'正在核对两期记录…'}</p>}
-              {!selected&&!!jump?.delta&&<button type="button" onClick={()=>choose(jump.station)}>变化幅度最大 · {jump.station.name} <ArrowRight size={14}/></button>}
-              {change==null&&!!earlier&&!!layerCurrent&&<p>缺少可配对的记录。</p>}
-            </div>}
-            <p className="monitor-reading-source">{project?layerCurrent?.source??selected?.source??(layerBusy?'正在读取来源':'来源暂不可用'):observations?.source??'NOAA GHCN Daily'}<br/>{project?meta.note:selected?.detail}</p>
-            {project?<div className="reading-actions">
-              <button type="button" disabled={!analysisIds.length||!!locked||busy} onClick={()=>onAssess(null,year,assessmentScope)}>{activeIds.length?'评估所选站点':'评估当前范围'}</button>
-              {selected&&<button type="button" disabled={!!locked} onClick={()=>onAssess(selected.id,year)}>评估选中站</button>}
+          <div className="monitor-reading-value">{fmt(selected?selected.value:project?sampleMean:null,project&&projectMetric==='ndvi'?4:digits)}<small>{unit}</small></div>
+          {!!base&&<div className="paired-sample">
+            <span>{selected?'本站对照':'共同样本 · '+pairs.length+' 站'}</span>
+            {earlier&&layerCurrent?<div>
+              <span>{base} 年 <b>{fmt(pairedBefore,4)}</b></span>
+              {!reading&&pairs.length!==usable.length&&<><ArrowRight size={14}/><span>{year} 年 <b>{fmt(pairedAfter,4)}</b></span></>}
+              <strong data-dir={Math.sign(change??0)}>{change==null?'无法配对':'差值 '+deltaText(change)}</strong>
+            </div>:<span role="status">{referenceError||layerError?'两期数据不全':'正在核对两期记录…'}</span>}
+          </div>}
+          <div className="reading-actions">
+            {project?<>{!selected&&!!jump?.delta&&<button type="button" onClick={()=>choose(jump.station)}>变化幅度最大 · {jump.station.name}</button>}
               {selected&&trendMetric&&<button type="button" onClick={()=>onYears(selected.id,year,trendMetric)}>本站历年变化</button>}
-            </div>:<button type="button" onClick={()=>changeNetwork('project')}>切换到项目站评估</button>}
+              {selected&&<button type="button" disabled={!!locked} onClick={()=>onAssess(selected.id,year)}>评估选中站</button>}
+              <button type="button" disabled={!analysisIds.length||!!locked||busy} onClick={()=>onAssess(null,year,assessmentScope)}>{activeIds.length?'评估所选站点':'评估当前范围'}</button>
+            </>:<button type="button" onClick={()=>changeNetwork('project')}>切换到项目站评估</button>}
           </div>
-        </section>
-        <section className="monitor-card monitor-quality-card"><div className="monitor-card-title"><h3><SlidersHorizontal size={17}/>数据质量与来源</h3></div><div className="monitor-quality-summary"><span>变量缺测 <b>{rows.filter(row=>row.quality==='missing').length}</b></span><span>延迟 / 失败 <b>{rows.filter(row=>row.quality==='delayed' || row.quality==='failed').length}</b></span></div><div className="monitor-sources">{status?.sources.filter(source=>['ghcn','forecast','sentinel2'].includes(source.id)).map(source=><div key={source.id}><b>{source.label}</b><span data-state={source.state}>{freshnessNames[source.state]}</span></div>)}{!status && <p>资料状态尚未读取。</p>}</div><button type="button" className="monitor-text-button" onClick={onManage}>核对资料与管理数据</button></section>
-      </aside>
-    </div>
-    <details className="monitor-source-details"><summary>资料状态与更新说明 · {project?'项目台账 '+currentData.stations.length+' 站':'NOAA '+(observations?.stations.length??'—')+' 站'} · {live.error?'连接中断':snapshot?'发布快照':'每 30 秒检查版本'}</summary>
-      <p>{project?'地图按本期筛选站点数值着色，灰色表示缺测。项目位置不代表联网设备，等权站点均值不代表流域面积。勾选仅用于当前列表的评估与导出，证据区保留全部筛选对象。':status?.sources.find(s=>s.id==='ghcn')?.detail}</p></details>
-    <section className="monitor-evidence monitor-card" aria-label="监测证据">
-      <div className="monitor-evidence-heading"><div role="tablist" aria-label="监测证据视图">{([['trend','指标时序'],['comparison','同期站点对比'],['coverage','覆盖'],['table','数据明细']] as const).map(([id,title])=><button key={id} type="button" role="tab" aria-selected={tab===id} aria-controls={'monitor-'+id} id={'monitor-tab-'+id} onClick={()=>setTab(id)}>{title}</button>)}</div><span>{metric} · {unit} · {rows.length} 个对象</span></div>
-      <div className="monitor-evidence-body" role="tabpanel" id={'monitor-'+tab} aria-labelledby={'monitor-tab-'+tab}>
-        {tab==='comparison' && network==='noaa' && <p className="monitor-comparison-caption">下方对比与导出使用所选同一日期；地图、站点列表和右侧详情仍显示各站最新有效值。</p>}
-        {tab==='trend' && <>{network==='project'?<div className="monitor-trend"><div><b>{selected?.station.name ?? '全流域项目站均值'} · {metric}</b><span>{selected?series?.id===selected.id && series.metric===projectMetric?series.data.source:'':projectMetric==='ndvi' && rows.length===currentData.stations.length?'MODIS 年度档案 · 站点等权':'请选择一个站点，查看其独立年度证据'}</span></div>{selectedPoints.length?<TrendChart points={selectedPoints} year={year} color={trendMetric?metricColor[trendMetric]:metricColor.water} onSelect={value=>{if(!locked)setYear(value)}} label={metric} unit={unit}/>:<p className="monitor-empty">{!hasSeries?meta.note+' 本指标显示所选年份或固定背景，点击「同期站点对比」查看站间差异。':locked?'当前锁定快照未包含该站趋势；解锁后可读取。':selected?'正在读取本站年度证据，或该站暂无序列。':'请选择一个站点查看对应年度曲线，不以全流域曲线替代筛选范围。'}</p>}</div>:<div className="monitor-daily"><b>{selected?.station.name ?? '选择一个 NOAA 站点查看日观测'} · {metric}</b>{recent.length?<><div className="monitor-daily-values">{recent.slice(-12).map(record=><div key={record.date}><span>{record.date.slice(5)}</span><b>{fmt(record.value,1)}</b></div>)}</div><p>NOAA 原生日观测 · {unit} · 缺测日期不补零；完整记录可在数据管理核对。</p></>:<p className="monitor-empty">{selected?'所选变量暂无近期有效记录。':'地图、站点列表和明细表共享当前筛选。'}</p>}</div>}</>}
+        </div>
+        <div className="monitor-evidence-heading">
+          <div role="tablist" aria-label="监测证据视图">
+            {evidenceTabs.map(([id,title],i)=><button key={id} type="button" role="tab" aria-selected={tab===id}
+              tabIndex={tab===id?0:-1} aria-controls="monitor-view" id={'monitor-tab-'+id}
+              onClick={()=>{setDrawing(false);setTab(id)}} onKeyDown={event=>{
+                const last=evidenceTabs.length-1
+                const index=({ArrowRight:i===last?0:i+1,ArrowLeft:i===0?last:i-1,Home:0,End:last} as Record<string,number>)[event.key]
+                if(index==null)return
+                event.preventDefault()
+                const next=document.getElementById('monitor-tab-'+evidenceTabs[index][0])
+                next?.focus()
+                next?.click()
+              }}>{title}</button>)}
+          </div>
+          {tab==='map'&&<button type="button" aria-pressed={drawing} onClick={()=>setDrawing(!drawing)}><Filter size={15}/>{drawing?'取消框选':'地图框选'}</button>}
+        </div>
+        <div className="monitor-evidence-body" data-tab={tab} role="tabpanel" id="monitor-view" aria-labelledby={'monitor-tab-'+tab}>
+          {tab==='map'&&<section className="monitor-map" aria-label="联动地图">
+            <div className="monitor-map-canvas"><Suspense fallback={<p className="monitor-empty">正在加载地理视图…</p>}><TerrainMap initialModel={model} onModelChange={setModel}
+              initialView={mapCamera.zoom?{lon:Number(mapCamera.lon),lat:Number(mapCamera.lat),zoom:Number(mapCamera.zoom)}:null} onViewChange={rememberCamera}
+              config={currentData.map} stations={mapStations} selected={selected?.station ?? null} scene="overview" relief rivers border={borders} expanded entire onSelect={choose} marks={marks} stationIds={mapStationIds} focusTick={focusTick} online={online} flat={flat} onFlatChange={setFlat} drawing={drawing} bbox={bbox || undefined} onBounds={value=>{setBbox(value);setSelectedId(null);setDrawing(false)}}/></Suspense></div>
+            <div className="monitor-map-bottom"><div className="monitor-map-key">{network==='project'?<><span><i style={{background:'hsl(31 82% 62%)'}}/>低值</span><span><i style={{background:'hsl(162 82% 62%)'}}/>高值</span></>:<><span><i style={{background:qualityColor.fresh}}/>近三日</span><span><i style={{background:qualityColor.delayed}}/>延迟</span></>}<span><i style={{background:qualityColor.missing}}/>缺测</span></div><label><input type="checkbox" checked={borders} onChange={event=>setBorders(event.target.checked)}/>子流域</label><label><input type="checkbox" checked={online} onChange={event=>onOnline(event.target.checked)}/>在线增强</label></div>
+          </section>}
+        {tab==='comparison' && network==='noaa' && <p className="monitor-comparison-caption">对比和导出使用所选日期。站点清单和上方读数显示各站最新有效值。</p>}
+        {tab==='trend' && <>{network==='project'?<div className="monitor-trend"><div><b>{selected?.station.name ?? '全流域项目站均值'} · {metric}</b><span>{selected?series?.id===selected.id && series.metric===projectMetric?series.data.source:'':projectMetric==='ndvi' && rows.length===currentData.stations.length?'MODIS 年度档案 · 站点等权':'请选择一个站点，查看其独立年度证据'}</span></div>{selectedPoints.length?<TrendChart points={selectedPoints} year={year} color={trendMetric?metricColor[trendMetric]:metricColor.water} onSelect={value=>{if(!locked)setYear(value)}} label={metric} unit={unit}/>:<p className="monitor-empty">{!hasSeries?meta.note+' 本指标显示所选年份或固定背景，点击「同期对比」查看站间差异。':locked?'当前锁定快照未包含该站趋势；解锁后可读取。':selected?'正在读取本站年度证据，或该站暂无序列。':'请选择一个站点查看对应年度曲线，不以全流域曲线替代筛选范围。'}</p>}</div>:<div className="monitor-daily"><b>{selected?.station.name ?? '选择一个 NOAA 站点查看日观测'} · {metric}</b>{recent.length?<><div className="monitor-daily-values">{recent.slice(-12).map(record=><div key={record.date}><span>{record.date.slice(5)}</span><b>{fmt(record.value,1)}</b></div>)}</div><p>NOAA 原生日观测 · {unit} · 缺测日期不补零；完整记录可在数据管理核对。</p></>:<p className="monitor-empty">{selected?'所选变量暂无近期有效记录。':'地图、站点列表和明细表共享当前筛选。'}</p>}</div>}</>}
         {tab==='comparison' && <><div className="monitor-comparison-caption"><b>{network==='project'?(meta.kind==='固定背景'?'固定背景':year+' 年')+' · '+metric:'NOAA 同日观测'}</b>
           {network==='noaa' && <label>对比日期<select aria-label="NOAA 对比日期" value={compareAt} onChange={event=>setComparisonDate(event.target.value)}>
             {dates.map(date=><option key={date} value={date}>{date} · {observationsOnDate.get(date)}/{rows.length} 站</option>)}{!dates.length && <option value="">暂无共同日期</option>}
@@ -358,8 +377,18 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,onComp
           {selected && !calendar.length && <p>所选变量缺少有效日观测。</p>}
         </>)}
         {tab==='table' && <div className="monitor-table-scroll"><table><caption>{network==='project'?(meta.kind==='固定背景'?'固定背景':year+' 年')+' · '+metric:'各站最新有效值，观测日期可能不同'} · {activeIds.length?'表内显示筛选的 '+rows.length+' 站，CSV 仅含勾选的 '+activeIds.length+' 站':'CSV 包含当前全部筛选对象'}</caption><thead><tr><th>站名 / 站号</th><th>{metric}</th><th>单位</th><th>原生时间</th><th>来源</th><th>质量</th></tr></thead><tbody>{rows.map(row=><tr key={row.id}><td><button type="button" onClick={()=>choose(row.station)}>{row.station.name}</button><small>{row.id}</small></td><td>{fmt(row.value,digits)}</td><td>{row.unit}</td><td>{row.time}</td><td>{row.source}</td><td>{monitoringQualityNames[row.quality]}</td></tr>)}</tbody></table>{!rows.length && <p className="monitor-empty">当前筛选没有记录。</p>}</div>}
+        </div>
+      </section>
+    </div>
+    <details className="monitor-source-details">
+      <summary>资料与质量 · {project?'项目台账':'NOAA'} · {live.error?'连接中断':snapshot?'发布快照':'本机服务'} · 缺测 {unavailable} · 延迟或失败 {delayed}</summary>
+      <p>{project?layerCurrent?.source??selected?.source??(layerBusy?'正在读取来源':'来源暂不可用'):observations?.source??'NOAA GHCN Daily'} · {project?meta.note:selected?.detail}</p>
+      <p>{project?'地图按本期筛选站点数值着色，灰色表示缺测。项目位置不代表联网设备，等权站点均值不代表流域面积。勾选仅用于当前列表的评估与导出，证据区保留全部筛选对象。':status?.sources.find(s=>s.id==='ghcn')?.detail}</p>
+      <div className="monitor-sources">{status?.sources.filter(source=>['ghcn','forecast','sentinel2'].includes(source.id)).map(source=>
+        <span key={source.id}>{source.label} · {freshnessNames[source.state]}</span>)}{!status && <p>资料状态尚未读取。</p>}
+        <button type="button" onClick={onManage}>核对资料与管理数据</button>
       </div>
-    </section>
-    <footer className="monitor-footer"><span><Check size={14}/>来源、原生时间与缺测一同呈现</span><span>{locked?'浏览器锁定快照':snapshot?'静态快照，更新需重新发布':live.error?'来源时效待核对':'本机服务采集 · 最新版本跟随'} · EEI 保持现有经验模型口径</span></footer>
+      <footer className="monitor-footer">{locked?'浏览器锁定快照':snapshot?'静态快照，更新需重新发布':live.error?'来源时效待核对':'本机服务采集 · 最新版本跟随'} · EEI 沿用项目经验模型</footer>
+    </details>
   </section>
 }

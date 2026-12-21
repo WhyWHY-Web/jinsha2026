@@ -7,6 +7,9 @@
   font-variant-numeric:tabular-nums;letter-spacing:0;color:var(--ui-ink);
   accent-color:var(--ui-accent);caret-color:var(--ui-accent);
 }
+.research-workbench .workbench:has(.desk-title):not([data-scene=forecast]){
+  grid-template-rows:var(--shell-height) minmax(0,1fr)
+}
 .research-workbench .workbench:has(.desk-title) .masthead{
   padding-inline:var(--desk-gutter);background:#101d2b;border-bottom:1px solid var(--ui-line)
 }
@@ -21,10 +24,10 @@
 .research-workbench .workbench:has(.desk-title) .mast-actions .assistant-launch:hover{background:#205155;color:#d9fff9}
 .research-workbench .workbench .desk-title{
   display:flex;justify-content:space-between;align-items:center;gap:12px 24px;flex-wrap:wrap;
-  padding:0;margin:0 0 18px;border:0;background:none;min-width:0
+  padding:0;margin:0 0 14px;border:0;background:none;min-width:0
 }
 .research-workbench .workbench .desk-title h2{
-  margin:0;font:600 25px/1.35 "Segoe UI","Microsoft YaHei UI","PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:.015em;color:var(--ui-ink)
+  margin:0;font:600 23px/1.35 "Segoe UI","Microsoft YaHei UI","PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:.015em;color:var(--ui-ink)
 }
 .research-workbench .workbench .desk-title p{font-size:14px;line-height:1.55;color:var(--ui-muted);margin:5px 0 0}
 .research-workbench .desk-title :is(button,.button-label),.workbench button.desk-primary{
@@ -46,12 +49,24 @@
     transition:background-color .16s ease-out,border-color .16s ease-out,color .16s ease-out
   }
 }
+@media(max-width:1350px){
+  .research-workbench .workbench:has(.desk-title) .mast-actions>button:first-child{display:inline-flex}
+  .research-workbench .workbench:has(.desk-title) .mast-actions>button:first-child span{display:none}
+}
+@media(max-width:800px){
+  .research-workbench .workbench:has(.desk-title) .masthead{padding-inline:12px}
+  .research-workbench .workbench:has(.desk-title) .mast-actions button{padding-inline:6px}
+}
 @media(max-width:700px){
   .research-workbench .workbench:is([data-scene=overview],[data-scene=ecology],[data-scene=forecast],[data-scene=methods],[data-scene=results]){--desk-gutter:12px}
   .research-workbench .workbench .desk-title{margin-bottom:12px;gap:12px}
   .research-workbench .workbench .desk-title h2{font-size:21px}
   .research-workbench .workbench .desk-title p{font-size:13px}
   .research-workbench .workbench .desk-title :is(button,.button-label){min-height:42px;padding:8px;font-size:13px}
+}
+@media(max-width:440px){
+  .research-workbench .workbench:has(.desk-title) .mast-brand>svg{display:none}
+  .research-workbench .workbench:has(.desk-title) .mast-brand h1{font-size:clamp(12px,3.6vw,15px)}
 }
 .research-workbench:has(.desk-title) .agent-companion .agent-avatar{display:none}
 .research-workbench:has(.desk-title) .agent-companion .desk-assistant-icon{

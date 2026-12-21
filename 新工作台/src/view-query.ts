@@ -18,7 +18,7 @@ export type ViewQuery = {
   analysis:'current'|'change'|'sensitivity'; forecastBatch:string; forecastDay:string; forecastStation:string; run:string
   online:boolean; flat:boolean; model:boolean
   rseiMask:'common'|'annual'
-  workspaceView:'results'|'map'|'tools'
+  workspaceView:'chart'|'map'|'trend'|'stations'|'results'|'tools'
   stationIds?:string; region?:string; rseiCompareYear?:string
   dashboard?:DashboardView; stationEvidence?:boolean; dispatchEvent?:string
 }
@@ -98,7 +98,8 @@ export function readViewQuery(search = window.location.search, onlineDefault = t
       level:dashboardLevels.find(level=>level===q.get('boardLevel')) ?? '全部',
       ...(q.get('boardNdvi')==='history'?{ndvi:'history'}:q.get('boardNdvi')==='annual'?{ndvi:'annual'}:{})},
     stationEvidence:q.get('evidence')==='1',
-    workspaceView:q.get('view')==='map'?'map':q.get('view')==='tools'?'tools':'results',
+    workspaceView:q.get('evidence')==='1'?'results':
+      (['chart','map','trend','stations','results','tools'] as const).find(view=>view===q.get('view')) ?? (q.get('rsei')==='1'?'map':'chart'),
   }
 }
 
