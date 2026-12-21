@@ -18,6 +18,11 @@ export function InspectionQueue({report,station,onAudit,onAssessment}:{
   const [search,setSearch]=useState('')
   const [filter,setFilter]=useState('')
   const detail=useRef<HTMLDivElement>(null)
+  const [part,setPart]=useState<'flags'|'inputs'|'sources'>('flags')
+  function chooseStation(id:string){
+    choose(id)
+    detail.current?.scrollTo(0,0)
+  }
   if(!review||review.year===null)return <div className="research-notice">
     <p>台账基准未提供逐年输入核查。请选择研究年份生成复核清单。</p>
     <button type="button" onClick={()=>onAssessment('change')}>选择两期对照</button>
@@ -29,8 +34,8 @@ export function InspectionQueue({report,station,onAudit,onAssessment}:{
   return <section className="inspection-queue" aria-label="站点复核清单">
     <div className="inspection-index">
       <div className="inspection-caption">
-        <h3>{report.scope.name} · {review.before?review.before+' → ':''}{review.year}</h3>
-        <p>{review.records.length} 站参与核查，<strong>{review.flagged} 站有提示</strong>，{review.excluded.length} 站排除</p>
+        <h3>{report.scope.name} · <span>{review.before?review.before+' → ':''}{review.year}</span></h3>
+        <p>{review.records.length} 站参与核查，<strong>{review.flagged} 站有提示</strong>{review.excluded.length>0&&`，${review.excluded.length} 站排除`}</p>
       </div>
       <div className="inspection-filters">
         <label><Search size={16}/><input type="search" aria-label="检索核查站点" placeholder="站名或站号" value={search} onChange={e=>setSearch(e.target.value)}/></label>
@@ -39,13 +44,14 @@ export function InspectionQueue({report,station,onAudit,onAssessment}:{
           {codes.map(code=><option value={code} key={code}>{messages[code]??code}</option>)}
         </select>
       </div>
+      {rows.length>0&&<label className="inspection-select">核查对象
+        <select value={current.id} onChange={e=>chooseStation(e.target.value)}>
+          {rows.map(row=><option key={row.id} value={row.id}>{row.name} · {row.flags.length?row.flags.length+' 项提示':'未触发复核线'}</option>)}
+        </select>
+      </label>}
       <div className="inspection-rows">
-        {rows.map(row=><button type="button" key={row.id} aria-pressed={row.id===current.id} onClick={()=>{
-          choose(row.id)
-          detail.current?.scrollTo(0,0)
-          if(matchMedia('(max-width:800px)').matches)detail.current?.scrollIntoView({block:'start'})
-        }}>
-          <b>{row.name}</b><span>{[...new Set(row.flags.map(flag=>messages[flag.code]??flag.code))].join('、')||'未触发复核线'}</span>
+        {rows.map(row=><button type="button" key={row.id} aria-pressed={row.id===current.id} onClick={()=>chooseStation(row.id)}>
+          <b>{row.name}</b><span>{[...new Set(row.flags.map(flag=>messages[flag.code]??flag.code))].slice(0,2).join('、')||'未触发复核线'}</span>
           <small>{row.flags.length?row.flags.length+' 项':'—'}</small></button>)}
         {!rows.length&&<p role="status">没有符合条件的站点。<button type="button" onClick={()=>{setSearch('');setFilter('')}}>清除筛选</button></p>}
       </div>
@@ -54,11 +60,19 @@ export function InspectionQueue({report,station,onAudit,onAssessment}:{
     </div>
     <div className="inspection-detail" ref={detail}>
       {current?<><div className="inspection-next">
-        <span>原始输入与旁证</span>
-        {[current.earlier,current.current].map(r=>r&&<button type="button" key={r.year} onClick={()=>onAudit({id:current.id,year:r.year})}>{r.year} 年气候台账</button>)}
+        <h3 aria-live="polite">{current.name}<small>{current.id}</small></h3>
+        <select aria-label="打开气候台账" value="" onChange={event=>onAudit({id:current.id,year:Number(event.target.value)})}>
+          <option value="" disabled>气候台账</option>
+          {[current.earlier,current.current].map(r=>r&&<option key={r.year} value={r.year}>{r.year} 年气候台账</option>)}
+        </select>
       </div>
-      <StationCheck key={current.id} record={current} rainSha256={review.rainSha256}/></>:<h3>请从清单选取有记录的站点</h3>}
+      <nav className="inspection-tabs" aria-label="本站复核内容">
+        {([['flags','复核提示 '+current.flags.length],['inputs','输入对照'],['sources','来源与判据']] as const).map(([id,label])=>
+          <button key={id} type="button" aria-pressed={part===id} onClick={()=>setPart(id)}>{label}</button>)}
+      </nav>
+      <StationCheck key={current.id} record={current} rainSha256={review.rainSha256} part={part} labels={messages}/>
+      {part==='sources'&&<p className="inspection-note">{review.note}</p>}
+      {part==='flags'&&<p className="inspection-note">提示用于确定复核次序，不能直接判定数据错误。</p>}</>:<h3>请从清单选取有记录的站点</h3>}
     </div>
-    <p className="inspection-note">{review.note} 提示用于确定复核次序，不能直接判定数据错误。</p>
   </section>
 }

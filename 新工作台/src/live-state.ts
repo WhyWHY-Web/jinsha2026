@@ -1,4 +1,4 @@
-import { useEffect,useState } from 'react'
+import { useEffect,useRef,useState } from 'react'
 import type { ForecastSnapshot,LiveStatus,SourceStatus } from '../server/live-types'
 export type ForecastReply={snapshot:ForecastSnapshot|null;usable:boolean;sourceStatus?:SourceStatus}
 export const freshnessNames:Record<SourceStatus['state'],string>={fresh:'最新可用',delayed:'源端延迟 / 已过期',failed:'采集失败',invalid:'质量未通过',missing:'尚无资料',archive:'历史背景',offline:'离线快照'}
@@ -12,18 +12,26 @@ export function isPublishedSnapshot(status:LiveStatus|null) {
 
 /** Retry failed reads on reconnect, never refresh a locked or inactive view. */
 export function useReadRetry(retryWhenOnline:boolean) {
-  const [attempt,setAttempt]=useState(0)
+  const [attempt,setAttempt]=useState(0),nextProbe=useRef(0)
   useEffect(()=>{
     if(!retryWhenOnline)return
     const retry=()=>setAttempt(n=>n+1)
+    // A page opened from cache can report online during a transport outage.
+    // Probe once soon, then at most every 30s if no online event arrives.
+    const timer=window.setTimeout(()=>{
+      if(document.hidden||!navigator.onLine)return
+      nextProbe.current=Date.now()+30_000
+      retry()
+    },Math.max(5000,nextProbe.current-Date.now()))
     window.addEventListener('online',retry)
-    return ()=>window.removeEventListener('online',retry)
-  },[retryWhenOnline])
+    return ()=>{window.clearTimeout(timer);window.removeEventListener('online',retry)}
+  },[retryWhenOnline,attempt])
   return [attempt,()=>setAttempt(n=>n+1)] as const
 }
 
 export function useLiveStatus() {
-  const [status,setStatus]=useState<LiveStatus|null>(null),[error,setError]=useState(''),[version,setVersion]=useState(0)
+  const [status,setStatus]=useState<LiveStatus|null>(null),[error,setError]=useState('')
+  const [version,refresh]=useReadRetry(!!error)
   const [checkedAt,setCheckedAt]=useState(0)
   useEffect(()=>{
     let pending:AbortController|undefined
@@ -41,13 +49,11 @@ export function useLiveStatus() {
     const visible=()=>{if(!document.hidden)void load()}
     void load();const timer=window.setInterval(()=>void load(),30_000)
     document.addEventListener('visibilitychange',visible)
-    window.addEventListener('online',visible)
     return ()=>{
       pending?.abort()
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange',visible)
-      window.removeEventListener('online',visible)
     }
   },[version])
-  return {status,error,checkedAt,refresh:()=>setVersion(v=>v+1)}
+  return {status,error,checkedAt,refresh}
 }

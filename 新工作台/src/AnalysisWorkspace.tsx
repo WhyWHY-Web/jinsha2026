@@ -41,7 +41,8 @@ export function AnalysisWorkspace({tasks,context,summary,stations,trend,setup,re
 
   function closeInspector() {
     onView(canvas)
-    panelTrigger.current?.focus()
+    // Wait for React to remove inert from the trigger on narrow screens.
+    requestAnimationFrame(()=>panelTrigger.current?.focus({preventScroll:true}))
   }
   useDialogFocus(inspector,modal,closeInspector)
 
@@ -59,18 +60,15 @@ export function AnalysisWorkspace({tasks,context,summary,stations,trend,setup,re
 
   return <section className="analysis-workspace" aria-label="生态评估工作区">
     <header className="desk-title" inert={modal}>
-      <h2>{forecasting?'气象驱动预报':'站点生态评估'}</h2>
+      <div className="analysis-task-rail">{tasks}</div>
+      <div className="analysis-conditions">{context}</div>
       <div className="analysis-deliver">
-        <button type="button" onClick={()=>conditions.current?.showModal()}><Settings2 size={15}/>高级条件</button>
-        <button type="button" disabled={pending || !canSave} onClick={()=>onExport('pdf')}><Download size={15}/>PDF 简报</button>
+        <button type="button" aria-label="高级条件" title="高级条件" onClick={()=>conditions.current?.showModal()}><Settings2 size={16}/><span>高级条件</span></button>
+        <button type="button" aria-label="PDF 简报" title="下载 PDF 简报" disabled={pending || !canSave} onClick={()=>onExport('pdf')}><Download size={16}/><span>PDF 简报</span></button>
         {!saved?<button type="button" className="desk-primary" disabled={!canSave} onClick={onSave}><Save size={15}/>保存成果</button>:
-          <button type="button" className="desk-primary" onClick={onResults}>查看已保存成果</button>}
+          <button type="button" className="desk-primary" aria-label="查看已保存成果" onClick={onResults}>查看<span>已保存</span>成果</button>}
       </div>
     </header>
-    <div className="analysis-context-bar" inert={modal}>
-      <nav className="analysis-task-rail" aria-label="分析任务">{tasks}</nav>
-      <div className="analysis-conditions">{context}</div>
-    </div>
     <div className={'analysis-body'+(panel?'':' inspector-collapsed')}>
       <div className="analysis-main" inert={modal} data-view={canvas}>
         <nav className="output-navigation" aria-label="本次分析的结果视图">

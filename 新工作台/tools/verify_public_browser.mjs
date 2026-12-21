@@ -1,3 +1,4 @@
+import {checkWorkbench} from './check_workbench_browser.mjs'
 import {mint} from '../src/study-charts.ts'
 import {checkRecovery} from './check_recovery_browser.mjs'
 import assert from 'node:assert/strict'
@@ -153,6 +154,7 @@ try {
   page=attach(await context.newPage())
   await open(page,'')
   await page.locator('.meeting').waitFor()
+  await page.locator('.mt-head .rg-nav summary').click()
   await page.getByRole('button',{name:'历年变化',exact:true}).click()
   await page.locator('.yr-spark').first().waitFor()
   await page.locator('.yr-support').filter({hasText:/7\s*\/\s*27/}).waitFor()
@@ -201,7 +203,7 @@ try {
     assert.equal(await page.locator('.summary-mode').innerText(),'发布快照')
     assert.doesNotMatch(await page.locator('.data-management').innerText(),/读取中|采集由本机|正在读取资料运行方式|最后已取得/)
     assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('/live/observations.json'))),false)
-    await page.getByRole('button',{name:/采集记录/}).first().click()
+    await page.getByLabel('其他数据管理工作').selectOption('history')
     await page.getByText('暂时无法核对采集记录。').waitFor()
     assert.doesNotMatch(await page.locator('.data-management').innerText(),/采集时间轴 · 0 次|暂无采集事件/)
     await page.getByRole('button',{name:'气象观测',exact:true}).click()
@@ -306,7 +308,9 @@ try {
   const expectedEei=concurrentReport.summary.means.eei.toLocaleString('zh-CN',{maximumFractionDigits:2})
   await summary.getByText('EEI 等权均值 '+expectedEei+' 分').waitFor()
   assert.equal(concurrentReport.stations[0].inputs.temp,winner.value)
-  page=observer;await shot('cross-tab-assessment');page=await context.pages().find(target=>target!==observer && target!==contender)
+  const original=page
+  await observer.bringToFront()
+  page=observer;await shot('cross-tab-assessment');page=original
   await contender.close();await observer.close()
   report.checks.push('Two real tabs racing at the same revision produce one commit and one 409. BroadcastChannel refreshes a third tab’s rendered assessment without reload.')
 
@@ -316,6 +320,7 @@ try {
   await page.getByRole('button',{name:'保存成果',exact:true}).click()
   await page.getByRole('status').filter({hasText:'成果已保存'}).waitFor()
   await open(page,'scene=results')
+  await page.locator('.archive-options summary').click()
   const evidenceDownload=page.waitForEvent('download')
   await page.getByRole('button',{name:'完整证据 JSON',exact:true}).click()
   const evidence=JSON.parse(await readFile(await(await evidenceDownload).path(),'utf8'))
@@ -595,6 +600,7 @@ try {
   const resetEvidence=JSON.parse(await readFile(await(await resetDownload).path(),'utf8'))
   assert.equal(resetEvidence.inputs.length,20)
   assert.equal(resetEvidence.replay.count,11)
+  await checkWorkbench(clean,report.origin)
   await isolated.close()
   report.recovery=await checkRecovery(browser,report.origin,output,{snapshot:true,isolated:true})
   assert.deepEqual(report.staticApiRequests,[],'No browser API call may depend on the stopped Node service or a static-host API fallback')

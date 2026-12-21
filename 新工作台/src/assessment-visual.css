@@ -55,8 +55,7 @@
   :is(.analysis-workspace,.handoff-preview) .assessment-plot-scroll th:first-child{position:sticky;left:0;background:var(--ui-paper);z-index:1}
   :is(.analysis-workspace,.handoff-preview) .assessment-plot-scroll thead th:first-child{z-index:2}
   :is(.analysis-workspace,.handoff-preview) .pair-check{display:block;margin:0}
-}
-@media(max-width:700px){
+  :is(.analysis-workspace,.handoff-preview) .eei-bar-note{display:none}
   :is(.analysis-workspace,.handoff-preview) .assessment-plot-scroll table:is([aria-label="两期共同站点对照"],[aria-label="年度站点排序"]){min-width:0}
   :is(.analysis-workspace,.handoff-preview) .assessment-plot-scroll table:is([aria-label="两期共同站点对照"],[aria-label="年度站点排序"]) tr>:nth-child(3){display:none}
 }

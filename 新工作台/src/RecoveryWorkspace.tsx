@@ -160,7 +160,9 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
   const visible=useMemo(()=>rows?selectCells(rows,view.filter):[],[rows,view.filter])
   const totals=useMemo(()=>summarize(visible),[visible])
   const selected=useMemo(()=>visible.find(c=>c.id===view.cell)??firstEvidenceCell(visible),[visible,view.cell])
-  const frame=info?Math.max(0,Math.min(info.frames.length-1,view.frame??(meeting?info.frames.length-1:info.frames.map(p=>p.phase).lastIndexOf('event')))):0
+  const firstStep=selected?.confirm??selected?.lastValid??selected?.followed
+  const initialFrame=meeting?(firstStep?info?.frames.findIndex(p=>p.step===firstStep):-1):info?.frames.map(p=>p.phase).lastIndexOf('event')
+  const frame=info?Math.max(0,Math.min(info.frames.length-1,view.frame??(initialFrame!=null&&initialFrame>=0?initialFrame:info.frames.length-1))):0
   const meta=catalog?.areas.find(a=>a.area===info?.spec.area)
   const stale=catalog&&info&&(meta?.version!==info.spec.version||catalog.algorithm!==info.algorithm||
     rows&&rows.length!==info.totals.included)
@@ -231,16 +233,19 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
   const navigation=<nav aria-label="森林研究导航" className="rg-nav">
       <details ref={destination} onKeyDown={e=>{if(e.key==='Escape'){destination.current!.open=false;destination.current?.querySelector('summary')?.focus()}}}
         onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false}}>
-        <summary><Trees/>{years?'生态研究':'研究工具'}<ChevronDown/></summary>
-        <div><button data-scene-target="annual" onClick={annual}>年度选站研究</button><button data-scene-target="board" onClick={()=>onExit('map')}>站点地图</button>
+        <summary aria-label={years?'生态研究':'研究工具'}><Trees/>{years?'生态研究':<><span className="mt-menu-prefix">研究</span>工具</>}<ChevronDown/></summary>
+        <div>
+          {meeting&&tabs.filter(([id])=>id!=='meeting').map(([id,label,Icon])=>
+            <button key={id} data-scene-target={id} onClick={()=>jump(id)}><Icon/>{label}</button>)}
+          <button data-scene-target="annual" onClick={annual}>年度选站研究</button><button data-scene-target="board" onClick={()=>onExit('map')}>站点地图</button>
           <button data-scene-target="board" onClick={()=>onExit('charts')}>图表大屏</button><button data-scene-target="methods" onClick={()=>onData('algorithms')}>算法与模型</button></div>
       </details>
-      <select className="rg-tab-select" aria-label="研究页面" value={view.page} onChange={e=>jump(e.target.value as StudyView['page'])}>
+      {!meeting&&<><select className="rg-tab-select" aria-label="研究页面" value={view.page} onChange={e=>jump(e.target.value as StudyView['page'])}>
         {tabs.map(([id,label])=><option key={id} value={id}>{label}</option>)}
       </select>
-      <div className="rg-tabs">{tabs.filter(([page])=>!meeting||page==='years'||page==='map').map(([page,label,Icon])=><button key={page} data-scene-target={page} aria-current={view.page===page?'page':undefined} onClick={()=>jump(page)}>
+      <div className="rg-tabs">{tabs.map(([page,label,Icon])=><button key={page} data-scene-target={page} aria-current={view.page===page?'page':undefined} onClick={()=>jump(page)}>
         <Icon/>{label}</button>)}</div>
-      <button className="rg-annual" data-scene-target="annual" onClick={annual} title={years?'在全流域选站，保留关注站点和年份':'年度选站研究'}><PanelTop/>年度选站</button>
+      <button className="rg-annual" data-scene-target="annual" onClick={annual} title={years?'在全流域选站，保留关注站点和年份':'年度选站研究'}><PanelTop/>年度选站</button></>}
     </nav>
   return <section className="rg-shell" data-page={view.page} aria-label="森林恢复研究台">
     {(!meeting||!context)&&navigation}

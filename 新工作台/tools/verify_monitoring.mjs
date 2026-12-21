@@ -17,6 +17,12 @@ const project={id:'project',name:'项目点',lon:100,lat:28,elevation:1000,type:
 assert.equal(projectRow(project,{},2025).value,null,'NDVI 缺测不补零')
 assert.equal(projectRow(project,{project:0},2025).quality,'archive')
 assert.equal(projectRow(project,{project:0},2025).time,'2025 年')
+assert.equal(readMonitoringQuery('',[2025],[]).tab,'map')
+for(const tab of ['map','trend','comparison','coverage','table']){
+  const state=readMonitoringQuery('?monitorTab='+tab,[2025],[])
+  assert.equal(state.tab,tab)
+  assert.equal(readMonitoringQuery(writeMonitoringQuery(state,new URL('https://example.org/')).search,[2025],[]).tab,tab)
+}
 const view=readMonitoringQuery('?monitorNetwork=noaa&monitorElement=PRCP&monitorYear=2020&monitorTab=table&monitorBbox=98,26,103,31&monitorStation=noaa:TEST',[2020,2025],['测试'])
 assert.deepEqual(readMonitoringQuery(writeMonitoringQuery(view,new URL('https://example.org/?scene=overview')).search,[2020,2025],['测试']),view)
 assert.equal(readMonitoringQuery('?monitorBbox=999,0,1000,3&monitorYear=NaN&monitorZone=unknown',[2020,2025],['测试']).bbox,'')

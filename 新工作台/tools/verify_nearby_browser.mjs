@@ -1,3 +1,4 @@
+import {checkWorkbench} from './check_workbench_browser.mjs'
 import {checkRecovery} from './check_recovery_browser.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -257,6 +258,7 @@ try {
   report.checks.push('390 px bottom panel, input and minimize control stay accessible')
   report.improvements=await checkImprovements(page,origin,output)
   report.remoteContext=await checkRemoteContext(page,origin,output)
+  await checkWorkbench(page,origin)
   report.recovery=await checkRecovery(browser,origin,output,{isolated:!!child,inject:true})
   assert.deepEqual(errors,[],'No browser runtime exceptions')
   await context.close()

@@ -23,6 +23,13 @@ assert.equal(readViewQuery('?scene=bad&year=NaN').scene,'dashboard')
 assert.equal(readViewQuery('').scene,'dashboard')
 for(const scene of ['dashboard','overview','ecology','methods','results'])assert.equal(readViewQuery('?scene='+scene).scene,scene)
 for(const scene of ['scenario','plan'])assert.equal(readViewQuery('?scene='+scene).scene,'dashboard')
+assert.equal(readViewQuery('?scene=ecology').workspaceView,'chart')
+assert.equal(readViewQuery('?scene=ecology&evidence=1&view=chart').workspaceView,'results')
+for(const view of ['chart','trend','map','stations','results','tools']){
+  const before=readViewQuery('?scene=ecology&view='+view)
+  assert.equal(before.workspaceView,view)
+  assert.equal(readViewQuery(writeViewQuery(before,new URL('https://example.org/')).search).workspaceView,view)
+}
 const conditions=readViewQuery('?scene=ecology&scope=bbox&bbox=98,26,103,31&year=2025&compareYear=2020&scenario=restoration&analysis=sensitivity&view=map&mask=annual&batch='+ 'a'.repeat(24)+'&run='+ 'b'.repeat(64))
 assert.deepEqual(readViewQuery(writeViewQuery(conditions,new URL('https://example.org/')).search),conditions)
 assert.equal(conditions.bbox,'98,26,103,31')

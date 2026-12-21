@@ -112,7 +112,7 @@ export function writeViewQuery(view:ViewQuery, url = new URL(window.location.hre
   q.set('scene',view.scene)
   if(view.scene==='dispatch' && view.dispatchEvent)q.set('dispatchEvent',view.dispatchEvent)
   else q.delete('dispatchEvent')
-  if(view.scene!=='methods')q.delete('climateAudit')
+  if(view.scene!=='methods'){q.delete('climateAudit');q.delete('sourceView')}
   if (view.station) q.set('station',view.station); else q.delete('station')
   q.set('year',view.year !== null ? String(view.year) : 'baseline')
   q.set('metric',view.metric)

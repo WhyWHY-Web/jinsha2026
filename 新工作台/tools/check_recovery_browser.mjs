@@ -81,7 +81,11 @@ export async function checkRecovery(browser,origin,output,{snapshot=false,isolat
   const tab=async(name,id)=>{
     const select=root.locator('.rg-tab-select')
     if(await select.isVisible())await select.selectOption(id)
-    else await button(root.locator('.rg-tabs'),name).click()
+    else if(await root.locator('.mt-head .rg-nav').isVisible()){
+      const nav=root.locator('.mt-head .rg-nav')
+      await nav.locator('summary').click()
+      await button(nav,name).click()
+    }else await button(root.locator('.rg-tabs'),name).click()
   }
   const step=async(name,fn)=>{
     report.last=name
@@ -305,6 +309,7 @@ export async function checkRecovery(browser,origin,output,{snapshot=false,isolat
         await button(root,'保存到成果中心').click()
         await root.getByText(/已保存只读副本/).waitFor()
         await use('scene=results')
+        await page.locator('#saved-library .library-filters summary').click()
         await page.getByRole('combobox',{name:'筛选成果任务'}).selectOption('recovery')
         await page.getByText('完整性校验通过',{exact:true}).waitFor()
         await page.getByText('数据与算法均匹配。',{exact:true}).waitFor()
@@ -418,6 +423,10 @@ export async function checkRecovery(browser,origin,output,{snapshot=false,isolat
         assert.ok(!JSON.stringify(await read(page,base+'/export')).includes('browser-check-private'))
       }
       await use('scene=methods&dataTab=sources')
+      await page.getByRole('button',{name:'来源与更新',exact:true}).click()
+      await page.getByRole('table',{name:'森林恢复样区校验'}).waitFor()
+      assert.equal(new URL(page.url()).searchParams.get('sourceView'),'ledger')
+      await page.reload({waitUntil:'domcontentloaded'})
       await page.getByRole('table',{name:'森林恢复样区校验'}).waitFor()
       await page.getByText(/岗拖南侧 · 事前林地 0/).waitFor()
       await use(selectedQuery+'&runId='+'0'.repeat(32))

@@ -12,33 +12,39 @@ const evidenceRows:[string,(p:Period)=>number|null,number?][]=[
   ['邻近 CHIRPS mm',p=>p.chirps],['遥感 NDVI',p=>p.ndvi,4],['同源 EVI',p=>p.evi,4],
   ['EEI 经验分',p=>p.eei,4],['换源 EEI',p=>p.ledgerEei,4],['风险敏感性',p=>p.risk,4],['换源敏感性',p=>p.ledgerRisk,4]
 ]
-export function StationCheck({record:r,rainSha256}:{record:StationReview;rainSha256?:string|null}){
+export function StationCheck({record:r,rainSha256,part,labels}:{
+  record:StationReview;rainSha256?:string|null;part?:'flags'|'inputs'|'sources';labels?:Record<string,string>
+}){
   const {current:a,earlier:b,rainCell}=r
   return <section className="ar-check" aria-label={r.name+'的输入核查'}>
-    <div className="ar-title">{r.flags.length?<TriangleAlert/>:<ClipboardList/>}
+    {!part&&<div className="ar-title">{r.flags.length?<TriangleAlert/>:<ClipboardList/>}
       <strong>{r.name} · {r.flags.length?'需复核 '+r.flags.length+' 项':'未触发项目复核线'}</strong>
-    </div>
-    {!!r.flags.length&&<ul>{r.flags.map(f=><li key={f.code+f.message}>{f.message}</li>)}</ul>}
-    <table aria-label="气候档案、邻近采样与换源比较">
+    </div>}
+    {(!part||part==='flags')&&!!r.flags.length&&<ul>{r.flags.map(f=>
+      <li key={f.code+f.message}>{labels&&<span>{labels[f.code]??f.code}</span>}{f.message}</li>)}</ul>}
+    {part==='flags'&&!r.flags.length&&<p>未触发项目复核线。可切换到输入对照，逐项核查观测值。</p>}
+    {(!part||part==='inputs')&&<table aria-label="气候档案、邻近采样与换源比较">
       <thead><tr><th>核查项</th>{b&&<th>{b.year}</th>}<th>{a.year}</th>{b&&<th>变化</th>}</tr></thead>
       <tbody>{evidenceRows.map(([label,read,digits])=>{
         const x=read(a),y=b?read(b):null,d=x!==null&&y!==null?x-y:null
         return <tr key={label}><th scope="row">{label}</th>{b&&<td>{fmt(y,digits)}</td>}<td>{fmt(x,digits)}</td>
           {b&&<td>{d===null?'—':(d>0?'+':'')+fmt(d,digits)}</td>}</tr>
       })}</tbody>
-    </table>
+    </table>}
+    {(!part||part==='sources')&&<>
     {[b,a].map((p,i)=>p&&<p key={i}>{p.year} 年 · 采用等级 {p.grade??'缺测'} · 换源等级 {p.ledgerGrade??'缺测'}{p.gradeFlip?'，分级对来源敏感':''}。
       月表 {p.monthly.months} 个不同月份 / {p.monthly.rows} 行，月年汇总{p.monthly.ok?'相符':'待查'}。
       月表站高 {fmt(p.monthly.stationM)} m，格点 {fmt(p.monthly.gridM)} m，登记 {fmt(r.elevation)} m。
       月温订正算术最大残差 {fmt(p.monthly.lapseError,4)} ℃。{p.manual?'采用了人工修订。':''}</p>)}
     <p>{rainCell?'最近 CHIRPS 采样点 '+rainCell.id+'，距登记位置 '+fmt(rainCell.km,2)+' km。邻近站可共用一个采样点。':'缺少 CHIRPS 旁证。'}
       换源仅替换未人工修订的气象输入，保留原情景和固定背景。</p>
-    <details><summary>核查条件与局限</summary>
+    <details open={part==='sources'||undefined}><summary>核查条件与局限</summary>
       {Object.entries(assessmentChecks).map(([k,s])=><p key={k}>{s}</p>)}
       {r.unusual&&<p>同跨度独立于本次两端的可用差值对数与标准化偏差。{Object.entries(r.unusual).map(([key,u])=>
         <span key={key}>{key==='ndvi'?'绿度':key==='precip'?'降水':'气温'} {u.n} 对，{u.z===null?'不判定':'z = '+fmt(u.z)}。 </span>)}</p>}
       {rainSha256&&<p>CHIRPS 源档案 SHA-256 <code>{rainSha256}</code></p>}
     </details>
+    </>}
   </section>
 }
 

@@ -1,17 +1,21 @@
 
 .research-workbench .analysis-workspace{
-  grid-template-rows:auto auto minmax(0,1fr);padding:clamp(12px,1.9vh,26px) var(--desk-gutter) 16px;background:var(--ui-ground);color:var(--ui-ink);color-scheme:dark
+  grid-template-rows:auto minmax(0,1fr);padding:clamp(12px,1.9vh,26px) var(--desk-gutter) 16px;background:var(--ui-ground);color:var(--ui-ink);color-scheme:dark
 }
-.analysis-workspace .analysis-context-bar{
-  padding:0 0 10px;gap:9px;background:none;border-color:var(--ui-line)
+.research-workbench .workbench .analysis-workspace .desk-title{
+  padding-bottom:14px;margin:0;gap:10px 22px;border-bottom:1px solid var(--ui-line)
 }
 .analysis-workspace .analysis-task-rail{border:0;background:none;padding:0;flex:0 1 auto;overflow:visible}
-.analysis-workspace .analysis-task-rail .task-actions{flex-direction:row;flex-wrap:wrap;gap:2px}
-.analysis-workspace .analysis-task-rail .task-actions button{min-height:36px;display:block;padding:7px 13px;color:var(--ui-muted)}
-.analysis-workspace .analysis-task-rail .task-actions b{font-size:14px;font-weight:500}
-.analysis-workspace .analysis-task-rail .task-actions button[aria-pressed=true]{box-shadow:none;border-color:transparent}
-.analysis-workspace .analysis-task-rail .task-actions button small{display:none}
-.analysis-workspace .analysis-conditions select{max-width:198px;min-width:76px;font-size:14px;padding:6px 9px;min-height:36px}
+.analysis-workspace .ecology-tasks{display:flex;flex-wrap:wrap;align-items:center}
+.analysis-workspace .ecology-tasks select{
+  min-height:42px;line-height:1.4;font-family:inherit;font-size:21px;font-weight:600;padding:0 8px 0 0;
+  color:var(--ui-ink);background-color:transparent;border:none;cursor:pointer
+}
+.analysis-workspace .ecology-tasks select:hover{color:var(--ui-accent)}
+.analysis-workspace .ecology-tasks option{color:var(--ui-ink);background:var(--ui-paper);font-size:15px}
+.analysis-workspace .analysis-conditions{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin-right:auto}
+.analysis-workspace .analysis-conditions label{display:inline-flex;align-items:center;gap:7px;color:var(--ui-muted);font-size:13px}
+.analysis-workspace .analysis-conditions select{color:var(--ui-ink);background:var(--ui-paper);border:1px solid var(--ui-line);border-radius:6px;max-width:198px;min-width:76px;font-size:14px;padding:6px 9px;min-height:36px}
 .research-workbench .analysis-workspace .analysis-body{
   grid-template-columns:minmax(0,1fr) clamp(350px,29vw,540px);gap:clamp(12px,1.4vw,26px);padding:12px 0 0;min-height:0
 }
@@ -67,23 +71,28 @@
 @media(max-width:1099px){
   .research-workbench .analysis-workspace .analysis-body{grid-template-columns:minmax(0,1fr)}
 }
+@media(max-width:1050px){
+  .analysis-workspace .analysis-deliver button:not(.desk-primary) span{display:none}
+}
 @media(max-width:700px){
   .research-workbench .analysis-workspace{display:block;overflow:auto}
-  .analysis-workspace .analysis-context-bar{gap:6px}
-  .analysis-workspace .analysis-task-rail{width:100%}
-  .analysis-workspace .analysis-deliver{width:100%;justify-content:space-between;gap:4px}
-  .analysis-workspace .analysis-deliver button{flex:auto}
-  .analysis-workspace .analysis-conditions{width:100%}
+  .research-workbench .workbench .analysis-workspace .desk-title{gap:4px}
+  .analysis-workspace .analysis-deliver{width:auto;gap:4px}
+  .analysis-workspace .analysis-deliver button{min-width:42px}
+  .analysis-workspace .analysis-deliver span{display:none}
+  .analysis-workspace .analysis-conditions{order:3;width:100%}
+  .analysis-workspace .ecology-tasks select{font-size:18px}
   .analysis-workspace .output-navigation{justify-content:flex-start}
   .analysis-workspace .canvas-navigation{width:100%}
   .analysis-workspace .canvas-navigation button{flex:1}
   .analysis-workspace .analysis-trend{padding:10px}
   .analysis-workspace .analysis-trend .annual-trend{height:220px}
   .analysis-workspace .analysis-followup{margin-bottom:8px}
-  .analysis-workspace .analysis-task-rail .task-actions button{white-space:nowrap;padding:8px 3px;min-height:42px}
-  .analysis-workspace .analysis-task-rail .task-actions b{font-size:13px}
-  .analysis-workspace .analysis-conditions{gap:8px 12px}
-  .analysis-workspace .analysis-conditions select{max-width:140px;padding:6px;font-size:13px}
+  .analysis-workspace .analysis-conditions{gap:6px 10px}
+  .analysis-workspace .analysis-conditions select{max-width:150px;padding:6px;font-size:13px;min-height:40px}
+  .analysis-workspace .analysis-conditions:has(label:nth-of-type(3)) label{flex-direction:column;align-items:stretch;gap:3px;min-width:0;flex:1 1 65px}
+  .analysis-workspace .analysis-conditions:has(label:nth-of-type(3)) label:first-of-type{flex-grow:3}
+  .analysis-workspace .analysis-conditions:has(label:nth-of-type(3)) select{width:100%;max-width:100%}
   .analysis-workspace .analysis-main{overflow:visible;min-height:0}
   .analysis-workspace .analysis-main[data-view=map]>.analysis-map-view{min-height:400px}
   .analysis-workspace .analysis-main .workspace-summary strong{font-size:15px}
@@ -93,4 +102,10 @@
   .analysis-workspace .assessment-visual .assessment-plot-scroll{max-height:none}
   .analysis-workspace .analysis-main .workspace-summary{display:grid;gap:2px}
   .analysis-workspace .analysis-inspector.inspector-open{position:fixed;inset:8px}
+}
+
+@media(max-width:369px){
+  .analysis-workspace .ecology-tasks select{font-size:16px}
+  .analysis-workspace .analysis-conditions label:first-of-type select{max-width:120px}
+  .analysis-workspace .analysis-deliver .desk-primary svg{display:none}
 }

@@ -531,10 +531,13 @@ export default function App() {
     if(!result.ok)throw new Error('资料检查未能提交，请重试')
     live.refresh()
   }
-  function openData(tab:AgentAction['tab']='sources',climate=false) {
+  function openData(target:AgentAction['tab']|'ledger'='sources',climate=false) {
+    const tab=target==='ledger'?'sources':target
     setManagementTab(tab);changeScene('methods')
     const url=new URL(window.location.href)
     url.searchParams.set('dataTab',tab)
+    if(target==='ledger')url.searchParams.set('sourceView','ledger')
+    else url.searchParams.delete('sourceView')
     if(climate)url.searchParams.set('climateAudit','1')
     else url.searchParams.delete('climateAudit')
     window.history.replaceState(window.history.state,'',url)
@@ -703,20 +706,26 @@ export default function App() {
         setPairMetric(action.metric??'eei')
         setOpenStationEvidence(false)
       }
-      if(side==='assistant'){changeScene('ecology');setWorkspaceView(action.type==='showAssessment'?'chart':'map')}
+      if(side==='assistant'){changeScene('ecology');setOpenStationEvidence(false);setWorkspaceView('map')}
     }}/>
   const forecastPane=(side:'setup'|'results'|'right'|'summary')=><ForecastPane side={side} ecology={ecology} stations={data?.stations ?? []} reply={forecast?.data?{...forecast.data,sourceStatus:forecastSource ?? forecast.data.sourceStatus}:null} error={forecast?.error ?? false}
     day={forecastDay} onDay={setForecastDay} scoped={forecastScoped} analysis={forecastAnalysis} usable={forecastView} fresh={forecastValid} onStation={setForecastStation}
     onScope={scope=>{ecology.setScope(scope);setSelectedId(scope.startsWith('station:')?scope.slice(8):null)}} onSave={()=>void saveCurrent()} onEvidence={()=>void downloadForecastEvidence()}
     locked={Boolean(forecastBatch)} onLock={()=>{if(forecastSnapshot)setForecastBatch(forecastSnapshot.id)}} onLatest={()=>{setForecastBatch('');setForecastDay('');setForecastVersion(v=>v+1);live.refresh()}}/>
   const ecologicalTasks=<div className="ecology-tasks">
-    <div className="task-actions" aria-label="生态评估内的分析任务">{(['current','change','future','sensitivity'] as const).map(task=><button key={task} type="button" aria-pressed={task==='future'?future:eco && analysis===task} onClick={()=>{
+    <select aria-label="分析任务" value={future?'future':analysis} onChange={event=>{
+      const task=event.target.value as typeof analysis|'future'
       if(task==='future')changeScene('forecast')
       else {changeScene('ecology');setAnalysis(task);if(task==='change'){ecology.setScenario('baseline');if(!ecology.compareYear||ecology.compareYear===ecology.year)ecology.setCompareYear(String(Number(ecology.year)>studyWindow.from?Number(ecology.year)-1:ecology.year?studyWindow.to:studyWindow.to-1));if(!ecology.year)ecology.setYear('2025')}
         if(task==='current'){ecology.setCompareYear('');ecology.setScenario('baseline')}
         if(task==='sensitivity'){ecology.setCompareYear('');if(ecology.scenario==='baseline')ecology.setScenario('restoration')}}
       setOpenStationEvidence(false);setWorkspaceView('chart')
-    }}><b>{{current:'年度状态',change:'两期变化',future:'未来七天',sensitivity:'情景敏感性'}[task]}</b><small>{{current:'看综合分与站点等级',change:'比较同一批站点的变化',future:'查有效期内的气象驱动',sensitivity:'检验输入变化的影响'}[task]}</small></button>)}</div>
+    }}>
+      <option value="current">年度状态</option>
+      <option value="change">两期变化</option>
+      <option value="future">未来七天</option>
+      <option value="sensitivity">情景敏感性</option>
+    </select>
     {eco && expectedRun && ecology.report && ecology.report.run.sha256!==expectedRun && <p className="run-mismatch" role="alert">原运行与当前输入不一致，请导入原证据 JSON 核对。当前结果保留独立运行号。</p>}
   </div>
 
@@ -774,7 +783,7 @@ export default function App() {
           annualAssessment(null,end,scope)
           ecology.setCompareYear(String(base));setAnalysis('change');setPairMetric(indicator)
         }} online={onlineImagery} onOnline={setOnlineImagery}
-        onManage={()=>openData('sources')}/></Suspense>}
+        onManage={()=>openData('ledger')}/></Suspense>}
       {analysisWorkspace && <Suspense fallback={<p className="stage-message">正在准备生态研究工作区</p>}><AnalysisWorkspace compact={compact} tasks={ecologicalTasks}
         context={<>
           {eco && selected && ecology.year && <button type="button" onClick={()=>openYears(selected.id,Number(ecology.year),undefined,Number(ecology.compareYear))}>

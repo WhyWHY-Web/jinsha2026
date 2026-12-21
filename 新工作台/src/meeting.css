@@ -22,24 +22,29 @@
   display:flex;align-items:center;gap:10px;flex-wrap:wrap
 }
 .mt-head,.mt-toolbar{justify-content:space-between}
-.mt-head>div{display:grid;justify-items:start;gap:3px}
+.mt-head>div{display:grid;justify-items:start;gap:3px;min-width:0}
+.rg-shell .mt-head{display:grid;grid-template-columns:minmax(0,1fr) auto}
+.mt-head .rg-nav details>div{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));left:auto;right:0;width:min(330px,calc(100vw - 30px));
+  max-height:70dvh;overflow:auto;gap:3px
+}
+.rg-shell .mt-head .rg-nav details button{justify-content:flex-start;font-size:14px;border:none;background:none;gap:7px}
+.rg-shell .mt-head .rg-nav details button:hover{background:var(--ui-soft)}
+.mt-head .rg-nav details button:nth-child(n+8){color:var(--teal)}
 .mt-scope{color:var(--muted);font-size:.91em;line-height:1.5}
 .rg-shell .mt-head>div>select{max-width:100%;border:0;padding-left:0;background-color:transparent;color:var(--ink);font-weight:650;font-size:1.5em}
 .mt-head .rg-nav{background:transparent;border:0;gap:6px;padding:0;font-size:14px}
 .rg-shell .mt-head .rg-nav :is(button,summary){min-height:40px;font-size:1em;font-weight:500;padding:0 10px}
-.rg-shell .mt-head select.rg-tab-select{display:block;order:-1;color:var(--teal);background-color:var(--ui-deep);font-weight:550}
-.mt-head .rg-tabs:before{display:none}
-.mt-head .rg-tabs{order:initial;flex-basis:auto;width:auto}
 .mt-toolbar{border-bottom:1px solid var(--line);gap:8px}
-.mt-stages{gap:clamp(14px,2.2vw,42px)}
+.mt-stages{gap:clamp(12px,1.85vw,36px)}
 .rg-shell .mt-stages button{border:0;border-radius:0;background:none;min-height:46px;color:var(--muted);padding:0 1px;font-weight:500}
 .rg-shell .mt-stages button[aria-pressed=true]{color:var(--teal);box-shadow:inset 0 -3px currentColor;background:none;font-weight:650}
-.mt-counts{gap:4px;margin-bottom:6px}
-.rg-shell .mt-counts button{min-height:36px;background:transparent;border-color:transparent;font-size:.92em;color:var(--muted);padding:0 12px}
-.rg-shell .mt-counts button[aria-pressed=true]{color:var(--ink);background:var(--tint);border-color:transparent}
-.mt-counts b{font-size:1.18em;color:var(--ink);font-weight:600}
-.mt-counts button:nth-child(2) b{color:var(--teal)}
-.mt-counts button:nth-child(3) b{color:#ffc276}
+.rg-shell .mt-first-hit{color:var(--ink);background:none;border:0;padding:0;font-size:1em;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
+.rg-shell .mt-first-hit:hover{color:var(--teal)}
+.mt-counts{gap:6px;margin-bottom:4px}
+.rg-shell .mt-counts select{background-color:transparent;border-color:transparent;color:var(--teal);font-size:14px}
+.rg-shell .mt-counts select:hover{background-color:var(--ui-soft)}
+.rg-shell .mt-counts option{background:var(--ui-paper);color:var(--ink)}
 .mt-observations{display:flex;flex:1}
 .mt-body{display:grid;grid-template-columns:minmax(0,1.22fr) minmax(440px,1fr);gap:clamp(20px,2.2vw,42px);width:100%}
 .mt-mobile-switch{display:none}
@@ -50,10 +55,10 @@
 .mt-map h3,.mt-list h3,.mt-evidence h3,.mt-evidence header strong{margin-right:auto}
 .mt-map .rg-legend{gap:10px;flex-wrap:wrap;padding-bottom:0}
 .rg-shell .mt-map header button{border:0;padding:0 12px;min-height:36px;font-size:.93em}
-.rg-shell .mt-open-map{position:absolute;left:12px;top:70px;z-index:1;font-size:.88em}
+.rg-shell .mt-open-map{position:absolute;right:12px;top:70px;z-index:1;font-size:.88em}
 .mt-space:not(.mt-full) .rg-zoom{display:none}
 .meeting .mt-full{position:fixed;inset:0;z-index:50;background:var(--surface)}
-.mt-full .mt-open-map{top:76px;bottom:auto}
+.mt-full .mt-open-map{top:76px;right:auto;left:64px;bottom:auto}
 .mt-delivery,.mt-list{padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 .meeting .mt-evidence{display:flex;flex-direction:column;gap:12px;background:transparent;border:none;border-radius:0;padding:4px 0}
 .mt-evidence header strong{font-size:1.04em;flex:1 1 auto}
@@ -65,11 +70,13 @@
 .mt-readings>div b{min-width:5em}
 .mt-readings>div span:first-of-type{min-width:5.5em;font-size:1.12em;font-weight:600}
 .mt-readings button{border:none;min-height:30px}
-.mt-plot{margin-block:auto}
-.mt-plot svg{max-height:clamp(168px,26vh,300px);width:100%;display:block}
+.mt-plot{margin:auto;width:min(100%,85vh,980px)}
+.mt-plot svg{width:100%;height:auto;display:block}
 .mt-plot text{fill:var(--muted);font-size:14px}
-.mt-periods{gap:4px;margin-top:5px;flex-wrap:nowrap}
-.rg-shell .mt-periods button{flex:1;padding:0;font-size:.9em;min-height:36px;border-color:transparent}
+.mt-periods{gap:0;margin-left:10%;flex-wrap:nowrap}
+.rg-shell .mt-periods button{flex:1;gap:0;padding:0;font-size:.9em;min-height:38px;border:0;background:transparent;color:var(--muted)}
+.rg-shell .mt-periods button:hover{background:var(--ui-soft)}
+.rg-shell .mt-periods button[aria-pressed=true]{background:var(--ui-active);color:var(--teal);font-weight:600}
 .mt-search{display:flex;align-items:center;position:relative}
 .mt-search svg{position:absolute;left:10px;color:var(--muted)}
 .rg-shell .mt-search input{padding-left:36px;width:10em}
@@ -87,17 +94,17 @@
 
 @media(max-width:1100px){
   .mt-body{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
-  .mt-head .rg-tabs{display:none}
   .mt-counts{gap:2px}
   .rg-shell .mt-counts button{padding:0 6px}
   .mt-map .rg-legend{gap:6px}
   .mt-plot text{font-size:17px}
 }
 @media(max-height:820px) and (min-width:921px){
+  .rg-shell[data-page=meeting] .rg-content{padding-block:8px}
   .meeting{gap:12px}
-  .meeting .mt-evidence{gap:7px;padding:0}
+  .meeting .mt-evidence{gap:6px;padding:0}
   .mt-evidence .mt-owner{padding-bottom:10px}
-  .mt-plot svg{max-height:165px}
+  .mt-plot{max-width:560px}
   .mt-readings{padding:4px 12px}
   .mt-map .rg-legend,.mt-map footer{font-size:.84em}
 }
@@ -109,30 +116,38 @@
   .mt-space:not(.mt-full) .mt-map{grid-template-rows:auto minmax(310px,46dvh) auto auto}
   .mt-toolbar{flex-direction:column;align-items:stretch;border:none}
   .mt-stages{justify-content:space-between;gap:6px;border-bottom:1px solid var(--line)}
-  .mt-counts{margin:0}
-  .mt-counts button{flex:auto}
+  .mt-counts{margin:0;justify-content:space-between}
+  .mt-mobile-switch button{min-width:6.3em}
   .mt-head .rg-nav{flex-wrap:nowrap;width:auto}
 }
 @media(max-width:700px){
   .meeting{gap:12px}
   .mt-head{gap:8px}
-  .mt-head .rg-nav{width:100%;justify-content:space-between;padding:0;gap:4px}
+  .mt-head .rg-nav{padding:0}
+  .rg-shell .mt-head .rg-nav summary{gap:3px}
+  .mt-head .rg-nav summary svg:first-child,.mt-head .rg-nav summary .mt-menu-prefix{display:none}
   .rg-shell .mt-head .rg-nav :is(button,summary){padding:0 3px}
-  .mt-head .rg-nav details>div{left:auto;right:-24px}
+  .rg-shell .mt-head .rg-nav details button{padding:0 8px;min-height:44px}
   .rg-shell .mt-head>div>select{font-size:1.25em}
   .mt-head>div{gap:0}
-  .mt-stages{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}
+  .mt-stages{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px}
+  .mt-stages button{white-space:normal;text-wrap:balance}
   .rg-shell .mt-stages button{font-size:13px;padding:0;min-height:42px}
-  .rg-shell .mt-counts button{font-size:.92em;gap:4px;padding:0 4px;min-height:40px}
+  .rg-shell .mt-counts :is(button,select){font-size:13px;min-height:42px}
+  .rg-shell .mt-counts select{padding-left:0}
+  .rg-shell .mt-counts button{padding-inline:8px;min-width:0;white-space:nowrap}
+  .rg-shell .mt-counts .mt-mobile-switch button[aria-pressed=false]{border-color:transparent;background:transparent}
   .meeting .mt-evidence{gap:8px;padding:0}
-  .mt-evidence header{display:grid;grid-template-columns:1fr auto;gap:6px}
-  .mt-evidence header strong{grid-column:1/-1;grid-row:2;font-size:1em}
+  .mt-evidence header{display:flex;gap:6px}
+  .mt-evidence header strong{font-size:.94em;flex:1}
+  .rg-shell .mt-evidence header select{width:auto;max-width:36%;padding:0 20px 0 6px}
+  .rg-shell .mt-evidence header button{padding-inline:6px}
+  .mt-evidence .mt-first-hit{min-height:36px;white-space:normal}
   .mt-evidence .mt-owner{padding-bottom:8px}
   .mt-owner,.mt-readings>div{font-size:.88em}
   .mt-readings>div{gap:6px}
   .mt-plot text{font-size:19px}
-  .rg-shell .mt-periods button{font-size:.88em;min-height:40px}
-  .mt-periods{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .rg-shell .mt-periods button{font-size:12px;min-height:44px;white-space:nowrap}
   .mt-map header,.mt-map footer,.mt-map .rg-legend{padding:8px;gap:6px}
   .rg-shell .mt-map header button{padding:0 5px}
   .mt-map h3{font-size:.95em}
@@ -142,6 +157,12 @@
   .mt-list>.mt-row button{font-size:.9em;padding:0 6px}
 }
 @media(max-width:380px){
+  .mt-periods button span{display:none}
+  .rg-shell .mt-head>div>select{font-size:1.1em}
+  .rg-shell .mt-counts button{padding-inline:4px}
+}
+@media(max-width:380px){
+  .mt-stages:has(:nth-child(6)){grid-auto-flow:row;grid-template-columns:repeat(3,1fr)}
   .rg-shell .mt-stages button{white-space:normal;text-wrap:balance;font-size:12px}
   .rg-shell .mt-head .rg-nav summary svg:first-child{display:none}
   .mt-head .rg-nav select{max-width:38%}

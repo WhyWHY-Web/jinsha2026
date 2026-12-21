@@ -61,7 +61,7 @@ function useMeeting(batch:Context){
   return {state,update,notice,saving}
 }
 
-const stages=[['evidence','林格证据'],['list','复核清单'],['ledger','会审台账'],['claims','逐句审稿'],['delivery','签发与交接']] as const
+const stages=[['evidence','林格证据'],['list','复核清单'],['ledger','会审台账'],['claims','逐句审稿'],['delivery','签发交接']] as const
 type Stage=(typeof stages)[number][0]
 function Delivery({cx,state,update,locked}:{cx:Context;state:MeetingState;update:(s:MeetingState,archive?:boolean)=>Promise<boolean>;locked:boolean}){
   const [feedback,note]=useState(''),[busy,wait]=useState(false)
@@ -141,9 +141,12 @@ export default function Meeting({cx,navigation}:{cx:Context;navigation:ReactNode
   const {info,catalog,visible,selected,view,change}=cx
   const batch=scoped(cx,{status:'drop'})
   const {state,update,notice,saving}=useMeeting(batch)
-  const [panel,show]=useState<Stage>(()=>stages.find(([id])=>id===window.history.state?.meetingPanel)?.[0]??'evidence')
+  const [stage,show]=useState<Stage>(()=>stages.find(([id])=>id===window.history.state?.meetingPanel)?.[0]??'evidence')
+  const patrolAvailable=info.runId===patrolRun
+  const panel=patrolAvailable&&view.patrol?'patrol':stage
   const [visited,visit]=useState({claims:panel==='claims',ledger:panel==='ledger'})
   const [epoch,reset]=useState(0)
+  const [mobileMap,setMobileMap]=useState(false)
   const total=info.totals,t=batch.totals
   const focus=(cell:string,frame?:number)=>{
     const keep=visible.some(c=>c.id===cell)
@@ -155,6 +158,7 @@ export default function Meeting({cx,navigation}:{cx:Context;navigation:ReactNode
     open('evidence')
   }}
   function open(next:Stage){
+    if(next==='evidence')setMobileMap(false)
     if(next==='ledger'||next==='claims')visit(current=>({...current,[next]:true}))
     show(next)
     window.history.replaceState({...window.history.state,meetingPanel:next},'')
@@ -168,28 +172,12 @@ export default function Meeting({cx,navigation}:{cx:Context;navigation:ReactNode
     download(label+'-'+scope.visible.length+'格-'+info.runId.slice(0,10)+'.csv',exportCells(scope),'text/csv')
   }
   return <div className="meeting" id="mt-evidence">
-    {info.runId===patrolRun&&<section className="mt-patrol" aria-label="玉龙县巡林预查">
-      <div className="mt-row">
-        <div><h2>玉龙县巡林预查 · 先查 R16C10 北侧亮带</h2>
-          <p>亮带在偏干前已有迹象。拟对接玉龙县林长办，核界后再查两格三处。</p></div>
-        <button className={view.patrol?'':'rg-primary'} aria-expanded={!!view.patrol}
-          onClick={()=>change({patrol:view.patrol?undefined:'site'})}>
-          <ClipboardList/>{view.patrol?'收起样区':'打开样区核查单'}
-        </button>
-      </div>
-      {view.patrol&&<Suspense fallback={<p role="status">正在打开四景影像与核查单…</p>}>
-        <Patrol cx={batch} locate={(cell,frame)=>{
-          change({patrol:undefined,cell,frame,filter:{status:'drop'}})
-          requestAnimationFrame(()=>document.querySelector<HTMLElement>('.mt-body')?.scrollIntoView({block:'start'}))
-        }}/>
-      </Suspense>}
-    </section>}
     <header className="mt-head">
       <div>
         <select aria-label="切换会审事件" value={info.runId} onChange={e=>{
           const target=catalog.primary.find(p=>p.runId===e.target.value)
           if(target&&window.confirm(info.name+' '+eventText(info.event)+' → '+target.name+' '+eventText(target)+'。保留已保存的会审和筛选，浏览器返回可恢复。未保存表单将关闭。')){
-            change({...meetingView(target.runId),cell:undefined,frame:undefined,zoom:undefined,panX:undefined,panY:undefined,review:undefined},true)
+            change({...meetingView(target.runId),patrol:undefined,cell:undefined,frame:undefined,zoom:undefined,panX:undefined,panY:undefined,review:undefined},true)
           }
         }}>
           {!catalog.primary.some(p=>p.runId===info.runId)&&<option value={info.runId}>{info.name} · {eventText(info.event)}</option>}
@@ -201,16 +189,41 @@ export default function Meeting({cx,navigation}:{cx:Context;navigation:ReactNode
     </header>
     {t.included>0&&<div className="mt-toolbar">
       <nav className="mt-stages" aria-label="会审环节">
-        {stages.map(([id,label])=><button key={id} type="button" id={'mt-stage-'+id} aria-pressed={panel===id} onClick={()=>open(id)}>{label}</button>)}
+        {stages.map(([id,label])=><button key={id} type="button" id={'mt-stage-'+id} aria-pressed={panel===id} onClick={()=>{
+          if(view.patrol)change({patrol:undefined})
+          open(id)
+        }}>{label}</button>)}
+        {patrolAvailable&&<button type="button" aria-pressed={panel==='patrol'} title="打开玉龙县样区核查单"
+          onClick={()=>{if(!view.patrol)change({patrol:'site'})}}>巡林预查</button>}
       </nav>
-      {panel==='claims'||panel==='delivery'?<span className="mt-scope">整批 {t.included} 格 · 不受清单筛选影响</span>:
-        <div className="mt-counts" role="group" aria-label="筛选持续下降的林格">
-          {([['drop','本次复核',t.included],['confirmed','随访首达',t.confirmed],['unknown','未定',t.statuses.unknown]] as const).map(([status,label,n])=>
-            <button key={status} aria-pressed={view.filter.status===status} onClick={()=>change({filter:{status},cell:undefined})}>
-              {label} <b>{n}</b> 格</button>)}
+      {panel==='patrol'?<span className="mt-scope">玉龙县 · 两格三处</span>:panel==='claims'||panel==='delivery'?<span className="mt-scope">整批 {t.included} 格 · 不受清单筛选影响</span>:
+        <div className="mt-counts">
+          <select aria-label="筛选持续下降的林格" value={view.filter.status??'drop'}
+            onChange={e=>change({filter:{status:e.target.value as 'drop'|'confirmed'|'unknown'},cell:undefined})}>
+            <option value="drop">本次复核 · {t.included} 格</option>
+            <option value="confirmed">随访首达 · {t.confirmed} 格</option>
+            <option value="unknown">未定 · {t.statuses.unknown} 格</option>
+          </select>
+          {panel==='evidence'&&selected&&<div className="mt-mobile-switch" role="group" aria-label="林格证据视图">
+            <button aria-pressed={!mobileMap} onClick={()=>setMobileMap(false)}>逐期读数</button>
+            <button aria-pressed={mobileMap} onClick={()=>setMobileMap(true)}>林格地图</button>
+          </div>}
           {view.filter.search&&panel!=='list'&&<button aria-label="清除格号筛选" onClick={()=>change({filter:{...view.filter,search:undefined}})}>{view.filter.search}<X/></button>}
         </div>}
     </div>}
+    {panel==='patrol'&&<section className="mt-patrol" aria-label="玉龙县巡林预查">
+      <div className="mt-row">
+        <div><h2>玉龙县巡林预查 · 先查 R16C10 北侧亮带</h2>
+          <p>亮带在偏干前已有迹象。拟对接玉龙县林长办，核界后再查两格三处。</p></div>
+        <button type="button" onClick={()=>change({patrol:undefined})}>收起样区</button>
+      </div>
+      <Suspense fallback={<p role="status">正在打开四景影像与核查单…</p>}>
+        <Patrol cx={batch} locate={(cell,frame)=>{
+          change({patrol:undefined,cell,frame,filter:{status:'drop'}})
+          open('evidence')
+        }}/>
+      </Suspense>
+    </section>}
     {notice&&<p className="mt-alert" role="alert">{notice}</p>}
     {!t.included?<section className="rg-empty rg-surface">
       <h3>{total.judged?'本次事件未检出持续下降林格':'本次事件缺少可判断持续下降的林格'}</h3>
@@ -221,7 +234,7 @@ export default function Meeting({cx,navigation}:{cx:Context;navigation:ReactNode
       </div>
     </section>:state&&<>
       <div hidden={panel!=='evidence'} className="mt-observations">
-        <MeetingEvidence cx={current} batch={batch} ledger={state.ledger} edit={()=>open('ledger')}/>
+        <MeetingEvidence mobileMap={mobileMap} cx={current} batch={batch} ledger={state.ledger} edit={()=>open('ledger')}/>
       </div>
       <section hidden={panel!=='list'} className="mt-list rg-surface">
         <div className="mt-row">
@@ -254,11 +267,11 @@ export default function Meeting({cx,navigation}:{cx:Context;navigation:ReactNode
         </Suspense></div>}
       </div>
       <div hidden={panel!=='delivery'}>
-      <Delivery cx={batch} state={state} locked={saving||!!notice} update={async(s,archive)=>{
-        const ok=await update(s,archive)
-        if(ok&&archive)reset(n=>n+1)
-        return ok
-      }}/>
+        <Delivery cx={batch} state={state} locked={saving||!!notice} update={async(s,archive)=>{
+          const ok=await update(s,archive)
+          if(ok&&archive)reset(n=>n+1)
+          return ok
+        }}/>
       </div>
     </>}
   </div>
