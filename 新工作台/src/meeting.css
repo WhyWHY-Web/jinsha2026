@@ -1,5 +1,13 @@
 .meeting{display:grid;gap:15px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
 .meeting [hidden]{display:none}
+.mt-patrol{padding:13px 18px;background:var(--ui-paper);border:1px solid var(--ui-edge);border-radius:12px}
+.mt-patrol>.mt-row{justify-content:space-between}
+.rg-shell .mt-patrol h2{font-size:1.11em}
+.mt-patrol>.mt-row p{font-size:.93em;color:var(--muted);margin-top:3px}
+@media(max-width:620px){
+  .mt-patrol{padding:12px}
+  .mt-patrol>.mt-row button{width:100%}
+}
 .meeting fieldset{border:none;padding:0;margin:0}
 .mt-head,.mt-row,.mt-counts,.mt-map header,.mt-evidence header,.mt-periods,.mt-readings>div{
   display:flex;align-items:center;gap:10px;flex-wrap:wrap

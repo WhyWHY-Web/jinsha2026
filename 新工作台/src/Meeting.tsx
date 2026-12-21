@@ -1,7 +1,7 @@
 import {lazy,Suspense,useEffect,useRef,useState} from 'react'
 import {Download,FileCheck2,ClipboardList,FileText} from 'lucide-react'
 import {deltaLabel,eventText,type Context} from './recovery-data.ts'
-import {meetingView} from './recovery-view.ts'
+import {meetingView,patrolRun} from './recovery-view.ts'
 import {download,exportCells} from './RecoveryTable'
 import MeetingEvidence,{outcome} from './MeetingEvidence'
 import {canIssue,initialClaims,reviewedText} from './claim-review.ts'
@@ -10,6 +10,7 @@ import {archives,canReplace,readBatch,ready,scoped,startMeeting,storeBatch,valid
 import './meeting.css'
 const ReviewLedger=lazy(()=>import('./ReviewLedger'))
 const ClaimReview=lazy(()=>import('./ClaimReview'))
+const Patrol=lazy(()=>import('./patrol/Patrol'))
 
 function useMeeting(batch:Context){
   const key=batch.selection
@@ -158,6 +159,22 @@ export default function Meeting({cx}:{cx:Context}){
     download(label+'-'+scope.visible.length+'格-'+info.runId.slice(0,10)+'.csv',exportCells(scope),'text/csv')
   }
   return <div className="meeting" id="mt-evidence">
+    {info.runId===patrolRun&&<section className="mt-patrol" aria-label="玉龙县巡林预查">
+      <div className="mt-row">
+        <div><h2>玉龙县巡林预查 · 先查 R16C10 北侧亮带</h2>
+          <p>亮带在偏干前已有迹象。拟对接玉龙县林长办，核界后再查两格三处。</p></div>
+        <button className={view.patrol?'':'rg-primary'} aria-expanded={!!view.patrol}
+          onClick={()=>change({patrol:view.patrol?undefined:'site'})}>
+          <ClipboardList/>{view.patrol?'收起样区':'打开样区核查单'}
+        </button>
+      </div>
+      {view.patrol&&<Suspense fallback={<p role="status">正在打开四景影像与核查单…</p>}>
+        <Patrol cx={batch} locate={(cell,frame)=>{
+          change({patrol:undefined,cell,frame,filter:{status:'drop'}})
+          requestAnimationFrame(()=>document.querySelector<HTMLElement>('.mt-body')?.scrollIntoView({block:'start'}))
+        }}/>
+      </Suspense>}
+    </section>}
     <header className="mt-head">
       <div><h2>偏干事件后的林格复核与简报审查</h2>
         <select aria-label="切换会审事件" value={info.runId} onChange={e=>{

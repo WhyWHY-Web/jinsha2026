@@ -6,6 +6,8 @@ import type {ProjectMetric} from './monitoring-data.ts'
 import type {PeriodScope} from '../server/period-assessment.ts'
 
 export const pages=['meeting','map','years','events','groups','validation','reviews','report'] as const
+export const patrolTabs=['site','gaps','task'] as const
+export const patrolRun='14bd85748b407ac0b91c13b462f01f43'
 export {mapMetrics}
 export const mapModes=['previous','level','difference','pair'] as const
 export const fixedReference=(mode:StudyView['trendMode'])=>mode==='difference'||mode==='pair'
@@ -16,6 +18,7 @@ export const layers=['delta','progress','quality','altitude','soil','pair'] as c
 export const sorts=['id','z','face','clay','impact','confirm','status','rainId'] as const
 export const matrixMetrics=['support','decline','confirmed','impact'] as const
 export type StudyView={
+  patrol?:typeof patrolTabs[number]
   page:typeof pages[number];layer:typeof layers[number];runId?:string;frame?:number;cell?:string
   filter:Filter;sort?:typeof sorts[number];desc?:boolean;groupA?:string;groupB?:string;review?:string
   metric?:typeof matrixMetrics[number];block?:number;warning?:string;rainMonth?:string;rainGauge?:number
@@ -94,6 +97,8 @@ export function readStudyView(q:URLSearchParams):StudyView{
     if(v&&Number.isFinite(+v)&&(key==='zoom'?+v>=1&&+v<=6:Math.abs(+v)<=2))state[key]=+v
   }
   if(state.page==='meeting'){
+    const patrol=patrolTabs.find(tab=>tab===q.get('patrol'))
+    if(patrol&&(!id||id===patrolRun))state.patrol=patrol
     if(state.layer!=='quality')state.layer='progress'
     const {status,search}=state.filter
     state.filter={status:status==='unknown'||status==='confirmed'?status:'drop',search}
@@ -101,11 +106,13 @@ export function readStudyView(q:URLSearchParams):StudyView{
   return state
 }
 export function writeStudyView(q:URLSearchParams,v:StudyView|undefined){
+  q.delete('patrol')
   for(const key of ['mode','pane','layer','matrix','block','runId','frame','cell','review','sort','desc','groupA','groupB','rainMonth','rainGauge','eventSet',...timeKeys,
     ...[...filterKeys,'zoom','panX','panY'].map(k=>'grid_'+k)])q.delete(key)
   if(!v)return
   q.set('mode','recovery')
   if(v.page!=='map')q.set('pane',v.page)
+  if(v.page==='meeting'&&v.patrol&&(!v.runId||v.runId===patrolRun))q.set('patrol',v.patrol)
   if(v.layer!=='delta')q.set('layer',v.layer)
   if(v.metric&&v.metric!=='support')q.set('matrix',v.metric)
   if(v.block!=null)q.set('block',String(v.block))
