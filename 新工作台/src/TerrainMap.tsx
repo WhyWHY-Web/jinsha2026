@@ -151,7 +151,8 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
   const modelData=useRef<Awaited<ReturnType<typeof basinProtocol>>|null>(null)
   const previousEntire=useRef(entire)
   const previousMapView=useRef<{center:[number,number];zoom:number;pitch:number;bearing:number;padding:PaddingOptions}|null>(null)
-  const minMapZoom=scene==='overview'?3:4
+  const monitorMap=scene==='overview'
+  const minMapZoom=monitorMap?3:4
   const sceneCamera = scene === 'engineering' || scene === 'dispatch' ? cascadeCamera : scene === 'flood' ? floodCamera : camera
 
   useEffect(() => {
@@ -397,7 +398,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
         if(drawingNow.current)return
         // Overlapping touch areas must not make the last station in DOM order win.
         let target=station
-        if(scene==='overview' && event.detail && element.classList.contains('pin-compact')){
+        if(monitorMap && event.detail && !(event.target instanceof Element && event.target.closest('.pin-label'))){
           let closest=Infinity
           for(const hit of document.elementsFromPoint(event.clientX,event.clientY)){
             if(!(hit instanceof HTMLButtonElement) || !hit.classList.contains('map-pin'))continue
@@ -421,7 +422,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       for (const pin of pins.current) pin.marker.remove()
       pins.current=[]
     }
-  },[status,stations,config,scene])
+  },[status,stations,config,monitorMap])
 
   useEffect(()=>{
     const instance=map.current
@@ -713,7 +714,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       pin.element.hidden = stationIds !== undefined && !stationIds.includes(pin.id)
     }
     labelUpdate.current()
-  },[vegetation,marks,metricMarks,stationIds,status,stations])
+  },[vegetation,marks,metricMarks,stationIds,status,stations,config,monitorMap])
 
   useEffect(() => {
     const instance = map.current
@@ -741,7 +742,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
   function fitRiver(instance:MapLibreMap) {
     if(!config.expandedRiverBounds)return
     const width=ref.current?.clientWidth??850
-    const narrow=scene==='overview' && width<500
+    const narrow=monitorMap && width<500
     const horizontal=narrow?26:Math.min(185,Math.floor(width/4))
     instance.fitBounds(config.expandedRiverBounds,{
       padding:{left:horizontal,right:horizontal,top:narrow?50:35,bottom:narrow?24:35},
@@ -753,7 +754,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     if (skipInitialReframe.current) { skipInitialReframe.current = false; return }
     if (entire && config.expandedRiverBounds)fitRiver(map.current)
     else map.current.easeTo({ ...sceneCamera, pitch:flat?0:sceneCamera.pitch, duration:750 })
-  },[entire, status, config.expandedRiverBounds, config.regionalTerrain, selected, location, sceneCamera,flat,model,scene])
+  },[entire, status, config.expandedRiverBounds, config.regionalTerrain, selected, location, sceneCamera,flat,model,monitorMap])
 
   useEffect(() => {
     const instance = map.current
