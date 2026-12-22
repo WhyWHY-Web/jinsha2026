@@ -63,7 +63,7 @@ export default function MeetingEvidence({cx,batch,ledger,edit,mobileMap}:{mobile
   const queue=<section className="mt-queue rg-surface" aria-label="复核林格">
       <header>
         {searching?<input type="search" autoFocus placeholder="输入格号" aria-label="查找复核林格" maxLength={6}
-          value={cx.view.filter.search??''} onChange={e=>change({filter:{...cx.view.filter,search:e.target.value.toUpperCase().replace(/[^RC0-9]/g,'')||undefined}})}/>:
+          value={cx.view.filter.search??''} onChange={e=>change({cell:undefined,filter:{...cx.view.filter,search:e.target.value.toUpperCase().replace(/[^RC0-9]/g,'')||undefined}})}/>:
           <h3>复核林格 <small>{visible.length}</small></h3>}
         <button aria-label={searching?'关闭搜索':'搜索林格'} onClick={()=>{
           if(searching)change({filter:{...cx.view.filter,search:undefined}})

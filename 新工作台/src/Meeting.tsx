@@ -321,7 +321,7 @@ export default function Meeting({cx,navigation,onUnsaved}:{cx:Context;navigation
           <h3>待办与依据 · {visible.length} 格</h3>
           <label className="mt-search"><Search/>
             <input aria-label="筛选格号" placeholder="筛选格号" maxLength={6} value={view.filter.search??''}
-            onChange={e=>change({filter:{...view.filter,search:e.target.value.toUpperCase().replace(/[^RC0-9]/g,'')||undefined}})}/>
+            onChange={e=>change({cell:undefined,filter:{...view.filter,search:e.target.value.toUpperCase().replace(/[^RC0-9]/g,'')||undefined}})}/>
           </label>
           <button disabled={!visible.length} onClick={()=>exportRows(cx,'当前')}>导出当前 {visible.length} 格</button>
           <button disabled={!t.included} onClick={()=>exportRows(batch,'本次')}>导出本次 {t.included} 格</button>

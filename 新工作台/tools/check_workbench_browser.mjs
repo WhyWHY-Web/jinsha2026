@@ -22,6 +22,7 @@ export async function checkWorkbench(page,origin) {
   await cellSearch.fill('R16C11')
   assert.equal(await page.locator('.mt-cell').count(),1)
   await button('关闭搜索').click()
+  assert.equal(await page.getByText('原格号不在当前筛选中',{exact:false}).count(),0)
   await button('极光设置').click()
   const motion=page.locator('#aurora-controls [role=switch]')
   if(await motion.isEnabled()){

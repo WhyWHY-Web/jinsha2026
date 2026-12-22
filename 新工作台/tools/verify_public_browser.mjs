@@ -171,6 +171,8 @@ try {
   await page.locator('.yr-spark').first().waitFor()
   await page.locator('.yr-support').filter({hasText:/7\s*\/\s*27/}).waitFor()
   await page.locator('.rg-foot').getByText('公开只读快照',{exact:true}).waitFor()
+  // The station chart can render before the map finishes its two requests.
+  await page.locator('.yr-map-block .yr-retry').waitFor({state:'detached'})
   const initial=await page.evaluate(()=>performance.getEntriesByType('resource').map(r=>r.name))
   const example='recovery/runs/14bd85748b407ac0b91c13b462f01f43/'
   for(const path of [example+'info',example+'cells','derived/ecology/years/2015','api/dashboard','recovery/catalog','map/display/basin','map/display/river-network']){
