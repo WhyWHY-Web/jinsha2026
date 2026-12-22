@@ -21,7 +21,7 @@
 
 ### 逐句复核和证据助手的代理
 
-公开站的两个入口仅读取 `VITE_AI_PROXY_URL` 和 `VITE_AI_MODEL`。留空地址即可离线使用。填写地址后，两个入口的智谱辅助默认开启，提交前可取消勾选。模型留空时审稿用 `glm-4-flash-250414`，助手用 `glm-4.7-flash`，也可选其中一个统一使用。旧 Node 服务的 `JINSHA_AGENT_MODEL=off` 只控制本机服务。静态页面不会读取本机密钥。
+公开站的两个入口仅读取 `VITE_AI_PROXY_URL` 和 `VITE_AI_MODEL`。留空地址即可离线使用。填写地址后，两个入口的智谱辅助默认开启，提交前可取消勾选。模型留空时审稿用 `glm-4-flash-250414`，助手用 `glm-4.7-flash`，也可选其中一个统一使用。助手的首选模型被限流时，在同一超时内尝试原有备用模型 `glm-4-flash-250414`，面板显示实际答复的模型。旧 Node 服务的 `JINSHA_AGENT_MODEL=off` 只控制本机服务。静态页面不会读取本机密钥。
 
 在 `新工作台/` 运行以下三条命令。首次设置 Secret 时若提示创建 Worker，选择创建。只在隐藏提示中输入新的智谱标准 API 密钥。PowerShell 如拦截 npx.ps1，可将 npx 换成 npx.cmd。
 
@@ -35,7 +35,7 @@ npx wrangler@4 deploy --config worker/wrangler.toml
 
 本地联调时复制 `.env.example` 为 `.env.local`，将地址设为 `/__jinsha_ai`。将 `JINSHA_ZHIPU_API_KEY` 仅配置在本机的 `worker/.dev.vars`。分别启动 `npm start`、`npx wrangler@4 dev --config worker/wrangler.toml --port 8787` 和 `npm run dev`。Vite 只将该开发路径转到本机 Worker，无需扩大线上跨域白名单。
 
-运行 `npm run test:ai` 检查模拟响应及错误分支。要独立验证真实智谱服务，可通过环境变量 `JINSHA_ZHIPU_API_KEY` 或 Windows 的 `tools/configure_zhipu.ps1` 配置本机凭据，运行 `node tools/verify_ai.mjs --live`。该命令经本地 Worker 处理函数向智谱发送三句公开示例和一条证据问题，会消耗模型额度。仅返回有效引用和改写时才通过。
+运行 `npm run test:ai` 检查模拟响应及错误分支。要验证部署后的代理，在终端将环境变量 `VITE_AI_PROXY_URL` 设为 Worker HTTPS 根地址，运行 `node tools/verify_ai.mjs --live`。未设地址时该命令使用本地 Worker 处理函数与本机智谱配置（环境变量 `JINSHA_ZHIPU_API_KEY` 或 Windows 的 `tools/configure_zhipu.ps1`）。真实验证会发送三句公开示例和一条证据问题并消耗模型额度，仅返回有效引用和改写时才通过。
 
 ## 开始使用
 

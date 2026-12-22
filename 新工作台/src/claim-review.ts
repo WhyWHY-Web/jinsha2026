@@ -178,13 +178,15 @@ export function sentenceEvidence(cx:Context,parts:ClaimRow[]):EvidenceText[]{
     {id:'summary',text:site+' 偏干事件，'+totals.judged+' 格可判。锁定 '+visible.length+' 格持续降绿，其中 '+
       visible.filter(c=>c.status==='confirmed').length+' 格首次达线，'+visible.filter(c=>c.status==='unknown').length+' 格随访缺测未定。'},
     {id:'criteria',text:spec.index+' 同季偏差连续两期 ≤ -'+spec.drop+' 为持续降绿，连续两期 ≥ -'+spec.tolerance+
-      ' 为首次回升。仅有遥感林格的同期观测，无独立因果对照、地块或灾损认定。首次达线不代表完全恢复，缺测不能判为退化。'},
+      ' 为首次回升。首次达线不代表完全恢复，缺测不能判为退化。'},
   ]
+  if(parts.some(p=>p.kind==='causal'||p.kind==='unit'))
+    items.push({id:'limits',text:'历史观测仅显示同期变化。当前试验未提供独立因果对照和现场灾损认定。'})
   const cells=new Map(visible.map(c=>[c.id,c]))
   for(const id of new Set(parts.flatMap(p=>p.text.toUpperCase().match(/R\d+C\d+/g)??[]))){
     const cell=cells.get(id)
     if(!cell)continue
-    items.push({id:'event/'+id,text:id+' '+site+' 事件期 '+spec.index+' 同季偏差 '+
+    items.push({id:'event/'+id,text:id+' 在 '+event.start+' 至 '+event.end+(cell.decline!==null?' 持续降绿。':'。')+spec.index+' 同季偏差为 '+
       frames.flatMap((f,i)=>f.phase==='event'?[cell.delta[i]??'缺测']:[]).join('、')+'。'})
   }
   for(const ref of refs){

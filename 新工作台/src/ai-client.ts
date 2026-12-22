@@ -21,14 +21,14 @@ async function generate(input:AIRequest,signal:AbortSignal){
   const data:unknown=await response.json()
   stop.throwIfAborted()
   const version=input.task==='review-sentence'?reviewVersion:answerVersion
-  if(!exact(data,['model','promptVersion','result'])||data.model!==input.model||
-    data.promptVersion!==version||!validOutput(input,data.result))throw Error()
-  return data.result
+  if(!exact(data,['model','promptVersion','result'])||data.promptVersion!==version||!validOutput(input,data.result))throw Error()
+  if(data.model!==input.model&&!(input.task==='assistant-answer'&&input.model===services[0]&&data.model===services[1]))throw Error()
+  return {result:data.result,used:String(data.model)}
 }
 
 export async function reviewSentence(sentence:string,evidence:EvidenceText[],signal:AbortSignal){
   const name=model||services[1]
-  const result=await generate({task:'review-sentence',model:name,sentence,evidence},signal)
+  const {result}=await generate({task:'review-sentence',model:name,sentence,evidence},signal)
   const finding=validFinding(result,evidence)?result:undefined
   return {finding,ai:{model:name,promptVersion:reviewVersion,evidenceIds:finding?.evidenceIds??[],accepted:false}}
 }
@@ -55,10 +55,10 @@ export async function answerFromEvidence(question:string,reply:AgentReply,enable
   const evidence=selected.map(({label,detail},i)=>({id:'E'+(i+1),text:label+' · '+detail}))
   const name=model||services[0]
   try{
-    const result=await generate({task:'assistant-answer',model:name,question,evidence},signal)
+    const {result,used}=await generate({task:'assistant-answer',model:name,question,evidence},signal)
     if(!validAnswer(result,evidence))throw Error()
     const answer=result.parts.map(p=>p.text.trim()+'['+p.id+']').join('\n')||'资料里没有'
-    return {...reply,answer,answerModel:name,evidence:selected.map((e,i)=>({...e,label:'[E'+(i+1)+'] '+e.label}))}
+    return {...reply,answer,answerModel:used,evidence:selected.map((e,i)=>({...e,label:'[E'+(i+1)+'] '+e.label}))}
   }catch{
     signal.throwIfAborted()
     return fallback('AI 辅助不可用')

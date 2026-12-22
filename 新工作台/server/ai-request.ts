@@ -26,7 +26,9 @@ export function validAnswer(value:unknown,evidence:EvidenceText[]):value is Answ
   })
 }
 export function validOutput(input:AIRequest,result:unknown){
-  return input.task==='review-sentence'
-    ?validFinding(result,input.evidence)||exact(result,['issue'])&&result.issue===null
-    :validAnswer(result,input.evidence)
+  if(input.task==='assistant-answer')return validAnswer(result,input.evidence)
+  if(exact(result,['issue'])&&result.issue===null)return true
+  if(!validFinding(result,input.evidence))return false
+  const plain=(s:string)=>s.replace(/[\s，。！？；、,.!?;“”「」]/g,'')
+  return !!plain(result.rewrite)&&!plain(result.rewrite).includes(plain(input.sentence))
 }

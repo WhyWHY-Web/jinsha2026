@@ -1,4 +1,4 @@
-import {validAnswer,validRequest} from '../server/ai-request.ts'
+import {validAnswer,validOutput,validRequest} from '../server/ai-request.ts'
 import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 import worker from '../worker/index.ts'
@@ -12,22 +12,36 @@ const cx={info,visible:cells.filter(c=>c.decline!==null),catalog:store.catalog,s
 const review=sentence=>({task:'review-sentence',model:services[1],sentence,evidence:sentenceEvidence(cx,checkClaims(cx,sentence))})
 const cases=['五处已经完全恢复，四处仍在退化','本次干旱造成了持续性林损','R16C11 在 2021-11 至 2022-01 明显变绿'].map(review)
 const assistant={task:'assistant-answer',question:'这批有多少格首次达线？',model:services[0],
-  evidence:[{id:'E1',text:cases[0].evidence[0].text},{id:'E2',text:cases[2].evidence[2].text}]}
+  evidence:[{id:'E1',text:cases[0].evidence[0].text},{id:'E2',text:cases[2].evidence.find(e=>e.id==='event/R16C11').text}]}
 const origin='https://whywhy-web.github.io'
 const env={AI_LIMIT:{limit:async()=>({success:true})},JINSHA_ZHIPU_API_KEY:'test-only'}
 const invoke=(data,source=origin,bindings=env)=>worker.fetch(new Request('https://worker.example/',{method:'POST',
   headers:{Origin:source,'Content-Type':'application/json'},body:JSON.stringify(data)}),bindings)
 for(const input of [...cases,assistant])assert.ok(validRequest(input))
+assert.ok(!cases[0].evidence.some(e=>e.id==='limits'))
+assert.ok(cases[1].evidence.some(e=>e.id==='limits'))
 if(process.argv.includes('--live')){
-  const {cloudConfigured,readKey}=await import('../server/agent-cloud.ts')
-  assert.ok(cloudConfigured(),'请先配置本机智谱服务')
-  env.JINSHA_ZHIPU_API_KEY=await readKey()
+  const proxy=process.env.VITE_AI_PROXY_URL
+  if(!proxy){
+    const {cloudConfigured,readKey}=await import('../server/agent-cloud.ts')
+    assert.ok(cloudConfigured(),'请先配置代理地址或本机智谱服务')
+    env.JINSHA_ZHIPU_API_KEY=await readKey()
+  }
   let failures=0
   for(const input of [...cases,assistant]){
-    const response=await invoke(input)
-    const result=response.ok?(await response.json()).result:null
-    console.log(input.sentence??input.question,response.status,result)
-    if(input.sentence?!validFinding(result,input.evidence):!result?.parts?.length)failures++
+    try{
+      const response=proxy?await fetch(proxy,{method:'POST',redirect:'error',signal:AbortSignal.timeout(timeoutMs),
+        headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(input)}):await invoke(input)
+      const data=await response.json().catch(()=>null)
+      const result=data?.result
+      console.log(input.sentence??input.question,response.status,data?.model??'',response.ok?result:data?.error,data?.status??'',data?.code??'')
+      if(!response.ok||!validOutput(input,result)||!services.includes(data?.model)||data?.promptVersion!==(input.sentence?reviewVersion:answerVersion)||
+        (input.sentence?!validFinding(result,input.evidence):!validAnswer(result,input.evidence)||!result.parts.length))failures++
+      else if(input===cases[0]&&!/首次|达线|回升/.test(result.rewrite)||
+        input===cases[1]&&!/因果|同期|对照|归因|无法|不能|仅|缺少/.test(result.rewrite)||
+        input===cases[2]&&(!result.rewrite.includes('R16C11')||!/偏差|负值|降绿|低于/.test(result.rewrite))||
+        input===assistant&&!result.parts.some(p=>p.id==='E1'&&p.text.includes('5')))failures++
+    }catch(error){console.log(input.task,error.name,error.cause?.code);failures++}
   }
   assert.equal(failures,0,'真实模型未返回全部有效结果')
   process.exit(0)
@@ -39,6 +53,7 @@ const rejects=[{evidenceIds:[]},{evidenceIds:['summary','fake']},{evidenceIds:['
   {confidence:1.1},{rewrite:'15 格首次达线'},{rewrite:'五格首次达线'},{rewrite:'5% 已达线'},{extra:'bad'}]
 for(const patch of rejects)assert.ok(!validFinding({...finding,...patch},cases[0].evidence))
 assert.ok(validAnswer(answer,assistant.evidence))
+assert.ok(!validOutput(cases[1],{...finding,rewrite:cases[1].sentence+'。'}))
 assert.ok(validAnswer({parts:[{id:'E2',text:'R16C11 在 2021-11 至 2022-01 同季偏差为负。'}]},assistant.evidence))
 for(const text of ['0.01305','-0.013','-0.013050','R16C10','2021-01','[E1]5 格','5 格']){
   assert.ok(!validAnswer({parts:[{id:'E2',text}]},assistant.evidence),text)
@@ -72,6 +87,14 @@ try{
     assert.ok(sent.body.max_tokens<=600)
     assert.deepEqual(await response.json(),{model,promptVersion:input.sentence?reviewVersion:answerVersion,result:output})
   }
+  const attempts=[]
+  globalThis.fetch=async(_,options)=>{
+    attempts.push(JSON.parse(options.body).model)
+    return attempts.length===1?new Response(null,{status:429}):
+      Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(answer)}}]})
+  }
+  assert.equal((await (await invoke(assistant)).json()).model,services[1])
+  assert.deepEqual(attempts,services)
   globalThis.fetch=async()=>Response.json({choices:[{finish_reason:'stop',message:{content:'{"parts":[{"text":"999格","id":"E1"}]}'}}]})
   assert.equal((await invoke(assistant)).status,502)
   globalThis.fetch=async()=>{throw new DOMException('','TimeoutError')}
