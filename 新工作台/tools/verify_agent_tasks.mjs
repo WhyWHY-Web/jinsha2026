@@ -58,12 +58,12 @@ assert.equal(nextAgentStep(restored),1)
 assert.equal(restored.steps[0].reply.answer,reply.answer)
 assert.equal(restored.steps[1].state,'queued')
 assert.equal(restoreAgentTask({...saved,steps:[{id:'locate',state:'done'}]}),null)
-for(const viewport of [{width:1920,height:1080},{width:390,height:844},{width:360,height:320}]) {
+for(const viewport of [{width:1920,height:1080},{width:390,height:844},{width:360,height:320},{width:1280,height:720,left:92},{width:390,height:844,bottom:67}]) {
   for(const dock of ['float','left','right']) {
     const box=constrainAgent({x:5000,y:-100,width:640,height:900,dock},viewport)
-    assert.ok(box.x>=8 && box.y>=8)
+    assert.ok(box.x>=(viewport.left??0)+8 && box.y>=8)
     assert.ok(box.x+box.width<=viewport.width-8)
-    assert.ok(box.y+box.height<=viewport.height-36)
+    assert.ok(box.y+box.height<=viewport.height-(viewport.bottom??36))
   }
 }
 console.log('Verified four real research steps, both NDVI years and +0.0701 change, EEI/temperature/rainfall, evidence hashes, read-only whitelist, version changes, interval comparisons, task restoration and viewport constraints.')

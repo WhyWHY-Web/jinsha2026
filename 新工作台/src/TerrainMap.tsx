@@ -151,6 +151,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
   const modelData=useRef<Awaited<ReturnType<typeof basinProtocol>>|null>(null)
   const previousEntire=useRef(entire)
   const previousMapView=useRef<{center:[number,number];zoom:number;pitch:number;bearing:number;padding:PaddingOptions}|null>(null)
+  const minMapZoom=scene==='overview'?3:4
   const sceneCamera = scene === 'engineering' || scene === 'dispatch' ? cascadeCamera : scene === 'flood' ? floodCamera : camera
 
   useEffect(() => {
@@ -217,7 +218,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       instance = new MapLibreMap({
         container:ref.current, style, ...camera,pitch:flat?0:camera.pitch,bearing:flat?0:camera.bearing,
         ...(initialCamera.current ? {center:[initialCamera.current.lon,initialCamera.current.lat] as [number,number],zoom:initialCamera.current.zoom} : {}),
-        canvasContextAttributes:{preserveDrawingBuffer:true}, pixelRatio:mapPixelRatio(),trackResize:false, maxPitch:65, minZoom:4, maxZoom:nearbyZoom+1,
+        canvasContextAttributes:{preserveDrawingBuffer:true}, pixelRatio:mapPixelRatio(),trackResize:false, maxPitch:65, minZoom:minMapZoom, maxZoom:nearbyZoom+1,
         // Tile skirts become visible beneath clipped terrain on a transparent map.
         terrainSkirtLength:'none', renderWorldCopies:false, attributionControl:false, dragRotate:true, fadeDuration:100
       })
@@ -362,7 +363,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       map.current = null
       readyMap.current = null
     }
-  },[config])
+  },[config,minMapZoom])
 
   useEffect(()=>{
     const instance=readyMap.current
@@ -392,7 +393,25 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       glyph.setAttribute('aria-hidden','true')
       dot.append(glyph)
       element.append(dot,label)
-      element.onclick = () => {if(!drawingNow.current)choices.current(station)}
+      element.onclick = event => {
+        if(drawingNow.current)return
+        // Overlapping touch areas must not make the last station in DOM order win.
+        let target=station
+        if(scene==='overview' && event.detail && element.classList.contains('pin-compact')){
+          let closest=Infinity
+          for(const hit of document.elementsFromPoint(event.clientX,event.clientY)){
+            if(!(hit instanceof HTMLButtonElement) || !hit.classList.contains('map-pin'))continue
+            const box=hit.querySelector('.pin-shape')?.getBoundingClientRect()
+            if(!box)continue
+            const distance=Math.hypot(event.clientX-box.x-box.width/2,event.clientY-box.y-box.height/2)
+            if(distance<closest){
+              closest=distance
+              target=stations.find(row=>row.id===hit.dataset.station)??station
+            }
+          }
+        }
+        choices.current(target)
+      }
       if (station.type.includes('电站')) element.classList.add('pin-dam')
       const marker = new Marker({ element, anchor:'bottom' }).setLngLat([station.lon,station.lat]).addTo(instance)
       pins.current.push({ id:station.id, location:[station.lon,station.lat], marker, element, reading, metric })
@@ -402,7 +421,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       for (const pin of pins.current) pin.marker.remove()
       pins.current=[]
     }
-  },[status,stations,config])
+  },[status,stations,config,scene])
 
   useEffect(()=>{
     const instance=map.current
@@ -433,7 +452,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       setModelReady(true)
     }).catch(error=>{if(!controller.signal.aborted)setModelError(error instanceof Error?error.message:'流域模型加载失败')})
     return ()=>controller.abort()
-  },[model,config,retry])
+  },[model,config,retry,minMapZoom])
 
   useEffect(()=>{
     if(online)return
@@ -472,7 +491,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       }
     }
     return ()=>{
-      if(active && map.current===instance && previousMapView.current){instance.setMinZoom(4);instance.easeTo({...previousMapView.current,duration:0})}
+      if(active && map.current===instance && previousMapView.current){instance.setMinZoom(minMapZoom);instance.easeTo({...previousMapView.current,duration:0})}
     }
   },[model,modelReady,status])
 
@@ -719,17 +738,22 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     }
   },[status,stations,compare])
 
+  function fitRiver(instance:MapLibreMap) {
+    if(!config.expandedRiverBounds)return
+    const width=ref.current?.clientWidth??850
+    const narrow=scene==='overview' && width<500
+    const horizontal=narrow?26:Math.min(185,Math.floor(width/4))
+    instance.fitBounds(config.expandedRiverBounds,{
+      padding:{left:horizontal,right:horizontal,top:narrow?50:35,bottom:narrow?24:35},
+      bearing:0,pitch:flat || !config.regionalTerrain?0:35,duration:1050
+    })
+  }
   useEffect(() => {
     if (status !== 'ready' || !map.current || readyMap.current !== map.current || selected || location || model) return
     if (skipInitialReframe.current) { skipInitialReframe.current = false; return }
-    if (entire && config.expandedRiverBounds) {
-      const horizontal = Math.min(185,Math.floor((ref.current?.clientWidth ?? 850)/4))
-      map.current.fitBounds(config.expandedRiverBounds, { padding:{left:horizontal,right:horizontal,top:35,bottom:35}, bearing:0,
-        pitch:flat || !config.regionalTerrain ? 0 : 35, duration:1050 })
-    } else {
-      map.current.easeTo({ ...sceneCamera, pitch:flat?0:sceneCamera.pitch, duration:750 })
-    }
-  },[entire, status, config.expandedRiverBounds, config.regionalTerrain, selected, location, sceneCamera,flat,model])
+    if (entire && config.expandedRiverBounds)fitRiver(map.current)
+    else map.current.easeTo({ ...sceneCamera, pitch:flat?0:sceneCamera.pitch, duration:750 })
+  },[entire, status, config.expandedRiverBounds, config.regionalTerrain, selected, location, sceneCamera,flat,model,scene])
 
   useEffect(() => {
     const instance = map.current
@@ -746,6 +770,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
   const reframe = () => {
     stationView.current=null
     if(model && modelData.current && map.current){fitBasinModel(map.current,modelData.current);setModelTopDown(false)}
+    else if(scene==='overview' && entire && map.current && config.expandedRiverBounds)fitRiver(map.current)
     else map.current?.easeTo({ ...sceneCamera, pitch:flat?0:sceneCamera.pitch,duration:950 })
   }
   useEffect(()=>{if(resetTick && status==='ready' && (!model || modelReady))reframe()},[resetTick,status,modelReady])
@@ -784,16 +809,22 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     onModelChange?.(nextModel)
     onFlatChange(nextFlat)
   }
+  const mapView=model?'model':flat?'2d':'3d'
   return <div className={'map-surface'+(model?' basin-model-view':'')} data-map-status={status==='ready' && model && !modelReady?'loading':status} data-model-ready={modelReady}
     data-render-status={status==='ready' && (!model || modelReady) && !tilesLoading?'ready':'loading'}
-    data-raster-status={raster?rasterStatus:undefined} data-raster-url={raster?.url} data-map-view={model?'model':flat?'2d':'3d'} data-terrain-source={model?modelElevationSource ?? 'none':flat?'none':'map-dem'}>
+    data-raster-status={raster?rasterStatus:undefined} data-raster-url={raster?.url} data-map-view={mapView} data-terrain-source={model?modelElevationSource ?? 'none':flat?'none':'map-dem'}>
     <div ref={ref} className="terrain" aria-label={model?'金沙江流域三维模型':flat?'金沙江二维地图':'金沙江三维地形地图'}/>
     <div className="terrain-controls">
-      <div className="terrain-view-switch" role="group" aria-label="地形展示方式">
+      {scene==='overview'?<select className="monitor-map-mode" aria-label="地形展示方式" value={mapView}
+        onChange={event=>switchView(event.target.value==='model',event.target.value==='2d')}>
+        <option value="2d">二维地图</option>
+        <option value="3d">三维地图</option>
+        <option value="model">流域三维模型</option>
+      </select>:<div className="terrain-view-switch" role="group" aria-label="地形展示方式">
         <button type="button" aria-pressed={!model && flat} onClick={()=>switchView(false,true)}>二维地图</button>
         <button type="button" aria-pressed={!model && !flat} onClick={()=>switchView(false,false)}>三维地图</button>
         <button type="button" aria-pressed={model} onClick={()=>switchView(true,false)}>流域三维模型</button>
-      </div>
+      </div>}
       {model && <label className="basin-model-caption"><span>垂直比例</span><select aria-label="模型垂直比例" value={exaggeration} onChange={event=>setExaggeration(Number(event.target.value))}><option value={1}>1× 真实比例</option><option value={3}>3× 起伏增强</option><option value={5}>5× 起伏增强</option></select></label>}
       {selected && <button type="button" className="nearby-enter" disabled={status!=='ready' || model && !modelReady} onClick={toggleNearby}>{zoomLevel>=12?'返回'+selected.name+'范围':'进入'+selected.name+'近景'}</button>}
     </div>
@@ -804,7 +835,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       <button type="button" onClick={reframe} aria-label="复位地图"><LocateFixed size={17}/></button>
       <button type="button" disabled={atMaxZoom} onClick={() => map.current?.zoomIn()} aria-label="放大地图"><Plus size={17}/></button>
       <button type="button" onClick={() => map.current?.zoomOut()} aria-label="缩小地图"><Minus size={17}/></button>
-      <button type="button" onClick={()=>{if(model){map.current?.easeTo({pitch:modelTopDown?(zoomLevel>=12?nearbyPitch:48):0,duration:400});setModelTopDown(!modelTopDown)}else switchView(false,!flat)}} aria-label={model?modelTopDown?'倾斜查看模型':'俯视模型':flat?'切换三维地形':'切换二维地图'}>{(model?modelTopDown:flat)?'3D':'2D'}</button>
+      {(scene!=='overview'||model)&&<button type="button" onClick={()=>{if(model){map.current?.easeTo({pitch:modelTopDown?(zoomLevel>=12?nearbyPitch:48):0,duration:400});setModelTopDown(!modelTopDown)}else switchView(false,!flat)}} aria-label={model?modelTopDown?'倾斜查看模型':'俯视模型':flat?'切换三维地形':'切换二维地图'}>{(model?modelTopDown:flat)?'3D':'2D'}</button>}
       <button type="button" onClick={toggleFullscreen} aria-label={fullscreen?'退出全屏':'全屏工作台'}><Maximize size={16}/></button>
       {mapHint && <small role="status" className="map-control-hint">{mapHint}</small>}
     </div>

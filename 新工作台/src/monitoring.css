@@ -95,12 +95,22 @@
 .monitor-evidence-body[data-tab=map]{padding:0;overflow:visible}
 .monitor-map{height:100%;display:flex;flex-direction:column}
 .monitor-map-canvas{background:#0d202c;color:#e5f2f0;color-scheme:dark;position:relative;flex:1;min-height:0;isolation:isolate}.monitor-map-canvas .map-surface{position:absolute;inset:0;height:100%}.monitor-map-canvas .terrain{position:absolute;inset:0;height:100%}
-.monitor-map-canvas .map-tools{right:10px;top:10px;bottom:auto;display:grid;grid-template-columns:repeat(2,32px);gap:5px}.monitor-map-canvas .map-tools button{height:32px;min-height:32px;width:32px;padding:5px;color:#e5f2f0;background:#142c38e8;border-color:#4a6873}
+.monitor-map-canvas .map-tools{right:10px;top:10px;bottom:auto;display:grid;grid-template-columns:34px;gap:4px}.monitor-map-canvas .map-tools button{height:34px;min-height:34px;width:34px;padding:5px;color:#e5f2f0;background:#142c38e8;border-color:#4a6873}
 .monitor-map-canvas .monitor-empty{color:inherit}
+.monitor-map-canvas .terrain-controls .monitor-map-mode{
+  pointer-events:auto;cursor:pointer;font-family:inherit;font-weight:600;font-size:13px;
+  line-height:1.4;min-height:36px;field-sizing:content;padding:6px 9px;max-width:100%;
+  color:var(--ui-ink);background:#142c38f2;border:1px solid #54717d;border-radius:6px
+}
+.monitor-map-canvas .monitor-map-mode:focus-visible{outline:2px solid var(--ui-focus)}
+.monitor-map-canvas .map-source-note summary{min-height:30px}
 .monitor-map-canvas .map-source-note{bottom:8px;left:8px;right:8px;max-width:620px;padding:6px 8px;background:#091a25d9;border-radius:4px;font-size:11px;line-height:1.5}.monitor-map-canvas .map-source-note b{font-size:12px}.monitor-map-canvas .map-source-note a{font-size:10px}
 .monitor-map-bottom{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:12px;padding:9px 12px;background:var(--ui-deep);border-top:1px solid var(--ui-line);font-size:13px;color:var(--ui-muted)}
 .monitor-map-bottom>label{display:inline-flex;gap:5px;align-items:center}.monitor-map-bottom input{accent-color:var(--ui-accent)}.monitor-map-key{display:flex;align-items:center;gap:12px;margin-right:auto}.monitor-map-key span{display:inline-flex;align-items:center;gap:5px}.monitor-map-key i{height:9px;width:9px;border:1px solid #173b3340;border-radius:2px}
 .monitor-overview .map-pin{display:flex;flex-direction:column-reverse;align-items:center;gap:0;min-height:0;padding:0;background:transparent;border:0;border-radius:0}.monitor-overview .map-pin:hover,.monitor-overview .map-pin[aria-pressed=true]{background:transparent;border:0}
+.monitor-map-canvas [data-render-status=loading] .map-pin:not(.pin-active,:hover,:focus-visible) .pin-label{display:none}
+.monitor-map-canvas .pin-compact .pin-shape{background:var(--pin);border:1.5px solid #10262e;box-shadow:0 0 0 1px #d9f7f0aa}
+.monitor-map-canvas .pin-active .pin-shape{outline:2px solid white;outline-offset:2px}
 .monitor-trend>div{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.monitor-trend b,.monitor-daily>b{font-size:14px;font-weight:500;color:var(--ui-ink)}.monitor-trend span{font-size:12px;color:var(--ui-muted)}.monitor-trend .annual-trend{height:clamp(190px,36vh,440px);width:100%;margin-top:8px;display:block}.monitor-empty{margin:0;padding:25px 14px;line-height:1.7;color:var(--ui-muted);text-align:center;font-size:14px}
 .monitor-daily-values{display:grid;grid-template-columns:repeat(12,minmax(40px,1fr));margin-top:12px;border:1px solid var(--ui-line);border-radius:5px;overflow:auto}.monitor-daily-values>div{display:grid;gap:8px;padding:10px 6px;text-align:center;border-right:1px solid var(--ui-line)}.monitor-daily-values span{font-size:12px;color:var(--ui-muted)}.monitor-daily-values b{font-size:16px;font-weight:550;color:var(--ui-accent)}.monitor-daily p{color:var(--ui-muted);font-size:12px;margin:10px 0 0}
 .monitor-comparison-caption{display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin:0 0 12px}.monitor-comparison-caption b{font-size:14px;font-weight:500}.monitor-comparison-caption label{display:flex;align-items:center;gap:7px;font-size:14px}.monitor-comparison-caption span{color:var(--ui-muted);font-size:12px}
@@ -167,6 +177,15 @@
   .monitor-table-scroll{max-height:62vh}
   .monitor-daily-values{grid-template-columns:repeat(4,1fr)}
   .monitor-source-details{margin-top:6px}
+  .monitor-source-details summary{padding-block:12px}
+  /* The marker is bottom-anchored. Keep its dot in place when extending the tap area. */
+  .monitor-map-canvas .map-pin.pin-compact{padding:6px;translate:0 6px;border-radius:50%}
+  .monitor-map-canvas .map-surface .map-tools{grid-template-columns:repeat(2,40px);gap:4px;right:6px;top:6px}
+  .monitor-map-canvas .map-tools button{width:40px;height:40px}
+  .monitor-map-canvas .terrain-controls{right:96px}
+  .monitor-map-canvas .terrain-notes{right:52px}
+  .monitor-map-canvas .map-source-note:not([open]) summary b{display:none}
+  .monitor-map-canvas .terrain-controls .monitor-map-mode{min-height:40px}
   .sample-line>label{width:44px}
   .monitor-overview .station-order :is(button,select){min-height:40px}
 }
@@ -178,7 +197,10 @@
   .research-workbench .workbench .monitor-context-actions button{min-width:42px;min-height:44px}
   .monitor-overview .monitor-context-actions .desk-primary{font-size:13px}
   .monitor-overview .monitor-map-key .station-scale{width:54px}
-  .monitor-overview .monitor-map-bottom{padding:8px}
+  .monitor-overview .monitor-map-bottom{padding:4px 8px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 6px}
+  .monitor-map-bottom>label{min-height:36px;cursor:pointer}
+  .monitor-map-bottom input{width:16px;height:16px}
+  .monitor-map-bottom .monitor-map-key{grid-row:span 2;flex-wrap:wrap}
   .monitor-overview .monitor-calendar button{font-size:12px}
   .monitor-overview .monitor-calendar{gap:2px}
   .monitor-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-bottom:10px}
@@ -198,7 +220,7 @@
   .monitor-evidence-heading [role=tab]>span:first-child{display:none}
   .monitor-evidence-heading [role=tab]>span:last-child{display:inline}
   .monitor-evidence-heading>button{min-height:40px;padding-inline:8px}
-  .monitor-map{height:clamp(340px,48dvh,520px)}
+  .monitor-map{height:clamp(398px,52dvh,520px)}
   .monitor-map-bottom{font-size:12px}
   .monitor-map-key{gap:9px}
   .monitor-trend .annual-trend{height:200px}

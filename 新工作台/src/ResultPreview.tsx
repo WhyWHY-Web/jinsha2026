@@ -5,6 +5,7 @@ import {assessmentComparisonNote,assessmentComparisonValues,assessmentMeans} fro
 import {ClimateInputEvidence} from './ClimateInputEvidence'
 import {AssessmentCoverage} from './AssessmentCoverage'
 import {AssessmentPairChart} from './AssessmentVisual'
+import {useStationOrder} from './StationOrder'
 import {verifySaved,type SavedRun} from './saved-runs'
 import {forecastUsable} from '../server/forecast-model'
 import {forecastNumber} from './forecast-export'
@@ -27,6 +28,9 @@ export function DraftPreview({report,onSave,onAssessment,busy}:{
 }){
   const [climate,setClimate]=useState(false)
   const review=report.quality.review
+  const order=useStationOrder<'flags'>()
+  const counts=new Map(review?.records.map(row=>[row.id,row.flags.length]))
+  const rows=order.ordered(report.stations,row=>counts.get(row.id))
   return <article className="sheet-card handoff-preview draft-preview">
     <div className="preview-heading">
       <div>
@@ -56,9 +60,9 @@ export function DraftPreview({report,onSave,onAssessment,busy}:{
         <button type="button" aria-pressed={climate} onClick={()=>setClimate(true)}>气候输入</button>
       </div>
       <div className="research-table preview-table" data-climate={climate}>
-        <table aria-label="评估归档预览"><thead><tr><th>站点</th><th>EEI（分）</th><th>NDVI</th><th>年降水（mm）</th><th>年均温（°C）</th>{review?.year&&<th>复核提示</th>}</tr></thead>
-        <tbody>{report.stations.map(row=>{
-          const flagged=review?.records.find(r=>r.id===row.id)?.flags.length
+        <table aria-label="评估归档预览"><thead><tr><th>站点</th><th>EEI（分）</th><th>NDVI</th><th>年降水（mm）</th><th>年均温（°C）</th>{review?.year&&order.heading('flags','复核提示')}</tr></thead>
+        <tbody>{rows.map(row=>{
+          const flagged=counts.get(row.id)
           return <tr key={row.id}><th scope="row">{row.name}</th><td>{resultNumber(row.metrics.eei)}</td><td>{resultNumber(row.ndvi)}</td>
             <td>{resultNumber(row.inputs.precip)}</td><td>{resultNumber(row.inputs.temp)}</td>
             {review?.year&&<td data-flagged={!!flagged}>{flagged==null?'—':flagged+' 项'}</td>}
@@ -73,6 +77,7 @@ export function SavedAssessment({selected,runs}:{selected:Extract<SavedRun,{kind
   const [part,setPart]=useState<'overview'|'metrics'|'conditions'>('overview')
   const [compareId,setCompareId]=useState('')
   const savedMeans=assessmentMeans(selected.report)
+  const featured=selected.report.metricDefinitions.filter(metric=>['eei','risk','carbon','water'].includes(metric.id))
   const comparisonRuns=runs.filter(run=>run.kind==='assessment' && run.id!==selected.id)
   const against=comparisonRuns.find(run=>run.id===compareId)
   const againstVerified=useSnapshotCheck(against)
@@ -82,9 +87,14 @@ export function SavedAssessment({selected,runs}:{selected:Extract<SavedRun,{kind
         <button key={id} type="button" aria-pressed={part===id} onClick={()=>setPart(id)}>{label}</button>)}
     </nav>
     <div hidden={part!=='overview'}>
-      <p>{selected.report.summary.spatialSupport}。有效 {selected.report.summary.count}/{selected.report.summary.eligible} 站。{selected.report.modelCard.eeiRange}</p>
+      <p>{selected.report.summary.spatialSupport}。有效 {selected.report.summary.count}/{selected.report.summary.eligible} 站。</p>
         {selected.report.comparison&&<p>{assessmentComparisonNote(selected.report)}。{ selected.report.summary.means && `本期全部有效站 EEI ${resultNumber(selected.report.summary.means.eei)} 分。`}</p>}
-        <div className="saved-key-metrics">{selected.report.metricDefinitions.filter(metric=>['eei','risk','carbon','water'].includes(metric.id)).map(metric=><article key={metric.id}><span>{metric.name}</span><strong>{resultNumber(savedMeans?.[metric.id],1)}<small>{metric.unit}</small></strong><p>{metric.description}</p></article>)}</div>
+        <div className="saved-key-metrics">{featured.map(metric=><article key={metric.id}><span>{metric.name}</span><strong>{resultNumber(savedMeans?.[metric.id],1)}<small>{metric.unit}</small></strong></article>)}</div>
+        <details className="result-definitions">
+          <summary>EEI 计分与指标含义</summary>
+          <p>{selected.report.modelCard.eeiRange}</p>
+          <dl>{featured.map(metric=><div key={metric.id}><dt>{metric.name}</dt><dd>{metric.description}</dd></div>)}</dl>
+        </details>
         {selected.report.comparison && <details open className="saved-metric-details"><summary>查看保存的两期图表</summary><AssessmentPairChart key={selected.id} report={selected.report} exportable/></details>}
         <p className="metric-reading-note">指标根据气候、地形和土地覆盖估算，仅用于站点比较。物种数量、实际碳储量或灾害概率需另行实测和验证。</p>
     </div>

@@ -554,8 +554,9 @@ export function EcologyPane({ side, ecology, stations = noStations, onSelectStat
     return <div className="workspace-summary">
       {ecology.loading ? <p role="status">正在计算当前条件…</p> : ecology.error ? <p role="alert">{ecology.error}</p> : report && <>
         <strong>{report.scope.name}　{report.comparison?report.comparison.year+' → ':''}{report.year ?? '台账基准'}{report.scenario.id!=='baseline'?' · '+report.scenario.name:''}</strong>
-        <span>{report.comparison?'共同有效 '+report.comparison.count+' 站':'有效 '+report.summary.count+'/'+report.summary.eligible+' 站'} · EEI 等权均值 {valueText(means?.eei,2)} 分
-          {report.comparison?.delta?.eei!=null && ` · 较对照期 ${report.comparison.delta.eei>0?'+':''}${valueText(report.comparison.delta.eei,2)} 分`}</span>
+        <span>{report.comparison?'共同有效 '+report.comparison.count+' 站':'有效 '+report.summary.count+'/'+report.summary.eligible+' 站'}</span>
+        <span className="summary-mean">EEI 等权均值 {valueText(means?.eei,2)} 分</span>
+        {report.comparison?.delta?.eei!=null && <span>较对照期 {report.comparison.delta.eei>0?'+':''}{valueText(report.comparison.delta.eei,2)} 分</span>}
         {report.comparison?.failureReason && <p>{report.comparison.failureReason}</p>}
       </>}
     </div>

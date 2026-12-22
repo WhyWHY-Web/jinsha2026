@@ -30,12 +30,15 @@ export function InspectionQueue({report,station,onAudit,onAssessment}:{
   const codes=[...new Set(review.records.flatMap(row=>row.flags.map(flag=>flag.code)))]
   const rows=review.records.filter(row=>(row.name+row.id).toLowerCase().includes(search.trim().toLowerCase())&&
     (!filter||row.flags.some(flag=>filter==='flagged'||filter===flag.code))).sort((a,b)=>b.flags.length-a.flags.length)
+  const filtered=Boolean(search.trim()||filter)
   const current=rows.find(row=>row.id===id)??rows[0]
   return <section className="inspection-queue" aria-label="站点复核清单">
     <div className="inspection-index">
       <div className="inspection-caption">
         <h3>{report.scope.name} · <span>{review.before?review.before+' → ':''}{review.year}</span></h3>
-        <p>{review.records.length} 站参与核查，<strong>{review.flagged} 站有提示</strong>{review.excluded.length>0&&`，${review.excluded.length} 站排除`}</p>
+        {filtered?<p className="inspection-match" role="status">匹配 {rows.length} / {review.records.length} 站
+          <button type="button" onClick={()=>{setSearch('');setFilter('')}}>清除筛选</button>
+        </p>:<p>{review.records.length} 站参与核查，<strong>{review.flagged} 站有提示</strong>{review.excluded.length>0&&`，${review.excluded.length} 站排除`}</p>}
       </div>
       <div className="inspection-filters">
         <label><Search size={16}/><input type="search" aria-label="检索核查站点" placeholder="站名或站号" value={search} onChange={e=>setSearch(e.target.value)}/></label>
@@ -44,16 +47,10 @@ export function InspectionQueue({report,station,onAudit,onAssessment}:{
           {codes.map(code=><option value={code} key={code}>{messages[code]??code}</option>)}
         </select>
       </div>
-      {rows.length>0&&<label className="inspection-select">核查对象
-        <select value={current.id} onChange={e=>chooseStation(e.target.value)}>
-          {rows.map(row=><option key={row.id} value={row.id}>{row.name} · {row.flags.length?row.flags.length+' 项提示':'未触发复核线'}</option>)}
-        </select>
-      </label>}
       <div className="inspection-rows">
         {rows.map(row=><button type="button" key={row.id} aria-pressed={row.id===current.id} onClick={()=>chooseStation(row.id)}>
           <b>{row.name}</b><span>{[...new Set(row.flags.map(flag=>messages[flag.code]??flag.code))].slice(0,2).join('、')||'未触发复核线'}</span>
           <small>{row.flags.length?row.flags.length+' 项':'—'}</small></button>)}
-        {!rows.length&&<p role="status">没有符合条件的站点。<button type="button" onClick={()=>{setSearch('');setFilter('')}}>清除筛选</button></p>}
       </div>
       {review.excluded.map(row=><p key={row.name}>排除 {row.name} · {row.reason}</p>)}
       <button type="button" onClick={()=>onAssessment()}>回到本次评估<ArrowRight size={15}/></button>
@@ -61,6 +58,9 @@ export function InspectionQueue({report,station,onAudit,onAssessment}:{
     <div className="inspection-detail" ref={detail}>
       {current?<><div className="inspection-next">
         <h3 aria-live="polite">{current.name}<small>{current.id}</small></h3>
+        <select className="inspection-select" aria-label="核查对象" value={current.id} onChange={e=>chooseStation(e.target.value)}>
+          {rows.map(row=><option key={row.id} value={row.id}>{row.name}{row.id!==current.id&&' · '+(row.flags.length?row.flags.length+' 项':'无提示')}</option>)}
+        </select>
         <select aria-label="打开气候台账" value="" onChange={event=>onAudit({id:current.id,year:Number(event.target.value)})}>
           <option value="" disabled>气候台账</option>
           {[current.earlier,current.current].map(r=>r&&<option key={r.year} value={r.year}>{r.year} 年气候台账</option>)}
@@ -72,7 +72,7 @@ export function InspectionQueue({report,station,onAudit,onAssessment}:{
       </nav>
       <StationCheck key={current.id} record={current} rainSha256={review.rainSha256} part={part} labels={messages}/>
       {part==='sources'&&<p className="inspection-note">{review.note}</p>}
-      {part==='flags'&&<p className="inspection-note">提示用于确定复核次序，不能直接判定数据错误。</p>}</>:<h3>请从清单选取有记录的站点</h3>}
+      {part==='flags'&&<p className="inspection-note">提示用于确定复核次序，不能直接判定数据错误。</p>}</>:<p role="status">{filtered?'没有匹配的站点。请调整站名或复核原因。':'当前范围没有可复核的站点。'}</p>}
     </div>
   </section>
 }

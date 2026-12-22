@@ -228,7 +228,10 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
     <section className={'workspace-sheet'+(mode==='methods'?' data-management':' handoff-center')} data-queue={mode==='methods'&&queue}>
     <header className="desk-title">
       <div className="research-title">
-        <h2>{mode==='methods'?'数据管理':'成果中心'}</h2>
+        {mode==='methods'&&collapsedLayout?
+          <select aria-label="工作内容" className="management-select" value={managementTab} onChange={event=>setManagementTab(event.target.value as ManagementTab)}>
+            {managementTabs.map(tab=><option key={tab.id} value={tab.id}>{tab.name}</option>)}
+          </select>:<h2>{mode==='methods'?'数据管理':'成果中心'}</h2>}
         {mode==='results'&&!loadingRuns&&<span className="library-count">已归档 {runs.length} 份</span>}
         {mode==='methods'&&<div className="source-mode-line">
           <strong className="summary-mode">{modeLabel}</strong>
@@ -250,7 +253,7 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
     </header>
     {message && <p className="research-notice" role="status">{message}</p>}
     {mode==='methods'?<>
-      <nav className="management-tabs" aria-label="数据管理内容">
+      {!collapsedLayout&&<nav className="management-tabs" aria-label="数据管理内容">
         {managementTabs.slice(0,4).map(tab=><button key={tab.id} type="button" aria-pressed={managementTab===tab.id}
           onClick={()=>setManagementTab(tab.id)}>{tab.name}</button>)}
         <select aria-label="其他数据管理工作" className="extended-tabs"
@@ -259,12 +262,7 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
           <option disabled value="">更多工作</option>
           {managementTabs.slice(4).map(tab=><option key={tab.id} value={tab.id}>{tab.name}{tab.id==='history'&&status?' · '+status.history.length:''}</option>)}
         </select>
-        <label>工作内容
-          <select value={managementTab} onChange={event=>setManagementTab(event.target.value as ManagementTab)}>
-            {managementTabs.map(tab=><option key={tab.id} value={tab.id}>{tab.name}</option>)}
-          </select>
-        </label>
-      </nav>
+      </nav>}
       {managementTab!=='sources' && managementTab!=='ledger'&&<DataFreshnessNotice status={status} version={productVersion} error={error ?? undefined} onRefresh={()=>void refresh()}/>}
       {managementTab==='remote' && <Suspense fallback={<p role="status">正在读取遥感处理工具…</p>}><ConnectionWorkspace onLocate={(id,result)=>{onRemote(id,result);revealModel()}} dashboard={data}/></Suspense>}
       {managementTab==='field' && <Suspense fallback={<p role="status">正在读取现场资料工具…</p>}><FieldDataPanel map={map} stations={data?.stations}/></Suspense>}

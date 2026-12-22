@@ -2,10 +2,15 @@ import { useCallback,useEffect,useRef,useState,type PointerEvent,type KeyboardEv
 import { Sparkles,GripHorizontal,Maximize2,Minimize2,Minus,PanelLeftClose,PanelRightClose,RotateCcw } from 'lucide-react'
 import { AgentAvatar } from './AgentAvatar'
 import { constrainAgent,type AgentLayout } from './agent-layout'
+import './agent.css'
 
 function useAgentPosition(companion=false) {
   const element=useRef<HTMLElement|null>(null)
-  const viewport=()=>({width:window.visualViewport?.width ?? window.innerWidth,height:window.visualViewport?.height ?? window.innerHeight})
+  function viewport(){
+    const width=window.visualViewport?.width ?? window.innerWidth,height=window.visualViewport?.height ?? window.innerHeight
+    const box=document.querySelector('.workbench[data-desk]>.stage')?.getBoundingClientRect()
+    return {width,height,left:box?.left??0,bottom:box?Math.max(36,height-box.bottom+8):36}
+  }
   const mobile=()=>viewport().width<=700
   const storageKey=()=>`jinsha-agent-${companion?'companion':'window'}-${mobile()?'mobile':'desktop'}-v1`
   function defaults():AgentLayout {
@@ -20,7 +25,7 @@ function useAgentPosition(companion=false) {
       const row=JSON.parse(localStorage.getItem(storageKey()) ?? 'null')
       if(row && [row.x,row.y,row.width,row.height].every(Number.isFinite) && ['float','left','right'].includes(row.dock)) {
         const view=viewport()
-        return constrainAgent({...row,...(companion?{width:64,height:64}:{}),x:8+row.x*Math.max(0,view.width-row.width-16),y:8+row.y*Math.max(0,view.height-row.height-44)},view,companion)
+        return constrainAgent({...row,...(companion?{width:64,height:64}:{}),x:view.left+8+row.x*Math.max(0,view.width-view.left-row.width-16),y:8+row.y*Math.max(0,view.height-view.bottom-row.height-8)},view,companion)
       }
     } catch { /* The window remains movable when storage is disabled. */ }
     return constrainAgent(defaults(),viewport(),companion)
@@ -34,7 +39,7 @@ function useAgentPosition(companion=false) {
     const view=viewport(),value=constrainAgent(next,view,companion)
     current.current=value;setLayout(value)
     if(element.current)Object.assign(element.current.style,{transform:'',left:value.x+'px',top:value.y+'px',width:value.width+'px',height:value.height+'px'})
-    if(save)try {localStorage.setItem(storageKey(),JSON.stringify({...value,x:(value.x-8)/Math.max(1,view.width-value.width-16),y:(value.y-8)/Math.max(1,view.height-value.height-44)}))}catch{}
+    if(save)try {localStorage.setItem(storageKey(),JSON.stringify({...value,x:(value.x-view.left-8)/Math.max(1,view.width-view.left-value.width-16),y:(value.y-8)/Math.max(1,view.height-view.bottom-value.height-8)}))}catch{}
   }
   useEffect(()=>{
     const resize=()=>{
@@ -42,10 +47,13 @@ function useAgentPosition(companion=false) {
       commit(!companion && mobile()?defaults():restore(),false)
       if(element.current && !companion)element.current.style.setProperty('--agent-offset', (window.visualViewport?.offsetTop ?? 0)+'px')
     }
+    const stage=document.querySelector('.workbench>.stage')
+    const observer=new ResizeObserver(resize)
+    if(stage)observer.observe(stage)
     window.addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize)
     window.visualViewport?.addEventListener('scroll',resize)
     document.addEventListener('fullscreenchange',resize)
-    return ()=>{window.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('scroll',resize);document.removeEventListener('fullscreenchange',resize)}
+    return ()=>{observer.disconnect();window.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('scroll',resize);document.removeEventListener('fullscreenchange',resize)}
   },[])
   function down(event:PointerEvent<HTMLElement>,resize=false) {
     if(event.button!==0 || (event.target as HTMLElement).closest('button,input,select,textarea,a') && !companion && !resize)return

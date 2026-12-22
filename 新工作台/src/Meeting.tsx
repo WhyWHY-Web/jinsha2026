@@ -163,10 +163,19 @@ export default function Meeting({cx,navigation}:{cx:Context;navigation:ReactNode
     show(next)
     window.history.replaceState({...window.history.state,meetingPanel:next},'')
     requestAnimationFrame(()=>{
-      const target=document.getElementById('mt-stage-'+next)
+      const tab=document.getElementById('mt-stage-'+next)
+      const target=tab?.offsetWidth?tab:document.getElementById('mt-stage-select')
       target?.focus({preventScroll:true})
       document.getElementById('mt-evidence')?.scrollIntoView({block:'start'})
     })
+  }
+  function selectStage(next:Stage|'patrol'){
+    if(next==='patrol'){
+      if(!view.patrol)change({patrol:'site'})
+      return
+    }
+    if(view.patrol)change({patrol:undefined})
+    open(next)
   }
   function exportRows(scope:Context,label:string){
     download(label+'-'+scope.visible.length+'格-'+info.runId.slice(0,10)+'.csv',exportCells(scope),'text/csv')
@@ -189,12 +198,14 @@ export default function Meeting({cx,navigation}:{cx:Context;navigation:ReactNode
     </header>
     {t.included>0&&<div className="mt-toolbar">
       <nav className="mt-stages" aria-label="会审环节">
-        {stages.map(([id,label])=><button key={id} type="button" id={'mt-stage-'+id} aria-pressed={panel===id} onClick={()=>{
-          if(view.patrol)change({patrol:undefined})
-          open(id)
-        }}>{label}</button>)}
+        <select id="mt-stage-select" aria-label="切换会审环节" value={panel} onChange={e=>selectStage(e.target.value as typeof panel)}>
+          {stages.map(([id,label])=><option key={id} value={id}>{label}</option>)}
+          {patrolAvailable&&<option value="patrol">巡林预查</option>}
+        </select>
+        {stages.map(([id,label])=><button key={id} type="button" id={'mt-stage-'+id} aria-pressed={panel===id}
+          onClick={()=>selectStage(id)}>{label}</button>)}
         {patrolAvailable&&<button type="button" aria-pressed={panel==='patrol'} title="打开玉龙县样区核查单"
-          onClick={()=>{if(!view.patrol)change({patrol:'site'})}}>巡林预查</button>}
+          onClick={()=>selectStage('patrol')}>巡林预查</button>}
       </nav>
       {panel==='patrol'?<span className="mt-scope">玉龙县 · 两格三处</span>:panel==='claims'||panel==='delivery'?<span className="mt-scope">整批 {t.included} 格 · 不受清单筛选影响</span>:
         <div className="mt-counts">
@@ -204,10 +215,9 @@ export default function Meeting({cx,navigation}:{cx:Context;navigation:ReactNode
             <option value="confirmed">随访首达 · {t.confirmed} 格</option>
             <option value="unknown">未定 · {t.statuses.unknown} 格</option>
           </select>
-          {panel==='evidence'&&selected&&<div className="mt-mobile-switch" role="group" aria-label="林格证据视图">
-            <button aria-pressed={!mobileMap} onClick={()=>setMobileMap(false)}>逐期读数</button>
-            <button aria-pressed={mobileMap} onClick={()=>setMobileMap(true)}>林格地图</button>
-          </div>}
+          {panel==='evidence'&&selected&&<button type="button" className="mt-mobile-switch" onClick={()=>setMobileMap(!mobileMap)}>
+            {mobileMap?'逐期读数':'林格地图'}
+          </button>}
           {view.filter.search&&panel!=='list'&&<button aria-label="清除格号筛选" onClick={()=>change({filter:{...view.filter,search:undefined}})}>{view.filter.search}<X/></button>}
         </div>}
     </div>}

@@ -20,7 +20,7 @@
   background:none;border:none;padding:0;min-height:32px;color:var(--ui-negative);font-size:13px;text-underline-offset:4px
 }
 .research-workbench .workbench .desk-title .source-mode-line button:hover{text-decoration:underline}
-.handoff-workspace .management-tabs label,.inspection-select,.inspection-pane[hidden]{display:none}
+.inspection-select,.inspection-pane[hidden]{display:none}
 .inspection-queue{
   display:grid;grid-template-columns:clamp(324px,30%,500px) minmax(0,1fr);
   gap:var(--desk-gutter);height:100%;min-height:0
@@ -32,10 +32,12 @@
 .inspection-index p,.inspection-note{margin:0;color:var(--ui-muted);font-size:14px;line-height:1.6}
 .inspection-caption h3 span{white-space:nowrap}
 .inspection-caption strong{color:var(--ui-negative);font-weight:500}
+.inspection-match{display:flex;align-items:center;gap:0 12px;flex-wrap:wrap}
+.inspection-index .inspection-match button{border:none;background:none;color:var(--ui-accent);padding:0;min-height:32px;font-size:13px}
 .inspection-filters{display:flex;gap:8px}
 .inspection-filters label{position:relative;min-width:0;flex:1}
 .inspection-filters svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--ui-muted)}
-.inspection-filters :is(input,select),.inspection-select select{min-width:0;width:100%;border:1px solid var(--ui-line);font-size:14px;padding:8px;border-radius:6px;min-height:40px}
+.inspection-filters :is(input,select){min-width:0;width:100%;border:1px solid var(--ui-line);font-size:14px;padding:8px;border-radius:6px;min-height:40px}
 .inspection-filters input{padding-left:36px}
 .inspection-filters select{width:auto}
 .inspection-rows,.inspection-detail{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--ui-edge) transparent}
@@ -59,6 +61,8 @@
 .inspection-detail .ar-check ul{list-style:none;border:0;background:none;margin:0;padding:0;font-size:14px}
 .inspection-detail .ar-check li{display:grid;grid-template-columns:6em minmax(0,1fr);gap:8px;border-bottom:1px solid var(--ui-line);padding:8px 4px}
 .inspection-detail .ar-check li span{color:var(--ui-negative);font-weight:500}
+.inspection-detail .ar-check li p{margin:0;color:var(--ui-ink);font-size:inherit;line-height:inherit}
+.inspection-detail .ar-check li p+p{margin-top:4px;color:var(--ui-muted)}
 .inspection-detail .ar-check table :is(th,td){padding:8px}
 .inspection-detail .ar-check thead th{background:var(--ui-soft)}
 .inspection-detail .inspection-note{font-size:13px;color:var(--ui-muted);margin:16px 0 0}
@@ -73,10 +77,11 @@
   .inspection-detail{padding:16px}
 }
 @media(max-width:800px){
-  .handoff-workspace .management-tabs{padding:0 0 12px;margin-bottom:12px}
-  .handoff-workspace .workspace-sheet .management-tabs :is(button,.extended-tabs),.inspection-rows>button{display:none}
-  .handoff-workspace .management-tabs label,.inspection-select{display:flex;align-items:center;width:100%;gap:12px;color:var(--ui-muted);font-size:14px}
-  .handoff-workspace .management-tabs select,.inspection-select select{min-height:44px;flex:1;padding:8px;font-size:14px}
+  .handoff-workspace .research-title .management-select{
+    color:var(--ui-ink);border:0;background-color:transparent;font-size:19px;font-weight:600;
+    min-height:44px;padding:0 5px 0 0;cursor:pointer;field-sizing:content
+  }
+  .handoff-workspace .management-select option{font-size:14px;background:var(--ui-paper)}
   .inspection-queue{grid-template-columns:minmax(0,1fr);height:auto;gap:12px}
   .inspection-index{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
   .inspection-index>*{grid-column:1/-1}
@@ -94,10 +99,13 @@
   .handoff-workspace .research-title{gap:4px 12px}
   .handoff-workspace .source-mode-line{font-size:12px}
   .handoff-workspace .management-actions:has(.desk-primary){flex-wrap:nowrap}
-  .inspection-caption h3,.inspection-next h3{font-size:16px}
+  .inspection-caption h3{font-size:16px}
   .inspection-caption p{font-size:13px}
-  .inspection-next small{display:none}
-  .inspection-next{gap:4px}
+  .inspection-next h3{display:none}
+  .inspection-next{gap:4px;flex-wrap:nowrap}
+  .inspection-detail .inspection-next .inspection-select{
+    display:block;min-width:0;flex:1;color:var(--ui-ink);background-color:var(--ui-soft);border-radius:6px;font-size:15px;font-weight:600
+  }
   .inspection-detail .inspection-next select{font-size:13px;min-height:44px}
   .inspection-tabs{gap:0;justify-content:space-between}
   .inspection-detail .inspection-tabs button{font-size:13px;padding:0 4px}
@@ -152,10 +160,15 @@
 .handoff-center .preview-table :is(th,td){text-align:right;font-size:14px;padding:12px}
 .handoff-center .preview-table th:first-child{text-align:left}
 .handoff-center .preview-table tbody th{background:transparent;font-weight:500}
+.handoff-center .preview-table tbody tr:hover>*{background:var(--ui-hover)}
+.handoff-center .preview-table tbody td:nth-child(2){font-weight:600}
 .handoff-center .preview-table td[data-flagged=true]{color:var(--ui-negative)}
 .handoff-center .handoff-preview .saved-key-metrics{
   display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:16px;padding:16px 0;border-block:1px solid var(--ui-line)
 }
+.result-definitions summary{color:var(--ui-accent);padding-block:10px}
+.result-definitions dl{display:grid;gap:10px;margin:12px 0 16px;font-size:14px}
+.result-definitions dd{margin:4px 0 0;color:var(--ui-muted)}
 .handoff-center .handoff-preview .saved-key-metrics article{border:0;background:none;padding:0}
 .handoff-center .handoff-preview .saved-key-metrics :is(p,small){font-size:13px;color:var(--ui-muted);margin:0}
 .handoff-center .handoff-preview .saved-key-metrics small{margin-left:4px}

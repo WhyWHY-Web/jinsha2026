@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { AssessmentReport, MetricValues } from './ecology-types'
 import { downloadText } from './assessment-export'
 import {pairedInputs, pairedMetric, stationPairs} from './station-comparison'
+import {useStationOrder} from './StationOrder'
 import './assessment-visual.css'
 
 const number=(value:number|null|undefined)=>value==null?'—':value.toLocaleString('zh-CN',{maximumFractionDigits:4})
@@ -93,6 +94,7 @@ ${table.current.outerHTML}</html>`,'text/html;charset=UTF-8')
 export function AssessmentVisual({task,report,selected,onSelect,metric,onMetric}:{
   task:'current'|'change'|'sensitivity';report:AssessmentReport;selected:string|null;onSelect:(id:string)=>void;metric:string;onMetric:(id:string)=>void
 }) {
+  const order=useStationOrder<'eei'|'ndvi'>('eei')
   if(task==='change')return <section className="assessment-visual" aria-label="两期变化图">
     <AssessmentPairChart report={report} selected={selected} onSelect={onSelect} metric={metric} onMetric={onMetric}/>
     <p>差值为本期减对照期。标有「复核」的站点有输入或变化提示，点击站名可查看依据。</p>
@@ -103,11 +105,11 @@ export function AssessmentVisual({task,report,selected,onSelect,metric,onMetric}
   const contributions=station?.eeiContributions ?? (complete.length && complete.length===report.stations.length?
     Object.fromEntries(Object.keys(parts).map(id=>[id,complete.reduce((sum,row)=>sum+(row.eeiContributions?.[id] ?? 0),0)/complete.length])):null)
   const total=contributions?Object.values(contributions).reduce((sum,value)=>sum+value,0):0
-  const ordered=report.stations.slice().sort((a,b)=>(b.metrics.eei??-Infinity)-(a.metrics.eei??-Infinity))
+  const ordered=order.ordered(report.stations,(row,key)=>key==='eei'?row.metrics.eei:row.ndvi)
   const maximum=Math.max(1,...ordered.map(item=>item.metrics.eei??0))
-  return <section className="assessment-visual" aria-label="年度站点分布">
+  return <section className="assessment-visual annual-ranking" aria-label="年度站点分布">
     {!!ordered.length && <div className="assessment-plot-scroll"><table aria-label="年度站点排序">
-      <thead><tr><th>站点</th><th>EEI（分）</th><th>0 – {number(maximum)} 分</th><th>风险等级</th><th>NDVI</th></tr></thead><tbody>
+      <thead><tr><th>站点</th>{order.heading('eei','EEI（分）')}<th>0 – {number(maximum)} 分</th><th>风险等级</th>{order.heading('ndvi','NDVI')}</tr></thead><tbody>
       {ordered.map(row=><tr key={row.id} data-selected={selected===row.id}>
         <th scope="row"><button type="button" aria-pressed={selected===row.id} onClick={()=>onSelect(row.id)}>{row.name}</button></th>
         <td>{number(row.metrics.eei)}</td><td><span className="contribution-track" aria-hidden="true"><i style={{width:100*(row.metrics.eei??0)/maximum+'%'}}/></span></td>

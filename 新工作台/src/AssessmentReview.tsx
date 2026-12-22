@@ -16,12 +16,23 @@ export function StationCheck({record:r,rainSha256,part,labels}:{
   record:StationReview;rainSha256?:string|null;part?:'flags'|'inputs'|'sources';labels?:Record<string,string>
 }){
   const {current:a,earlier:b,rainCell}=r
+  const groups=new Map<string,string[]>()
+  if(part==='flags'){
+    for(const flag of r.flags){
+      const messages=groups.get(flag.code)??[]
+      messages.push(flag.message)
+      groups.set(flag.code,messages)
+    }
+  }
   return <section className="ar-check" aria-label={r.name+'的输入核查'}>
     {!part&&<div className="ar-title">{r.flags.length?<TriangleAlert/>:<ClipboardList/>}
       <strong>{r.name} · {r.flags.length?'需复核 '+r.flags.length+' 项':'未触发项目复核线'}</strong>
     </div>}
-    {(!part||part==='flags')&&!!r.flags.length&&<ul>{r.flags.map(f=>
-      <li key={f.code+f.message}>{labels&&<span>{labels[f.code]??f.code}</span>}{f.message}</li>)}</ul>}
+    {!part&&!!r.flags.length&&<ul>{r.flags.map(f=><li key={f.code+f.message}>{f.message}</li>)}</ul>}
+    {groups.size>0&&<ul>{Array.from(groups,([code,messages])=>
+      <li key={code}><span>{labels?.[code]??code}</span>
+        <div>{messages.map((message,index)=><p key={index}>{message}</p>)}</div>
+      </li>)}</ul>}
     {part==='flags'&&!r.flags.length&&<p>未触发项目复核线。可切换到输入对照，逐项核查观测值。</p>}
     {(!part||part==='inputs')&&<table aria-label="气候档案、邻近采样与换源比较">
       <thead><tr><th>核查项</th>{b&&<th>{b.year}</th>}<th>{a.year}</th>{b&&<th>变化</th>}</tr></thead>

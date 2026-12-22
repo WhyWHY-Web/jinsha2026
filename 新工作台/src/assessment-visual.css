@@ -48,6 +48,7 @@
 :is(.analysis-workspace,.handoff-preview) .pair-key.before,:is(.analysis-workspace,.handoff-preview) .pair-dot.before{border-radius:2px}
 :is(.analysis-workspace,.handoff-preview) .delta-track{background:transparent;width:40%;height:14px}
 @media(max-width:700px){
+  .analysis-workspace :is(.station-eei,.assessment-visual)>summary{padding-block:12px;min-height:44px;line-height:1.5;font-size:14px}
   :is(.analysis-workspace,.handoff-preview) .assessment-plot-heading{gap:9px;font-size:13px}
   :is(.analysis-workspace,.handoff-preview) .assessment-plot-heading select{padding:7px 4px;min-width:0;max-width:129px;font-size:13px}
   :is(.analysis-workspace,.handoff-preview) .delta-track{display:none}

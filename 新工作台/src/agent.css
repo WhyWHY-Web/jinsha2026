@@ -60,8 +60,8 @@
 .agent-companion[data-dock=left] > span {left:0;right:auto}
 @media(min-width:701px){
   .global-agent.agent-expanded {
-    inset:12px 0!important;margin:auto;
-    width:min(1080px,100vw - 24px)!important;height:calc(100dvh - 24px)!important;
+    inset:12px 0 calc(12px + var(--desk-tabs,0px)) var(--rail-width,0px)!important;margin:auto;
+    width:min(1080px,100vw - var(--rail-width,0px) - 24px)!important;height:calc(100dvh - var(--desk-tabs,0px) - 24px)!important;
   }
 }
 @media(max-width:700px){

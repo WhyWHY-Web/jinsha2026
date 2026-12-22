@@ -117,7 +117,7 @@ export async function buildSiteCache(output,boot) {
   if(meeting)addData(runFiles(meeting.runId))
   addData(data)
   files.add('assets/source/context-relief.webp')
-  for(const page of ['MonitoringOverview','AnalysisWorkspace','EcologyPane','ResearchCenter','EcologicalDashboard',
+  for(const page of ['MonitoringOverview','AnalysisWorkspace','EcologyPane','AgentWindow','ResearchCenter','EcologicalDashboard',
     'RecoveryStudies','FieldReview','RecoveryReport','RecoveryCharts'])collect('src/'+page+'.tsx')
   const {area,defaultRun}=catalog.areas[0]
   const trial=runFiles(defaultRun)

@@ -249,6 +249,7 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,onComp
     downloadText('金沙江-监测总览-'+(network==='project'?year:'NOAA')+'.csv','\uFEFF'+[header,...values].map(row=>row.map(csvField).join(',')).join('\r\n'),'text/csv;charset=UTF-8')
   }
   const unavailable=rows.filter(row=>row.quality==='missing').length
+  const exportLabel=picked.length?'导出所选':!project&&tab==='comparison'?'导出同日':'导出明细'
   const delayed=rows.filter(row=>row.quality==='delayed'||row.quality==='failed').length
   const object=selected?.station.name??(project?(picked.length?'已选 '+activeIds.length+' 站':zone==='all'?(fullSample?'全流域研究站':'筛选的 '+rows.length+' 站'):zone):'请选择 NOAA 站点')
   return <section className="monitor-overview" aria-label="监测总览">
@@ -267,7 +268,7 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,onComp
       <div className="monitor-context-actions">
         <button type="button" className={locked?'is-locked':'is-following'} aria-label={locked?'解锁当前快照':'跟随最新，点击锁定快照'} title={locked?'解锁当前快照':'跟随最新，点击锁定快照'} disabled={lockBusy||!!base&&referenceBusy} onClick={()=>locked?setLocked(null):setLocked({status:live.status,data,at:new Date().toISOString()})}>
           {locked?<LockKeyhole size={16}/>:<RefreshCw size={16}/>}<span>{locked?'已锁定当前快照':'跟随最新'}</span></button>
-        <button type="button" className="monitor-download" aria-label={picked.length?'导出所选':!project&&tab==='comparison'?'导出同日':'导出明细'} onClick={exportRows} disabled={busy||!analysisIds.length||!!base&&!earlier||!project&&tab==='comparison'&&!compareAt}><Download size={16}/><span>{picked.length?'导出所选':!project&&tab==='comparison'?'导出同日':'导出明细'}</span></button>
+        <button type="button" className="monitor-download" title={exportLabel} aria-label={exportLabel} onClick={exportRows} disabled={busy||!analysisIds.length||!!base&&!earlier||!project&&tab==='comparison'&&!compareAt}><Download size={16}/><span>{exportLabel}</span></button>
         {project&&base&&<button type="button" className="desk-primary" disabled={!ready} onClick={()=>onCompare(year,base,assessmentScope,projectMetric)}>
           比较 {analysisIds.length} 站 <ArrowRight size={16}/></button>}
       </div>

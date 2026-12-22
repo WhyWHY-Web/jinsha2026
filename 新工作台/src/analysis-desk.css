@@ -26,6 +26,13 @@
 .analysis-workspace .analysis-main .workspace-summary{border:none;background:transparent;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;padding:1px 0 3px;line-height:1.5}
 .analysis-workspace .workspace-summary strong{font-size:17px;font-weight:550}
 .analysis-workspace .workspace-summary span{font-size:14px;color:var(--ui-muted)}
+.analysis-workspace .workspace-summary .summary-mean{font-size:16px;font-weight:600;color:var(--ui-accent)}
+.analysis-workspace .analysis-main .annual-ranking{padding:0;background:transparent;border:none;border-radius:0}
+.analysis-workspace .annual-ranking .assessment-plot-scroll tbody th{background:var(--ui-ground)}
+.analysis-workspace .annual-ranking .assessment-plot-scroll tbody tr:hover>*{background:var(--ui-hover)}
+.analysis-workspace .annual-ranking .assessment-plot-scroll tr[data-selected=true]>*{background:var(--ui-active)}
+.analysis-workspace .annual-ranking .assessment-plot-scroll tbody td:nth-child(2){font-weight:600}
+.analysis-workspace .annual-ranking .assessment-plot-scroll tbody td:last-child{font-weight:400;color:var(--ui-muted)}
 .analysis-workspace .output-navigation{justify-content:space-between;gap:4px 12px}
 .analysis-workspace :is(.canvas-navigation,.panel-navigation){display:flex;flex-wrap:wrap;gap:2px;align-items:center}
 .analysis-workspace .canvas-navigation{padding:3px;background:var(--ui-deep);border-radius:7px}
@@ -100,7 +107,8 @@
   .analysis-workspace .output-navigation button{min-height:38px;padding:6px;font-size:13px}
   .analysis-workspace .assessment-visual{padding:12px 9px}
   .analysis-workspace .assessment-visual .assessment-plot-scroll{max-height:none}
-  .analysis-workspace .analysis-main .workspace-summary{display:grid;gap:2px}
+  .analysis-workspace .analysis-main .workspace-summary{display:flex;gap:3px 12px}
+  .analysis-workspace .workspace-summary .summary-mean{font-size:14px}
   .analysis-workspace .analysis-inspector.inspector-open{position:fixed;inset:8px}
 }
 
