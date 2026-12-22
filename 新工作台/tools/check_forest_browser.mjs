@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import {writeFile,readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 
-export async function checkForest(browser,origin,output,snapshot=false){
+export async function checkForest(browser,origin,output,setOriginOffline){
+  const snapshot=Boolean(setOriginOffline)
   const name=snapshot?'public':'local'
   const context=await browser.newContext({viewport:{width:1366,height:768},reducedMotion:'reduce',acceptDownloads:true})
   const problems=[]
@@ -122,6 +123,8 @@ export async function checkForest(browser,origin,output,snapshot=false){
     await page.setViewportSize({width:1366,height:768})
     if(snapshot){
       await page.locator('.agent-origin').filter({hasText:'九格可逐期核对'}).waitFor({timeout:120000})
+      // Playwright 1.52 leaves service worker requests online. Cut both routes.
+      setOriginOffline(true)
       await context.setOffline(true)
       await page.close()
       page=await visit()
@@ -182,17 +185,20 @@ export async function checkForest(browser,origin,output,snapshot=false){
     await send('这批的回升率',/0 \/ 4/)
     await download('下载答辩稿','subset.html')
     if(snapshot&&origin.startsWith('http:')){
-      await page.evaluate(async()=>{
+      const removed=await page.evaluate(async()=>{
         const cache=await caches.open((await caches.keys()).find(k=>k.startsWith('jinsha-ui:')))
         const file=(await cache.keys()).find(r=>r.url.endsWith('/shigu/R16C11.json'))
-        if(!await cache.delete(file))throw Error('missing raw fixture')
+        if(!file||!await cache.delete(file))throw Error('missing raw fixture')
+        return file.url
       })
       await page.close()
       page=await visit()
       await send('R16C11 第 8 期缺测原因',/缺测/)
       await last().locator('.agent-notice').filter({hasText:'原始子格'}).waitFor()
       assert.doesNotMatch(await last().textContent(),/可靠性不合格|高气溶胶/)
+      assert.equal(await page.evaluate(async url=>!!await caches.match(url),removed),false)
       await shot('partial')
+      setOriginOffline(false)
       await context.setOffline(false)
       await page.locator('.agent-origin').filter({hasText:'九格可逐期核对'}).waitFor({timeout:60000})
       await send('重新核对 R16C11 第 8 期缺测原因',/可靠性/)
@@ -202,5 +208,8 @@ export async function checkForest(browser,origin,output,snapshot=false){
   }catch(e){
     if(page&&!page.isClosed())await shot('failure').catch(()=>{})
     throw e
-  }finally{await context.close()}
+  }finally{
+    setOriginOffline?.(false)
+    await context.close()
+  }
 }

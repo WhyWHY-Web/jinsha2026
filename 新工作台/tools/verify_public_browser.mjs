@@ -24,6 +24,7 @@ const output=resolve(process.env.JINSHA_BROWSER_OUTPUT || join(scratch,'evidence
 const web=join(scratch,'web'),mount='/jinsha2026/'
 await mkdir(output,{recursive:true})
 let service,browser,staticServer,page,serviceLog=''
+let originOffline=false
 const report={mode:'GitHub Pages subpath with no API server',mount,externalHttps:'blocked',checks:[],screenshots:[],errors:[],staticApiRequests:[]}
 const shot=async name=>{const file='public-'+name+'.png';await page.screenshot({path:join(output,file)});report.screenshots.push(file)}
 const endpoint='/api/ecology/assess?scope=station:shigu&year=2025&scenario=baseline'
@@ -126,6 +127,7 @@ async function startExport() {
   const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json',
     '.geojson':'application/geo+json','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.tif':'image/tiff','.gz':'application/gzip','.woff2':'font/woff2'}
   staticServer=createServer(async(request,response)=>{
+    if(originOffline){response.destroy();return}
     try {
       const path=new URL(request.url,'http://localhost').pathname
       if(path.startsWith('/api/'))report.staticApiRequests.push({method:request.method,path})
@@ -149,7 +151,7 @@ try {
   await startExport()
   browser=await chromium.launch({headless:true,...(process.env.JINSHA_CHROME?{executablePath:process.env.JINSHA_CHROME}:{}),
     args:['--no-proxy-server','--use-angle=swiftshader','--disable-accelerated-2d-canvas','--enable-webgl','--ignore-gpu-blocklist']})
-  await checkForest(browser,report.origin,output,true)
+  await checkForest(browser,report.origin,output,offline=>{originOffline=offline})
   const context=await browser.newContext({viewport:{width:1424,height:900},acceptDownloads:true})
   await context.route('https://**/*',route=>route.abort())
   const attach=target=>{target.setDefaultTimeout(25000);target.on('pageerror',error=>report.errors.push(error.stack ?? error.message));return target}
