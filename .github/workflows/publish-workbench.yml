@@ -44,6 +44,7 @@ jobs:
         working-directory: 新工作台
         run: |
           npm ci
+          npm run test:ai
           npm test
           npm run test:remote
           npm run build
@@ -66,6 +67,8 @@ jobs:
       - name: Export public website
         working-directory: 新工作台
         env:
+          VITE_AI_PROXY_URL: ${{ vars.VITE_AI_PROXY_URL }}
+          VITE_AI_MODEL: ${{ vars.VITE_AI_MODEL }}
           JINSHA_LIVE_UPDATES: 'off'
           JINSHA_AGENT_MODEL: 'off'
           JINSHA_WORKBENCH_PORT: '8732'

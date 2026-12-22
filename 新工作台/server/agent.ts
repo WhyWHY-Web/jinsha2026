@@ -392,6 +392,7 @@ async function runAgentQuery(input: Record<string, unknown>, context: Context, i
           ]
           return s.name+' '+targetYear+' 年 '+months[0]+' 月，'+values.filter(Boolean).join('，')+'。'
         })
+        proof.push(...lines.map(detail=>({label:'所选站点月表',detail})))
         return {...monthlyAnswer([...lines,'采用原始月表，年度修订不分摊到月份。'].join('\n')),stationIds:selected.map(s=>s.id)}
       }catch(error){
         if(error instanceof EcologyInputError)return monthlyAnswer(error.message)

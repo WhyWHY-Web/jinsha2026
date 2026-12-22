@@ -11,6 +11,7 @@
     "build": "tsc --noEmit && vite build && node tools/check_first_screen.mjs",
     "start": "node --experimental-strip-types server/index.ts",
     "test:workflow": "node tools/verify_workflow.mjs",
+    "test:ai": "node tools/verify_ai.mjs",
     "test:terrain": "node tools/verify_basin_model.mjs",
     "test:browser": "node tools/verify_nearby_browser.mjs",
     "test:browser-public": "node tools/verify_public_browser.mjs",

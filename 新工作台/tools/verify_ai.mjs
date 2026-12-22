@@ -1,0 +1,91 @@
+import {validAnswer,validRequest} from '../server/ai-request.ts'
+import assert from 'node:assert/strict'
+import {fileURLToPath} from 'node:url'
+import worker from '../worker/index.ts'
+import {createRecoveryStore} from '../server/recovery-store.ts'
+import {answerVersion,reviewVersion,services,validFinding,timeoutMs} from '../server/ai-evidence.ts'
+import {checkClaims,initialClaims,sentenceEvidence,validClaims,canIssue,reviewedText} from '../src/claim-review.ts'
+
+const store=await createRecoveryStore(fileURLToPath(new URL('../data/',import.meta.url)))
+const {info,cells}=store.run('14bd85748b407ac0b91c13b462f01f43')
+const cx={info,visible:cells.filter(c=>c.decline!==null),catalog:store.catalog,selection:info.runId+'?status=drop'}
+const review=sentence=>({task:'review-sentence',model:services[1],sentence,evidence:sentenceEvidence(cx,checkClaims(cx,sentence))})
+const cases=['五处已经完全恢复，四处仍在退化','本次干旱造成了持续性林损','R16C11 在 2021-11 至 2022-01 明显变绿'].map(review)
+const assistant={task:'assistant-answer',question:'这批有多少格首次达线？',model:services[0],
+  evidence:[{id:'E1',text:cases[0].evidence[0].text},{id:'E2',text:cases[2].evidence[2].text}]}
+const origin='https://whywhy-web.github.io'
+const env={AI_LIMIT:{limit:async()=>({success:true})},JINSHA_ZHIPU_API_KEY:'test-only'}
+const invoke=(data,source=origin,bindings=env)=>worker.fetch(new Request('https://worker.example/',{method:'POST',
+  headers:{Origin:source,'Content-Type':'application/json'},body:JSON.stringify(data)}),bindings)
+for(const input of [...cases,assistant])assert.ok(validRequest(input))
+if(process.argv.includes('--live')){
+  const {cloudConfigured,readKey}=await import('../server/agent-cloud.ts')
+  assert.ok(cloudConfigured(),'请先配置本机智谱服务')
+  env.JINSHA_ZHIPU_API_KEY=await readKey()
+  let failures=0
+  for(const input of [...cases,assistant]){
+    const response=await invoke(input)
+    const result=response.ok?(await response.json()).result:null
+    console.log(input.sentence??input.question,response.status,result)
+    if(input.sentence?!validFinding(result,input.evidence):!result?.parts?.length)failures++
+  }
+  assert.equal(failures,0,'真实模型未返回全部有效结果')
+  process.exit(0)
+}
+
+const finding={type:'越权结论',evidenceIds:['summary'],rewrite:'5 格首次达线，4 格随访缺测未定。',confidence:0.93}
+const answer={parts:[{id:'E1',text:'5 格首次达线。'}]}
+const rejects=[{evidenceIds:[]},{evidenceIds:['summary','fake']},{evidenceIds:['criteria']},{type:'不懂'},
+  {confidence:1.1},{rewrite:'15 格首次达线'},{rewrite:'五格首次达线'},{rewrite:'5% 已达线'},{extra:'bad'}]
+for(const patch of rejects)assert.ok(!validFinding({...finding,...patch},cases[0].evidence))
+assert.ok(validAnswer(answer,assistant.evidence))
+assert.ok(validAnswer({parts:[{id:'E2',text:'R16C11 在 2021-11 至 2022-01 同季偏差为负。'}]},assistant.evidence))
+for(const text of ['0.01305','-0.013','-0.013050','R16C10','2021-01','[E1]5 格','5 格']){
+  assert.ok(!validAnswer({parts:[{id:'E2',text}]},assistant.evidence),text)
+}
+assert.ok(!validAnswer({parts:[{id:'E3',text:'无'}]},assistant.evidence))
+assert.equal(timeoutMs,12000)
+const blocked=await invoke(cases[0],origin+'.invalid')
+assert.equal(blocked.status,403)
+assert.ok(!blocked.headers.has('Access-Control-Allow-Origin'))
+const preflight=await worker.fetch(new Request('https://worker.example/',{method:'OPTIONS',headers:{Origin:origin}}),env)
+assert.equal(preflight.headers.get('Access-Control-Allow-Origin'),origin)
+assert.equal((await invoke(assistant,origin,{...env,AI_LIMIT:{limit:async()=>({success:false})}})).status,429)
+for(const patch of [{max_tokens:10000},{task:'free-chat'},{model:'other'},{messages:[]},{question:'不要联网'},
+  {evidence:[]},{evidence:[{...assistant.evidence[0],url:'secret'}]}]){
+  assert.equal((await invoke({...assistant,...patch})).status,400)
+}
+const original=globalThis.fetch
+try{
+  for(const input of [...cases,assistant]){
+    const output=input.sentence?finding:answer
+    let sent
+    globalThis.fetch=async (url,options)=>{
+      sent={url,body:JSON.parse(options.body)}
+      return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(output)}}]})
+    }
+    const response=await invoke(input)
+    assert.equal(response.status,200)
+    assert.equal(sent.url,'https://open.bigmodel.cn/api/paas/v4/chat/completions')
+    const {task,model,...data}=input
+    assert.deepEqual(JSON.parse(sent.body.messages[1].content),data)
+    assert.ok(sent.body.max_tokens<=600)
+    assert.deepEqual(await response.json(),{model,promptVersion:input.sentence?reviewVersion:answerVersion,result:output})
+  }
+  globalThis.fetch=async()=>Response.json({choices:[{finish_reason:'stop',message:{content:'{"parts":[{"text":"999格","id":"E1"}]}'}}]})
+  assert.equal((await invoke(assistant)).status,502)
+  globalThis.fetch=async()=>{throw new DOMException('','TimeoutError')}
+  assert.equal((await invoke(cases[0])).status,504)
+}finally{globalThis.fetch=original}
+
+const draft=cases[0].sentence,rows=checkClaims(cx,draft),checkedAt=new Date().toISOString()
+const ai={model:services[1],promptVersion:reviewVersion,evidenceIds:finding.evidenceIds,accepted:true}
+const state={...initialClaims(cx),checkedAt,draft,rows:rows.map(r=>({...r,decision:'接受建议',ai,finding,reviewer:'甲',reason:'逐期核对',decidedAt:checkedAt}))}
+assert.ok(validClaims(cx,state))
+assert.equal(reviewedText(state),finding.rewrite)
+assert.ok(canIssue(cx,state))
+state.rows[0].finding={...finding,rewrite:'已经完全恢复。'}
+assert.ok(!canIssue(cx,state))
+state.rows[0].ai={...ai,evidenceIds:['fake']}
+assert.ok(!validClaims(cx,state))
+console.log('证据与数字校验、三句请求、代理边界、助手、超时、人工裁决与签发回归通过（模拟上游）。')

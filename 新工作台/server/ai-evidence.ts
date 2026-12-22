@@ -1,0 +1,35 @@
+import {claimModel} from './claim-analysis.ts'
+
+export const services=['glm-4.7-flash',claimModel] as const
+export const reviewVersion='sentence-1'
+export const answerVersion='answer-1'
+export const timeoutMs=12_000
+export type EvidenceText={id:string;text:string}
+export type AIRequest={model:string;evidence:EvidenceText[]}&(
+  {task:'review-sentence';sentence:string}|{task:'assistant-answer';question:string})
+const categories=['越权结论','无依据','数值不符','表述不当'] as const
+export type Finding={type:typeof categories[number];evidenceIds:string[];rewrite:string;confidence:number}
+export type Answer={parts:{id:string;text:string}[]}
+
+export function exact(value:unknown,keys:string[]):value is Record<string,unknown>{
+  return !!value&&typeof value==='object'&&!Array.isArray(value)&&
+    Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k))
+}
+// Compare whole literals. IDs, dates, signs, trailing zeros and percentages must survive verbatim.
+function numbers(text:string){
+  return text.match(/R\d+C\d+|\d{4}[-/]\d{1,2}(?:[-/]\d{1,2})?|[负正+−-]?(?:\p{N}+(?:[,，]\p{N}{3})*(?:\.\p{N}+)?|\.\p{N}+)(?:[eE][+-]?\d+)?[%％‰]?|负?[零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟萬億]+(?:点[零一二三四五六七八九]+)?/gu)??[]
+}
+export function grounded(text:unknown,refs:EvidenceText[]){
+  if(typeof text!=='string'||!text.trim()||text.length>300||/[<>\u0000-\u0008\u202a-\u202e\u2066-\u2069]/u.test(text)||/[\[\]【】]|[负正+−-]\s+\d/u.test(text))return false
+  const available=new Set(refs.flatMap(e=>numbers(e.text)))
+  return numbers(text).every(n=>available.has(n))
+}
+export function validFinding(value:unknown,evidence:EvidenceText[]):value is Finding{
+  if(!exact(value,['type','evidenceIds','rewrite','confidence'])||
+    !categories.some(t=>t===value.type)||typeof value.confidence!=='number'||
+    !(value.confidence>=0&&value.confidence<=1))return false
+  const ids=value.evidenceIds
+  if(!Array.isArray(ids)||!ids.length||ids.length>8||new Set(ids).size!==ids.length)return false
+  const cited=evidence.filter(e=>ids.includes(e.id))
+  return cited.length===ids.length&&grounded(value.rewrite,cited)
+}

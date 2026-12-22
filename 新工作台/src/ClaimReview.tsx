@@ -1,8 +1,9 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
-import type {ClaimAnalysis} from '../server/claim-analysis.ts'
+import {aiConfigured,reviewSentence,unavailable} from './ai-client.ts'
+import {localOnly,privatePattern} from '../server/agent-analysis.ts'
 import {statusNames} from '../server/recovery-common.ts'
 import type {Context} from './recovery-data.ts'
-import {checkClaims,canIssue,claimInputError,decisions,demoDraft,initialClaims,reviewedText,rulesOnly,validClaims,
+import {checkClaims,canIssue,claimInputError,decisions,demoDraft,initialClaims,reviewedText,rulesOnly,sentenceEvidence,validClaims,
   type ClaimRow,type ClaimState,type Decision} from './claim-review.ts'
 import './claim-review.css'
 
@@ -37,24 +38,41 @@ function EvidenceList({cx,row,revised=false}:{cx:Context;row:ClaimRow;revised?:b
   </section>
 }
 
-function RulingForm({cx,row,reviewer,save,edit,discard}:{cx:Context;row:ClaimRow;reviewer:string;save:(row:ClaimRow)=>void;edit:()=>void;discard?:()=>void}){
+function RulingForm({cx,row,parts,reviewer,save,edit,discard}:{cx:Context;row:ClaimRow;parts:ClaimRow[];reviewer:string;save:(row:ClaimRow)=>void;edit:()=>void;discard?:()=>void}){
   const [name,setName]=useState(row.reviewer||reviewer)
   const [decision,setDecision]=useState<Decision>(row.decision)
   const [reason,setReason]=useState(row.reason)
   const [replacement,setReplacement]=useState(row.replacement||row.suggestion)
-  const revised=decision==='修改'?checkClaims(cx,replacement):[]
-  const issue=decision==='修改'&&(!revised.length||revised.some(p=>p.verdict!=='支持'))
+  const [useAI,chooseAI]=useState(row.ai?.accepted??false)
+  const {finding,ai}=row
+  const acceptAI=!!finding&&decision==='接受建议'&&(useAI||!row.suggestion)
+  const revised=decision==='修改'?checkClaims(cx,replacement):acceptAI?checkClaims(cx,finding.rewrite):[]
+  const issue=(decision==='修改'||acceptAI)&&(!revised.length||revised.some(p=>p.verdict!=='支持'))
   return <form onChange={edit} onSubmit={e=>{
     e.preventDefault()
-    save({...row,decision,reason:reason.trim(),reviewer:name.trim(),replacement:decision==='修改'?replacement.trim():'',decidedAt:new Date().toISOString()})
+    const accepted=acceptAI||decision==='修改'&&replacement.trim()===finding?.rewrite
+    save({...row,...(ai?{ai:{...ai,accepted}}:{}),decision,reason:reason.trim(),reviewer:name.trim(),replacement:decision==='修改'?replacement.trim():'',decidedAt:new Date().toISOString()})
   }}>
     <h4>人工审定 · {row.verdict}</h4>
     <p className="claim-issue">{row.gaps.join(' ')||'所核数量与本次记录相符，请确认句意及范围。'}</p>
-    <p>{row.suggestion?'建议改为「'+row.suggestion+'」':'原句保留待查，暂无可靠替换稿。'}</p>
+    <p>{row.suggestion?'规则建议「'+row.suggestion+'」':'规则未给出替换稿。'}</p>
+    {ai&&<div aria-live="polite">
+      <strong>AI 辅助 · 待人工确认</strong>
+      <p><small>{ai.model}{finding?' · '+finding.type+' · 置信度 '+finding.confidence:' · 未发现其他问题'}</small></p>
+      {finding&&<>
+        <p>整句改写「{finding.rewrite}」</p>
+        <details><summary>引用依据 · {ai.evidenceIds.join('、')}</summary>
+          {sentenceEvidence(cx,parts).filter(e=>ai.evidenceIds.includes(e.id)).map(e=><p key={e.id}><b>{e.id}</b> {e.text}</p>)}
+        </details>
+      </>}
+    </div>}
     <label>复核人<input required maxLength={60} value={name} placeholder="姓名或代号" onChange={e=>setName(e.target.value)}/></label>
     <label>裁决<select value={decision} onChange={e=>setDecision(e.target.value as Decision)}>
-      {decisions.map(d=><option key={d} disabled={d==='待审'||d==='接受建议'&&!row.suggestion||d==='修改'&&!row.refs.length}>{d}</option>)}
+      {decisions.map(d=><option key={d} disabled={d==='待审'||d==='接受建议'&&!row.suggestion&&!finding||d==='修改'&&!row.refs.length}>{d}</option>)}
     </select></label>
+    {decision==='接受建议'&&finding&&row.suggestion&&<label className="claim-consent">
+      <input type="checkbox" checked={useAI} onChange={e=>chooseAI(e.target.checked)}/>采用 AI 整句改写（默认采用规则建议）
+    </label>}
     {decision==='修改'&&<label>修订句<textarea rows={3} maxLength={300} value={replacement} onChange={e=>setReplacement(e.target.value)}/></label>}
     {revised.map(part=><EvidenceList key={part.start+'-'+part.text} cx={cx} row={part} revised/>)}
     {issue&&<small>改稿仍需核对，保存后仅可导出待审稿。{revised.find(p=>p.gaps.length)?.gaps.join(' ')}</small>}
@@ -70,8 +88,7 @@ export default function ClaimReview({cx,state,onChange,onPending}:Props){
   const [revision,reset]=useState(0)
   const [index,setIndex]=useState(0)
   const [pending,setPending]=useState(false)
-  const [cloud,setCloud]=useState(false)
-  const [available,setAvailable]=useState(false)
+  const [cloud,setCloud]=useState(aiConfigured)
   const [notice,setNotice]=useState('')
   const active=useRef<AbortController|null>(null)
   // A reviewer can edit the parallel ledger while waiting for a model response.
@@ -80,22 +97,19 @@ export default function ClaimReview({cx,state,onChange,onPending}:Props){
   useLayoutEffect(()=>{latest.current={state,onChange}},[state,onChange])
   const {draft,rows,meta}=state
   const selected=rows[index]??rows[0]
-  const message=dirty?'第 '+selected.sentence+' 句的复核意见尚未保存':pending?'逐句核查仍在进行':''
+  const message=dirty?'第 '+selected.sentence+' 句的复核意见尚未保存':''
   useEffect(()=>onPending?.(message),[message,onPending])
-  const service=cx.catalog.mode==='service'&&document.documentElement.dataset.jinshaMode!=='public'
   useEffect(()=>{
-    const controller=new AbortController()
-    setAvailable(false);setCloud(false);setIndex(0);setPending(false);setNotice('')
-    if(service)fetch('/api/agent/capabilities',{signal:controller.signal})
-      .then(r=>r.ok?r.json():null).then(v=>{if(!controller.signal.aborted)setAvailable(v?.cloud===true)}).catch(()=>{})
-    return ()=>{controller.abort();active.current?.abort()}
-  },[cx.selection,service])
+    setIndex(0);setPending(false);setNotice('')
+    return ()=>active.current?.abort()
+  },[cx.selection])
   if(!validClaims(cx,state))return <section className="claim-review">
     <p>试验、筛选或资料已变化，旧审稿失效。请重新核查。</p>
     <button onClick={()=>onChange(initialClaims(cx))}>按当前范围重建</button>
   </section>
   function edit(text:string){
     if(rows.some(r=>r.decidedAt)&&!window.confirm('更改原文将清除这一版已保存的人工意见，是否继续？'))return
+    active.current?.abort();setPending(false)
     setIndex(0);setNotice(rows.length?'原文已改，请重新核查。':'')
     onChange({...state,version:state.version+(rows.length?1:0),draft:text,checkedAt:'',rows:[],meta:rulesOnly})
   }
@@ -103,26 +117,32 @@ export default function ClaimReview({cx,state,onChange,onPending}:Props){
     const error=claimInputError(draft)
     if(error){setNotice(error);return}
     if(rows.some(r=>r.decidedAt)&&!window.confirm('重新核查将清除这一版已保存的人工意见，是否继续？'))return
+    setIndex(0);setNotice('')
+    const next={...state,version:state.version+(rows.length?1:0),checkedAt:new Date().toISOString(),rows:checkClaims(cx,draft),meta:rulesOnly}
+    onChange(next)
+    if(!cloud)return
+    if(privatePattern.test(draft)||localOnly.test(draft)){setNotice(unavailable);return}
     const controller=new AbortController()
     active.current=controller
-    setPending(true);setIndex(0);setNotice('')
-    let analysis=rulesOnly
-    if(service&&available&&cloud){
-      try{
-        const response=await fetch('/api/agent/claim-review',{method:'POST',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({draft,useCloud:true}),signal:AbortSignal.any([controller.signal,AbortSignal.timeout(25000)])})
-        if(!response.ok)throw new Error()
-        const payload=await response.json() as ClaimAnalysis
-        if(!Array.isArray(payload?.hints))throw new Error()
-        analysis=payload
-      }catch{analysis={...rulesOnly,notice:'未收到模型服务响应，调用结果与费用未知。'}}
-    }
+    setPending(true)
+    const groups=[...new Set(next.rows.map(r=>r.sentence))]
+    const results=await Promise.allSettled(groups.map(sentence=>{
+      const parts=next.rows.filter(p=>p.sentence===sentence)
+      return reviewSentence(draft.slice(parts[0].start,parts.at(-1)!.end),sentenceEvidence(cx,parts),controller.signal)
+    }))
     if(controller.signal.aborted)return
-    if(latest.current.state!==state){setPending(false);setNotice('原稿已更新，请重新核查。');return}
-    const next={...state,version:state.version+(rows.length?1:0),checkedAt:new Date().toISOString(),
-      rows:checkClaims(cx,draft,analysis),meta:analysis}
-    latest.current.onChange(validClaims(cx,next)?next:{...next,rows:checkClaims(cx,draft),meta:{...rulesOnly,notice:'响应校验失败，已舍弃模型结果。'}})
     setPending(false)
+    const current=latest.current.state
+    if(current.checkedAt!==next.checkedAt||current.draft!==draft){
+      if(results.some(r=>r.status==='rejected'))setNotice(unavailable)
+      return
+    }
+    const reviewed=current.rows.map(row=>{
+      const result=results[groups.indexOf(row.sentence)]
+      return !row.decidedAt&&result.status==='fulfilled'?{...row,...result.value}:row
+    })
+    const failed=results.some(r=>r.status==='rejected')
+    latest.current.onChange({...current,rows:reviewed,meta:{...rulesOnly,notice:failed?unavailable:''}})
   }
   function save(row:ClaimRow){
     setDirty(false)
@@ -136,16 +156,16 @@ export default function ClaimReview({cx,state,onChange,onPending}:Props){
   return <section className="claim-review" aria-label="简报逐句审稿">
     <div className="claim-head">
       <h3>简报逐句审稿</h3>
-      <strong>{pending?'正在核查…':meta.hints.length?'智谱语义分类 · 本地查证':'仅规则核查'}</strong>
+      <strong>{pending?'规则已完成 · AI 复核中':rows.some(r=>r.ai)?'规则初筛 + AI 复核':meta.hints.length?'智谱语义分类 · 本地查证':'仅规则核查'}</strong>
       <small>第 {state.version} 版 · 锁定 {state.cells.length} 格 · {cx.info.name} · {cx.info.event.start} 至 {cx.info.event.end}</small>
     </div>
     <div className="claim-grid">
       <section>
         <label>待审原文 {draft===demoDraft&&<small>· 模拟初稿，含待核实表述</small>}
-          <textarea rows={5} maxLength={600} value={draft} disabled={pending||dirty} placeholder="粘贴一段脱敏初稿" onChange={e=>edit(e.target.value)}/>
+          <textarea rows={5} maxLength={600} value={draft} disabled={dirty} placeholder="粘贴一段脱敏初稿" onChange={e=>edit(e.target.value)}/>
         </label>
         <small>每次最多 600 字。改动原文将清除当前意见。</small>
-        {available&&<label className="claim-consent"><input type="checkbox" disabled={pending} checked={cloud} onChange={e=>setCloud(e.target.checked)}/>将本段脱敏文本发送给智谱辅助分类</label>}
+        {aiConfigured&&<label className="claim-consent"><input type="checkbox" disabled={pending} checked={cloud} onChange={e=>setCloud(e.target.checked)}/>将脱敏句子和对应证据发送给智谱复核</label>}
         <button type="button" className="claim-action" onClick={run} disabled={pending||dirty}>逐句核查</button>
         <p role="status">{dirty?message+'，请先保存或放弃更改。':notice||meta.notice}</p>
         {!!meta.calls&&<small>{meta.model} · {meta.calls} 次 · {meta.elapsedMs} ms · {meta.tokens??'未知'} tokens · 实付待对账</small>}
@@ -156,8 +176,8 @@ export default function ClaimReview({cx,state,onChange,onPending}:Props){
         </div>
       </section>
       {selected?<><EvidenceList key={state.version+'-'+selected.start} cx={cx} row={selected}/>
-        <fieldset disabled={pending}><RulingForm key={state.version+'-'+selected.start+'-'+selected.decidedAt+'-'+revision}
-          cx={cx} row={selected} reviewer={state.reviewer} save={save} edit={()=>setDirty(true)}
+        <fieldset><RulingForm key={state.version+'-'+selected.start+'-'+selected.decidedAt+'-'+revision}
+          cx={cx} row={selected} parts={rows.filter(r=>r.sentence===selected.sentence)} reviewer={state.reviewer} save={save} edit={()=>setDirty(true)}
           discard={dirty?()=>{setDirty(false);reset(v=>v+1)}:undefined}/></fieldset></>
         :<section className="claim-facts">
           <h4>核查范围</h4>

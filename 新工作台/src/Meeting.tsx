@@ -1,14 +1,13 @@
 import {lazy,Suspense,useEffect,useRef,useState,type ReactNode} from 'react'
-import {Download,FileText,Search,X,Layers,List,BookOpen,FilePenLine,Send,Trees} from 'lucide-react'
+import {Download,Search,X,Layers,List,BookOpen,FilePenLine,Send,Trees} from 'lucide-react'
 import {useNavGuide} from './Aurora'
 import {deltaLabel,eventText,type Context} from './recovery-data.ts'
 import {meetingView,patrolRun} from './recovery-view.ts'
 import {studyWindow,windowLabel} from '../server/study-window.ts'
 import {download,exportCells} from './RecoveryTable'
 import MeetingEvidence,{outcome} from './MeetingEvidence'
-import {canIssue,initialClaims,reviewedText} from './claim-review.ts'
-import {ledgerReady,taskLabel} from './review-ledger.ts'
-import {archives,canReplace,readBatch,ready,scoped,startMeeting,storeBatch,validateState,verifyHandoff,type MeetingState} from './meeting-state.ts'
+import {taskLabel} from './review-ledger.ts'
+import {canReplace,readBatch,scoped,startMeeting,storeBatch,validateState,type MeetingState} from './meeting-state.ts'
 import './meeting.css'
 const ReviewLedger=lazy(()=>import('./ReviewLedger'))
 const ClaimReview=lazy(()=>import('./ClaimReview'))
@@ -73,92 +72,7 @@ const stepInfo={
   patrol:[Trees,'出发前对照玉龙县样区的四期卫星影像，确定现场要核查的位置和变化。']
 } as const
 type Stage=(typeof stages)[number][0]
-function Delivery({cx,state,update,locked,pending,resume}:{
-  cx:Context;state:MeetingState;update:(s:MeetingState,archive?:boolean)=>Promise<boolean>
-  locked:boolean;pending:string;resume:()=>void
-}){
-  const [feedback,note]=useState(''),[busy,wait]=useState(false)
-  const [previewed,preview]=useState<{incoming:MeetingState;original:MeetingState}>()
-  const incoming=previewed?.original===state?previewed.incoming:undefined
-  useEffect(()=>{
-    if(previewed&&previewed.original!==state){
-      preview(undefined)
-      note('本机记录已有更改，请重新选择文件并核对差异。')
-    }
-  },[previewed,state])
-  const [history,list]=useState<MeetingState[]>([])
-  const {claims,ledger,issued,signer,recipient}=state
-  async function save(zip:boolean,version=state){
-    note('');wait(true)
-    try{
-      const {exportMeeting}=await import('./meeting-export')
-      await exportMeeting(cx,version,zip)
-      note('已生成 V'+version.revision+(version.issued?' 签发版':' 待审稿')+' · '+cx.visible.length+' 格。请核对文件及脱敏情况。')
-    }catch(e){note(e instanceof Error?e.message:'生成失败，请重试。')}
-    finally{wait(false)}
-  }
-  async function load(file:File){
-    preview(undefined);wait(true);note('')
-    try{
-      if(file.size>12_000_000)throw Error('文件过大，请选择包内的 meeting.json。')
-      const {observations}=await import('./meeting-export')
-      const imported=await verifyHandoff(cx,await file.text(),(await observations(cx)).digest)
-      if(!canReplace(state,imported))throw Error('不能用同号或更早的交接文件覆盖已签发版，也不能回退版本。')
-      preview({incoming:imported,original:state})
-    }catch(e){note(e instanceof Error?e.message:'交接文件无法读取。')}
-    finally{wait(false)}
-  }
-  const diff=incoming?.ledger.tasks.filter((t,i)=>JSON.stringify(t)!==JSON.stringify(ledger.tasks[i]))
-  return <section id="mt-delivery" className="mt-delivery rg-surface">
-    <div className="mt-row"><h2>签发与交接</h2><strong>V{state.revision} · {issued?'已签发 '+issued.slice(0,10):'待审稿'}</strong></div>
-    {pending&&<div role="status" className="mt-alert mt-row">
-      <span>{pending}，处理完再导出、签发或导入。</span><button onClick={resume}>返回处理</button>
-    </div>}
-    <p>{reviewedText(claims)||'请逐句核对原文，保存人工意见后在这里查看修订稿。'}</p>
-    <div className="mt-row">
-      <label>负责人 <input disabled={!!issued} value={signer} maxLength={50} onChange={e=>update({...state,signer:e.target.value})}/></label>
-      <label>接收人 <input disabled={!!issued} value={recipient} maxLength={50} onChange={e=>update({...state,recipient:e.target.value})}/></label>
-      {!issued?<button disabled={busy||locked||!ready(cx,state)} onClick={()=>{
-        if(window.confirm('确认已由第二人核查范围、措辞、证据及脱敏情况？签发后冻结本版。'))update({...state,issued:new Date().toISOString()})
-      }}>确认签发</button>:<button disabled={locked||busy} onClick={()=>{
-        if(!window.confirm('保留原签发版归档，新建一版并重新核对全部任务与原文？'))return
-        const next=startMeeting(cx)
-        update({...next,revision:state.revision+1,recipient,claims:{...initialClaims(cx),draft:reviewedText(claims).slice(0,600)},
-          ledger:{...ledger,tasks:ledger.tasks.map(t=>({...t,stage:'草稿' as const,revision:0,decisions:[],updatedAt:''}))}},true)
-      }}>另起修订版</button>}
-    </div>
-    <small>{ledgerReady(ledger)?'任务已通过':'待完成任务和独立复核'} · {canIssue(cx,claims)?'人工逐句意见齐全':'尚有待审或需补证的原句'}。本机保存，签发记录不能替代本人签字。</small>
-    <div className="mt-row">
-      <button disabled={busy||!!pending} onClick={()=>void save(false)}><FileText/>一页简报 PDF</button>
-      <button disabled={busy||!!pending} className="rg-primary" onClick={()=>void save(true)}><Download/>下载{issued?'签发版':'待审稿'}交接包</button>
-      <label>导入 meeting.json <input type="file" accept=".json" disabled={busy||locked} onChange={e=>{
-        const file=e.target.files?.[0];if(file)void load(file);e.target.value=''
-      }}/></label>
-    </div>
-    <small>交接包含整批简报、台账、17 列空模板、判据、复算数据、审稿与试用表。请先保存任务，导入时选择解压后的 meeting.json。</small>
-    <div className="mt-row">
-      <button disabled={busy} onClick={async()=>{
-        try{const old=await archives(cx.selection);list(old);note('已归档 '+old.length+' 份。')}
-        catch{note('无法读取浏览器归档。')}
-      }}>查看历史归档</button>
-      {history.map((s,i)=><button key={i} disabled={busy} onClick={()=>void save(true,s)}>
-        下载 V{s.revision} · {s.issued?s.issued.slice(0,10)+' 签发':'待审'} · {s.recipient||'未填接收人'}
-      </button>)}
-    </div>
-    {(busy||feedback)&&<p role="status">{busy?'正在核对文件…':feedback}</p>}
-    {incoming&&<div className="mt-import">
-      <p>已核对运行号、资料版本及 {cx.visible.length} 格的逐期观测和缺口。导入 V{incoming.revision} {incoming.issued?'签发版':'待审稿'} 将替换本页版本。</p>
-      <p>任务差异 {diff?.map(t=>t.cellId+' V'+ledger.tasks.find(r=>r.key===t.key)?.revision+' → V'+t.revision).join('、')||'无'} ·
-        {JSON.stringify(incoming.claims)===JSON.stringify(claims)?'审稿相同':'审稿有变化'} · 接收人 {incoming.recipient||'未填'}</p>
-      <button disabled={locked||busy} onClick={async()=>{
-        const ok=await update(incoming,true)
-        preview(undefined)
-        note(ok?'已重建交接版本，原有浏览器存档保留。':'未能写入，当前版本未替换。')
-      }}>归档本地版并导入</button>
-      <button onClick={()=>preview(undefined)}>取消</button>
-    </div>}
-  </section>
-}
+const Delivery=lazy(()=>import('./MeetingDelivery'))
 
 export default function Meeting({cx,navigation,onUnsaved}:{cx:Context;navigation:ReactNode;onUnsaved:(message:string)=>void}){
   const {info,catalog,visible,selected,view,change}=cx
@@ -167,7 +81,7 @@ export default function Meeting({cx,navigation,onUnsaved}:{cx:Context;navigation
   const [stage,show]=useState<Stage>(()=>stages.find(([id])=>id===window.history.state?.meetingPanel)?.[0]??'evidence')
   const patrolAvailable=info.runId===patrolRun
   const panel=patrolAvailable&&view.patrol?'patrol':stage
-  const [visited,visit]=useState({claims:panel==='claims',ledger:panel==='ledger'})
+  const [visited,visit]=useState({claims:panel==='claims',ledger:panel==='ledger',delivery:panel==='delivery'})
   const [pendingCell,setPendingCell]=useState<string>()
   const [pendingClaim,setPendingClaim]=useState('')
   const pending=pendingCell?pendingCell+' 的任务尚未保存':pendingClaim
@@ -202,7 +116,7 @@ export default function Meeting({cx,navigation,onUnsaved}:{cx:Context;navigation
   }}
   function open(next:Stage){
     if(next==='evidence')setMobileMap(false)
-    if(next==='ledger'||next==='claims')visit(current=>({...current,[next]:true}))
+    if(next==='ledger'||next==='claims'||next==='delivery')visit(current=>({...current,[next]:true}))
     show(next)
     window.history.replaceState({...window.history.state,meetingPanel:next},'')
     requestAnimationFrame(()=>{
@@ -347,11 +261,13 @@ export default function Meeting({cx,navigation,onUnsaved}:{cx:Context;navigation
         </Suspense></div>}
       </div>
       <div hidden={panel!=='delivery'}>
-        <Delivery cx={batch} state={state} locked={saving||!!notice||!!pending} pending={pending} resume={resume} update={async(s,archive)=>{
-          const ok=await update(s,archive)
-          if(ok&&archive)reset(n=>n+1)
-          return ok
-        }}/>
+        {visited.delivery&&<Suspense fallback={<p>正在核对审稿记录…</p>}>
+          <Delivery cx={batch} state={state} locked={saving||!!notice||!!pending} pending={pending} resume={resume} update={async(s,archive)=>{
+            const ok=await update(s,archive)
+            if(ok&&archive)reset(n=>n+1)
+            return ok
+          }}/>
+        </Suspense>}
       </div>
     </>}
   </div>

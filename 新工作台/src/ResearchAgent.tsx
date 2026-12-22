@@ -11,6 +11,7 @@ import type { useEcology } from './ecology-state'
 import type { AgentAction,AgentMapContext,AgentReply } from './ecology-types'
 import {eventSetNames} from '../server/recovery-common.ts'
 import { nextAgentStep,restoreAgentTask,type AgentTask } from './agent-task'
+import {aiConfigured,answerFromEvidence} from './ai-client'
 
 function MetricResults({reply}:{reply:AgentReply}) {
   if(!reply.results || reply.results.length<2)return null
@@ -97,8 +98,7 @@ function answerError(reason:unknown){
 
 export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnType<typeof useEcology>;onAction:(action:AgentAction)=>void;canAmend:boolean;view?:AgentMapContext}) {
   const [prompt,setPrompt]=useState(()=>{const draft=read(draftKey);return typeof draft==='string'&&!secretPattern.test(draft)?draft:''})
-  const [canUseCloud,setCanUseCloud]=useState(false)
-  const [cloud,setCloud]=useState(false)
+  const [cloud,setCloud]=useState(aiConfigured)
   const [online,setOnline]=useState(navigator.onLine)
   const publicMode=document.documentElement.dataset.jinshaMode==='public'
   const [showStart,start]=useState(false)
@@ -110,13 +110,6 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
     window.addEventListener('online',update)
     window.addEventListener('offline',update)
     return ()=>{window.removeEventListener('online',update);window.removeEventListener('offline',update)}
-  },[])
-  useEffect(()=>{
-    if(document.documentElement.dataset.jinshaMode==='public')return
-    const request=new AbortController()
-    fetch('/api/agent/capabilities',{signal:request.signal})
-      .then(r=>r.ok?r.json():null).then(reply=>{if(!request.signal.aborted)setCanUseCloud(reply?.cloud===true)}).catch(()=>{})
-    return ()=>request.abort()
   },[])
   const composer=useRef<HTMLTextAreaElement>(null),thread=useRef<HTMLDivElement>(null),promptId=useId()
   const [pending,setPending]=useState(false),[error,setError]=useState('')
@@ -156,7 +149,9 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
         current={...current,steps:current.steps.map((step,index)=>index===at?{...step,state:'done',reply}:step)};checkpoint(current)
       }
       const reply=current.steps.at(-1)!.reply!,action=current.steps.find(step=>step.id==='compare')?.reply?.action
-      append({prompt:current.prompt,reply:{...reply,action},input:current.input,task:current});checkpoint(null)
+      const answer=await answerFromEvidence(current.prompt,reply,cloud,active.signal)
+      active.signal.throwIfAborted()
+      append({prompt:current.prompt,reply:{...answer,action},input:current.input,task:current});checkpoint(null)
     } catch(problem) {
       const stopped=active.signal.aborted,message=problem instanceof Error?problem.message:String(problem)
       current={...current,steps:current.steps.map(step=>step.state==='running'?{...step,state:stopped?'queued':'failed',error:stopped?undefined:message}:step)}
@@ -173,7 +168,9 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
     const active=new AbortController();controller.current=active;setPending(true);setError('');setRequestText(question);start(false)
     const input={...(locked ?? capture()),history:showStart?[]:interactions.filter(turn=>!turn.historical&&(!recovery||gridKey((turn.input?.study as AgentMapContext['study'])?.recovery)===recoveryKey)).slice(-4).map(localHistory)}
     try {
-      const reply=await query({...input,prompt:question,phase:'plan',useCloud:canUseCloud&&cloud},active.signal)
+      const local=await query({...input,prompt:question,phase:'plan',useCloud:false},active.signal)
+      active.signal.throwIfAborted()
+      const reply=local.plan?.length?local:await answerFromEvidence(question,local,cloud,active.signal)
       active.signal.throwIfAborted()
       if(active!==controller.current||latestKey.current!==recoveryKey)return
       if(typed)setPrompt(value=>value===prompt?'':value)
@@ -266,18 +263,22 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
     const canRun=action&&(canAmend||!['draftAmendment','openCorrection','refreshData'].includes(action.type))
     const latest=automatic||index===interactions.length-1
     const forest=!historical&&reply.forest
+    const Report=reply.answerModel?'details':'div'
     const changed=historical
     const questions=reply.suggestions?.filter(text=>text!==turn.prompt)
     return <article className={'agent-turn'+(automatic?' agent-preview':'')} key={automatic?previewScope:key} data-switching={automatic&&moving||undefined}>
       {!automatic&&<p className="eco-question">{turn.prompt}</p>}
       {!historical&&turn.task&&<TaskSteps task={turn.task}/>}
-      {!automatic&&<div className="agent-response-label"><ScanSearch size={16} aria-hidden="true"/>
-        {reply.model?'智谱 '+reply.model+' 解析 · 本地核算':reply.mode==='ollama'?'本机语言模型 · 项目资料':forest?'林格核查':'项目资料与本地计算'}
+      {!automatic&&<div className="agent-response-label" data-ai={reply.answerModel||undefined}><ScanSearch size={16} aria-hidden="true"/>
+        {historical?'历史回答':reply.answerModel?'回答由模型基于当前证据生成 · '+reply.answerModel:reply.aiNotice||
+          (reply.mode==='ollama'?'本机语言模型 · 项目资料':forest?'林格核查':'项目资料与本地计算')}
         {changed&&!historical&&<small>提问时的条件</small>}
       </div>}
       {historical?<p className="eco-note">历史回答 · 条件已解锁，依据已清除（历史条件）</p>:!forest&&reply.study?.runId&&
         <p className="eco-note">林格证据 · 运行 {reply.study.runId.slice(0,10)}{reply.study.selection!==recovery?.selection?' · 历史条件':''}</p>}
-      {forest?<div className="agent-response" role="group" aria-label="林格核查结果">
+      {(!forest||reply.answerModel)&&<p className="agent-response">{reply.answer}</p>}
+      {forest&&<Report className={reply.answerModel?'eco-details':'agent-response'} role="group" aria-label="林格核查结果">
+        {reply.answerModel&&<summary>核对本地林格报告与逐期读数</summary>}
         <ForestResult report={forest} view={locked||!latest?undefined:activeGrid} onAction={action=>{
           if(action.grid?.preview&&automatic&&action.grid.cell===recovery?.cell){
             cursorPreview.current=JSON.stringify([gridKey({...recovery,frame:action.grid.frame}),retry,online])
@@ -289,7 +290,7 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
           }
           onAction(action)
         }}/>
-      </div>:<p className="agent-response">{reply.answer}</p>}
+      </Report>}
       {!historical&&!(automatic&&moving)&&<>
         <MetricResults reply={reply}/>
         {!!reply.checks?.length&&<details className="eco-details agent-checks"><summary>逐站复核说明 · {reply.checks.length} 站</summary>
@@ -385,13 +386,14 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
       </div>
       <div className="agent-composer-footer">
         <small className="agent-origin">{!online&&<WifiOff size={14}/>}{mode}{publicMode&&(cache?.ready?' · 九格可逐期核对':cache?.summary?' · 仅有汇总':' · 未准备')}</small>
-        {canUseCloud&&<label className="agent-context-lock"><input type="checkbox" disabled={disabled} checked={cloud} onChange={e=>setCloud(e.target.checked)}/>智谱辅助</label>}
+        {aiConfigured&&<label className="agent-context-lock"><input type="checkbox" disabled={disabled} checked={cloud} onChange={e=>setCloud(e.target.checked)}/>智谱辅助</label>}
         {interactions.length?<button className="agent-clear" type="button" onClick={clearHistory} disabled={disabled}><Trash2 size={13}/>清空对话</button>:
           <small className="agent-memory">保留最近 10 轮</small>}
         <small className="agent-shortcut">Shift + Enter 换行</small>
         <small>{prompt.length} / 700</small>
       </div>
-      {cloud&&<small className="agent-privacy">智谱只接收本次可辅助解析的只读问题。请勿输入敏感信息。</small>}
+      {cloud?<small className="agent-privacy">智谱仅接收本次问题与对应证据。请勿输入敏感信息。</small>:
+        !aiConfigured&&<small className="agent-privacy">未配置模型，使用离线模板。</small>}
     </form>
   </div></section>
 }

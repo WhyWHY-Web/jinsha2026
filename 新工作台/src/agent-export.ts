@@ -23,7 +23,7 @@ export function researchSummary({prompt,reply,historical}:Turn){
     (r.fromYear===null?'':' · 差值 '+value(r.delta))+' · 有效 '+r.count+' 站')??[]
   const checks=reply.checks?.map(row=>row.name+' · '+row.reasons.join('。'))??[]
   const roster=reply.forest?.roster.map(row=>row.id+' · '+row.label+(row.gaps.length?' · 缺第 '+row.gaps.join('、')+' 期':''))??[]
-  return [prompt,'待人工复核',reply.answer,reply.notice,...results,...checks,...lines(reply),...roster,
+  return [prompt,'待人工复核',reply.answerModel?'回答由模型基于当前证据生成 · '+reply.answerModel:reply.aiNotice,reply.answer,reply.notice,...results,...checks,...lines(reply),...roster,
     ...reply.evidence.map(item=>item.label+' · '+item.detail+(sourceURL(item.url)?'\n'+sourceURL(item.url):'')),
     reply.suggestion?'模型建议，需人工确认　'+reply.suggestion:''].filter(Boolean).join('\n\n')
 }
@@ -34,8 +34,8 @@ export function exportTurn(turn:Turn){
   if(turn.historical)return {prompt:turn.prompt,historical:true,reply:{mode:turn.reply.mode,answer:turn.reply.answer,evidence:[]}}
   const evidence=turn.reply.evidence.map(item=>({...item,url:sourceURL(item.url)||undefined}))
   if(turn.reply.forest){
-    const {forest,answer,notice}=turn.reply
-    return {prompt:turn.prompt,review:'待人工复核',conditions:forest.context,reply:{answer,notice,evidence,forest}}
+    const {forest,answer,notice,answerModel,aiNotice}=turn.reply
+    return {prompt:turn.prompt,review:'待人工复核',conditions:forest.context,reply:{answer,notice,answerModel,aiNotice,evidence,forest}}
   }
   return {...turn,reply:{...turn.reply,evidence},input:conditions(turn.input),task:turn.task?{...turn.task,input:conditions(turn.task.input)}:undefined}
 }

@@ -6,3 +6,7 @@ data/*.zip
 *.log
 data/live-data/
 releases/
+.env*
+!.env.example
+.dev.vars*
+.wrangler/

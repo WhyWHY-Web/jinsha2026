@@ -20,7 +20,7 @@ export function useReadingPosition(thread:RefObject<HTMLDivElement|null>,turns:T
   const jump=()=>{
     const log=thread.current
     if(!log?.clientHeight)return
-    const anchor=log.querySelector<HTMLElement>('.agent-turn:last-child .agent-response')
+    const anchor=log.querySelector<HTMLElement>('.agent-turn:last-child .agent-response-label[data-ai],.agent-turn:last-child .agent-response')
     if(welcome)log.scrollTop=0
     else if(busy)log.scrollTop=log.scrollHeight
     else if(anchor)log.scrollTop+=anchor.getBoundingClientRect().top-log.getBoundingClientRect().top-10

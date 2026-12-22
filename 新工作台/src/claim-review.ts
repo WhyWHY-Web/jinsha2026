@@ -1,6 +1,7 @@
 import {claimModel,claimPromptVersion,parseHints,splitDraft,type ClaimAnalysis,type ClaimKind} from '../server/claim-analysis.ts'
 import type {Context} from './recovery-data.ts'
 import type {ResultCell} from '../server/recovery-types.ts'
+import {exact,reviewVersion,services,validFinding,type EvidenceText,type Finding} from '../server/ai-evidence.ts'
 
 export const demoDraft='石鼓南侧的九处受灾林地中，五处已经完全恢复，四处仍在退化，说明本次干旱造成了持续性林损。'
 export const decisions=['待审','接受建议','修改','驳回','要求补证'] as const
@@ -11,6 +12,8 @@ type Ruling={decision:Decision;reason:string;replacement:string;reviewer:string;
 export type ClaimRow=ReturnType<typeof splitDraft>[number]&Ruling&{
   kind:ClaimKind;subject:string;period:string;quantity:number|null;unit:string;negated:boolean;qualifier:string
   verdict:Verdict;gaps:string[];suggestion:string;refs:Citation[]
+  ai?:{model:string;promptVersion:string;evidenceIds:string[];accepted:boolean}
+  finding?:Finding
 }
 export type ClaimState={
   version:number;draft:string;reviewer:string;rows:ClaimRow[];meta:ClaimAnalysis;promptVersion:string
@@ -164,8 +167,49 @@ export function checkClaims(cx:Context,draft:string,meta:ClaimAnalysis=rulesOnly
   const foreign=cx.catalog.areas.some(a=>a.area!==cx.info.spec.area&&draft.includes(a.name.replace(/([东西南北]侧|样区)$/,'')))
   return parts.map((part,i)=>checkPart(cx,part,foreign,hints?.[i]?.kind))
 }
+
+// Keep the rule engine's clauses intact. One sentence can have several independently reviewed clauses.
+export function sentenceEvidence(cx:Context,parts:ClaimRow[]):EvidenceText[]{
+  const {info,visible}=cx,{event,spec,totals,frames}=info
+  const refs=parts.flatMap(p=>p.refs)
+  if(!refs.length)return []
+  const site=info.name+' '+event.start+' 至 '+event.end
+  const items:EvidenceText[]=[
+    {id:'summary',text:site+' 偏干事件，'+totals.judged+' 格可判。锁定 '+visible.length+' 格持续降绿，其中 '+
+      visible.filter(c=>c.status==='confirmed').length+' 格首次达线，'+visible.filter(c=>c.status==='unknown').length+' 格随访缺测未定。'},
+    {id:'criteria',text:spec.index+' 同季偏差连续两期 ≤ -'+spec.drop+' 为持续降绿，连续两期 ≥ -'+spec.tolerance+
+      ' 为首次回升。仅有遥感林格的同期观测，无独立因果对照、地块或灾损认定。首次达线不代表完全恢复，缺测不能判为退化。'},
+  ]
+  const cells=new Map(visible.map(c=>[c.id,c]))
+  for(const id of new Set(parts.flatMap(p=>p.text.toUpperCase().match(/R\d+C\d+/g)??[]))){
+    const cell=cells.get(id)
+    if(!cell)continue
+    items.push({id:'event/'+id,text:id+' '+site+' 事件期 '+spec.index+' 同季偏差 '+
+      frames.flatMap((f,i)=>f.phase==='event'?[cell.delta[i]??'缺测']:[]).join('、')+'。'})
+  }
+  for(const ref of refs){
+    if(items.length>=48)break
+    if(items.some(e=>e.id===ref.id))continue
+    const cell=cells.get(ref.cell)!,frame=frames[ref.frame]
+    items.push({id:ref.id,text:ref.cell+' '+frame.start+' 至 '+frame.end+' 雨格 '+cell.rainId+
+      '，'+spec.index+' 同季偏差 '+(cell.delta[ref.frame]??'缺测')+'，有效子格 '+ref.valid+'/4。'})
+  }
+  return items
+}
+
+function validAdvice(cx:Context,row:ClaimRow,expected:ClaimRow[]){
+  const {ai,finding}=row
+  if(ai===undefined)return finding===undefined
+  if(!exact(ai,['model','promptVersion','evidenceIds','accepted'])||!services.some(m=>m===ai.model)||
+    ai.promptVersion!==reviewVersion||!Array.isArray(ai.evidenceIds)||typeof ai.accepted!=='boolean')return false
+  if(finding===undefined)return !ai.evidenceIds.length&&!ai.accepted
+  const evidence=sentenceEvidence(cx,expected.filter(r=>r.sentence===row.sentence))
+  return validFinding(finding,evidence)&&JSON.stringify(finding.evidenceIds)===JSON.stringify(ai.evidenceIds)&&
+    (!ai.accepted||row.decision==='接受建议'||row.decision==='修改'&&row.replacement===finding.rewrite)
+}
+
 export function reviewedText(state:ClaimState){
-  const sentences=state.rows.flatMap(row=>row.decision==='接受建议'?[row.suggestion]:row.decision==='修改'?[row.replacement.trim()]:[])
+  const sentences=state.rows.flatMap(row=>row.decision==='接受建议'?[row.ai?.accepted?row.finding!.rewrite:row.suggestion]:row.decision==='修改'?[row.replacement.trim()]:[])
   return [...new Set(sentences.filter(Boolean).map(text=>/[。！？.!?]$/.test(text)?text:text.replace(/[，,；;]+$/,'')+'。'))].join('')
 }
 export function validClaims(cx:Context,value:unknown):boolean{
@@ -185,7 +229,7 @@ export function validClaims(cx:Context,value:unknown):boolean{
   const expected=checkClaims(cx,draft,meta)
   return rows.length===expected.length&&rows.every((row,i)=>{
     if(!row||!decisions.includes(row.decision)||!sized(row.reason,300)||!sized(row.replacement,300)||!sized(row.reviewer,60)||!sized(row.decidedAt,40))return false
-    return (Object.keys(expected[i]) as (keyof ClaimRow)[]).every(key=>Object.hasOwn(emptyRuling,key)||JSON.stringify(row[key])===JSON.stringify(expected[i][key]))
+    return validAdvice(cx,row,expected)&&(Object.keys(expected[i]) as (keyof ClaimRow)[]).every(key=>Object.hasOwn(emptyRuling,key)||JSON.stringify(row[key])===JSON.stringify(expected[i][key]))
   })
 }
 export function canIssue(cx:Context,state:ClaimState){
@@ -194,9 +238,10 @@ export function canIssue(cx:Context,state:ClaimState){
     if(!row.reviewer.trim()||!row.reason.trim()||!Number.isFinite(Date.parse(row.decidedAt)))return false
     if(row.decision==='驳回')return true
     if(!row.refs.length)return false
-    if(row.decision==='接受建议')return Boolean(row.suggestion)
-    if(row.decision!=='修改'||!row.replacement.trim())return false
-    const revised=checkClaims(cx,row.replacement)
+    if(row.decision==='接受建议'&&!row.ai?.accepted)return Boolean(row.suggestion)
+    const text=row.decision==='接受建议'?row.finding!.rewrite:row.decision==='修改'?row.replacement:''
+    if(!text.trim())return false
+    const revised=checkClaims(cx,text)
     return revised.length>0&&revised.every(part=>part.verdict==='支持')
   })
 }

@@ -56,6 +56,8 @@ export interface AgentFacts {metric:string;unit:string;fromYear:number|null;toYe
 export interface AgentMetricResult extends AgentFacts {stationId:string;station:string;label:string}
 
 export interface AgentReply {
+  answerModel?:string
+  aiNotice?:string
   forest?:import('../server/agent-forest-types.ts').ForestBrief
   study?:{tool:string;runId?:string;selection?:string}
   answer: string

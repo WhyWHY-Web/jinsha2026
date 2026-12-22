@@ -1,0 +1,8 @@
+name = "jinsha-evidence"
+main = "index.ts"
+compatibility_date = "2026-01-01"
+
+[[ratelimits]]
+name = "AI_LIMIT"
+namespace_id = "20261222"
+simple = { limit = 36, period = 60 }

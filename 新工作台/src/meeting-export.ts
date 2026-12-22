@@ -45,10 +45,11 @@ export async function exportMeeting(cx:Context,state:MeetingState,zip:boolean){
       await assessmentDigest(evidence({...cx,info:raw.info,visible:raw.cells}),{})!==await assessmentDigest(data.evidence,{}))
       throw Error('复算资料和当前试验不一致，请刷新后核对。')
     const {claims}=state
-    const log=csv([['原文版本','原句片段','起点','终点','判定','证据编号','缺口','建议','人工决定','修改','理由','复核人','时间','模型','提示版本','修改后引用'],
+    const log=csv([['原文版本','原句片段','起点','终点','判定','证据编号','缺口','建议','人工决定','修改','理由','复核人','时间','模型','提示版本','修改后引用','AI 引用','AI 改写','AI 采纳'],
       ...claims.rows.map(r=>[claims.version,r.text,r.start,r.end,r.verdict,r.refs.map(c=>c.id).join(' '),r.gaps.join(' '),r.suggestion,
-        r.decision,r.replacement,r.reason,r.reviewer,r.decidedAt,claims.meta.model??'仅规则核查',claims.promptVersion,
-        r.decision==='修改'?checkClaims(cx,r.replacement).flatMap(p=>p.refs.map(t=>t.id)).join(' '):''])])
+        r.decision,r.replacement,r.reason,r.reviewer,r.decidedAt,r.ai?.model??claims.meta.model??'仅规则核查',r.ai?.promptVersion??claims.promptVersion,
+        r.decision==='修改'?checkClaims(cx,r.replacement).flatMap(p=>p.refs.map(t=>t.id)).join(' '):'',
+        r.ai?.evidenceIds.join(' ')??'',r.finding?.rewrite??'',r.ai?.accepted?'是':r.finding?'否':''])])
     const files:Record<string,Uint8Array>={
       'meeting.json':strToU8(JSON.stringify(data)),
       '逐格原始观测.json':strToU8(JSON.stringify(source.rows)),

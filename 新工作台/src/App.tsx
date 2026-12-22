@@ -789,7 +789,7 @@ export default function App() {
   <main className={'workbench workbench-status'+(special && !flood && !warning ? ' workbench-topic' : '')+(warning ? ' workbench-warning' : '')+(comparison && !special ? ' workbench-compare' : '')} data-scene={scene} data-desk={desk || undefined} data-board={dashboard?boardView.view:undefined} inert={helpOpen || agentOpen && agentTool==='correction'}>
     <header className={desk?'desk-rail':'masthead'}>
       <div className={desk?'desk-brand':'mast-brand'}><svg width="45" height="41" viewBox="0 0 48 42" aria-hidden="true">
-      <defs><linearGradient id="ice" x2=".92" y2="1"><stop stop-color="#c7ffef"/><stop offset=".48" stop-color="#57f0b2"/><stop offset="1" stop-color="#50b7c2"/></linearGradient></defs>
+      <defs><linearGradient id="ice" x2=".92" y2="1"><stop stopColor="#c7ffef"/><stop offset=".48" stopColor="#57f0b2"/><stop offset="1" stopColor="#50b7c2"/></linearGradient></defs>
       <path fill="url(#ice)" d="M1 29 16 7l5 6L28 2l19 28-14-12 1 6L23 14l-5 9-1-7Z"/>
       <path fill="url(#ice)" d="M25 20c-7 6-21 7-20 12 2 4 28 0 18 10 22-13-13-9-9-12 2-2 10-5 11-10Z"/>
       <path fill="#86f6d3" d="M22 27q14-2 22 6-12-5-18-2Z"/>

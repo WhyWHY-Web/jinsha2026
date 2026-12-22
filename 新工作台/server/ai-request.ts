@@ -1,0 +1,32 @@
+import {localOnly,privatePattern} from './agent-analysis.ts'
+import {exact,grounded,services,validFinding,type AIRequest,type Answer,type EvidenceText} from './ai-evidence.ts'
+
+function clean(value:unknown,limit:number):value is string{
+  return typeof value==='string'&&!!value.trim()&&value.length<=limit&&
+    !privatePattern.test(value)&&!localOnly.test(value)&&!/[<>\u0000-\u0008\u202a-\u202e\u2066-\u2069]/u.test(value)
+}
+export function validRequest(value:unknown):value is AIRequest{
+  if(!exact(value,['task','model','sentence','evidence'])&&!exact(value,['task','model','question','evidence']))return false
+  if(value.task!=='review-sentence'&&value.task!=='assistant-answer')return false
+  const field=value.task==='review-sentence'?'sentence':'question'
+  if(!clean(value[field],600)||
+    !services.some(m=>m===value.model))return false
+  const list=value.evidence
+  return Array.isArray(list)&&list.length>0&&list.length<=48&&list.every((e,i)=>
+    exact(e,['id','text'])&&typeof e.id==='string'&&/^[A-Za-z0-9_./-]{1,120}$/.test(e.id)&&
+    (field==='sentence'||e.id==='E'+(i+1))&&clean(e.text,1600))&&
+    new Set(list.map(e=>e.id)).size===list.length&&JSON.stringify(value).length<=12000
+}
+
+export function validAnswer(value:unknown,evidence:EvidenceText[]):value is Answer{
+  return exact(value,['parts'])&&Array.isArray(value.parts)&&value.parts.length<=8&&value.parts.every(p=>{
+    if(!exact(p,['id','text']))return false
+    const ref=evidence.find(e=>e.id===p.id)
+    return !!ref&&grounded(p.text,[ref])
+  })
+}
+export function validOutput(input:AIRequest,result:unknown){
+  return input.task==='review-sentence'
+    ?validFinding(result,input.evidence)||exact(result,['issue'])&&result.issue===null
+    :validAnswer(result,input.evidence)
+}
