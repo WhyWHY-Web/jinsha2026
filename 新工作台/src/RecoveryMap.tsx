@@ -7,8 +7,8 @@ import {changeColors as ramp} from './chart-palette'
 import {referenceLabel} from '../server/study-window.ts'
 
 const breaks=[-.08,-.04,-.01,.01,.04,.08]
-const blue=['#badcf2','#699fd0','#205893'],greens=['#eef0c8','#bccf93','#75ab87','#378470','#124e49']
-const noDrop='#91a7bf',waiting='#f1cd89',missing='#c9a6ed',competitor='#695d7c'
+const progressColors=['#56dca8','#2aa688','#137269'],greens=['#eef0c8','#bccf93','#75ab87','#378470','#124e49']
+const noDrop='#91a7bf',waiting='#9c7cdb',missing='#c9a6ed',competitor='#695d7c'
 const segment=(n:number,limits:number[],colors:string[])=>colors[limits.filter(k=>n>=k).length]
 const unit=(n:number)=>n>=1000?String(n/1000)+' km':n+' m'
 const pairColor=(x:number)=>segment(x,[.2,.4,.6,.8],greens)
@@ -23,7 +23,7 @@ function mark(c:ResultCell,layer:Layer,f:Frame,i:number,reference:boolean){
     if(c.status==='noDrop')return noDrop
     if(c.decline===null)return null
     const step=f.step??0
-    if(c.confirm!==null&&c.confirm<=step)return c.confirm<=2?blue[0]:c.confirm<=4?blue[1]:blue[2]
+    if(c.confirm!==null&&c.confirm<=step)return c.confirm<=2?progressColors[0]:c.confirm<=4?progressColors[1]:progressColors[2]
     if(step>c.followed&&['cover','recurrent'].includes(c.status))return competitor
     return step&&!validIn(c,i)?null:waiting
   }
@@ -39,7 +39,7 @@ function DeltaLegend(){
 }
 function legend(layer:Layer):[string,string][] {
   switch(layer){
-    case 'progress':return [[noDrop,'未检出下降'],[waiting,'未确认'],[blue[0],'2 期'],[blue[1],'3–4 期'],[blue[2],'5–8 期'],[competitor,'再旱 / 转类']]
+    case 'progress':return [[noDrop,'未检出下降'],[waiting,'未确认'],[progressColors[0],'2 期'],[progressColors[1],'3–4 期'],[progressColors[2],'5–8 期'],[competitor,'再旱 / 转类']]
     case 'altitude':return ['< 1500','1500–','2000–','2500–','≥ 3000 m'].map((label,i)=>[['#e6dfa6','#b8c891','#79aa86','#428573','#1c5156'][i],label])
     case 'soil':return ['< 20','20–','25–','30–','≥ 35%'].map((label,i)=>[['#f3dfb8','#dcac72','#b67449','#8e4b2e','#5c351e'][i],label])
     case 'pair':return ['< 0.2','0.2–','0.4–','0.6–','≥ 0.8'].map((label,i)=>[greens[i],label])
@@ -58,8 +58,8 @@ function relief(t:Terrain){
     // Fade the boundary of the DEM without extending it beyond its measured footprint.
     const x=i%t.width,y=Math.floor(i/t.width)
     const opacity=Math.min(1,Math.min(x,t.width-1-x,y,t.height-1-y)/34)
-    const light=(v-174)*.44
-    pixels.data.set([18+light,42+light,64+light,opacity*255],i*4)
+    const light=(v-152)*.49
+    pixels.data.set([14+light*.62,37+light,50+light,opacity*255],i*4)
   }
   ctx.putImageData(pixels,0,0)
   return img
@@ -140,7 +140,7 @@ function Grid({cx,base,boxing,boxed,reference=false}:GridProps){
     for(const {c,path} of paths.current){
       if(!enabled.has(c.id)||c.id!==selected?.id&&c.id!==hover)continue
       ctx.strokeStyle='#112c28';ctx.lineWidth=4.8;ctx.stroke(path)
-      ctx.strokeStyle=c.id===selected?.id?'#ffe183':'white';ctx.lineWidth=2.2;ctx.stroke(path)
+      ctx.strokeStyle=c.id===selected?.id?'white':'#95fce1';ctx.lineWidth=2.2;ctx.stroke(path)
       const [x,y]=center(c)
       ctx.beginPath();ctx.arc(x,y,3.6,0,2*Math.PI);ctx.fillStyle='#152f2b';ctx.fill()
       ctx.lineWidth=1.4;ctx.strokeStyle='white';ctx.stroke()

@@ -1,5 +1,6 @@
 import {lazy,Suspense,useEffect,useRef,useState,type ReactNode} from 'react'
-import {Download,FileText,Search,X} from 'lucide-react'
+import {Download,FileText,Search,X,Layers,List,BookOpen,FilePenLine,Send,Trees} from 'lucide-react'
+import {useNavGuide} from './Aurora'
 import {deltaLabel,eventText,type Context} from './recovery-data.ts'
 import {meetingView,patrolRun} from './recovery-view.ts'
 import {studyWindow,windowLabel} from '../server/study-window.ts'
@@ -63,6 +64,14 @@ function useMeeting(batch:Context){
 }
 
 const stages=[['evidence','林格证据'],['list','复核清单'],['ledger','会审台账'],['claims','逐句审稿'],['delivery','签发交接']] as const
+const stepInfo={
+  evidence:[Layers,'点选地图上的林格，逐期查看绿度与往年同期的差值，也可以选另一格对比。'],
+  list:[List,'对照每格的事件期偏差和随访结果。点击格号可在地图上定位。'],
+  ledger:[BookOpen,'领取复核任务，逐格记录核查依据和独立复核意见。'],
+  claims:[FilePenLine,'逐句核对报告中的数值和结论，标出证据不足的表述并记录修改理由。'],
+  delivery:[Send,'复核通过后，填写负责人和接收人，签发并打包本批会审材料。'],
+  patrol:[Trees,'出发前对照玉龙县样区的四期卫星影像，确定现场要核查的位置和变化。']
+} as const
 type Stage=(typeof stages)[number][0]
 function Delivery({cx,state,update,locked,pending,resume}:{
   cx:Context;state:MeetingState;update:(s:MeetingState,archive?:boolean)=>Promise<boolean>
@@ -207,7 +216,10 @@ export default function Meeting({cx,navigation,onUnsaved}:{cx:Context;navigation
     if(pendingCell)focus(pendingCell)
     open(pendingCell?'ledger':'claims')
   }
-  function selectStage(next:Stage|'patrol'){
+  const {explain,guide}=useNavGuide()
+  function selectStage(next:Stage|'patrol',anchor:HTMLElement){
+    const title=next==='patrol'?'巡林预查':stages.find(([id])=>id===next)![1]
+    explain(anchor,title,stepInfo[next][1])
     if(next==='patrol'){
       if(!view.patrol)change({patrol:'site'})
       return
@@ -219,8 +231,10 @@ export default function Meeting({cx,navigation,onUnsaved}:{cx:Context;navigation
     download(label+'-'+scope.visible.length+'格-'+info.runId.slice(0,10)+'.csv',exportCells(scope),'text/csv')
   }
   return <div className="meeting" id="mt-evidence">
+    {guide}
     <header className="mt-head">
       <div>
+        <h2>本次会审</h2>
         <select aria-label="切换会审事件" value={info.runId} onChange={e=>{
           const target=catalog.primary.find(p=>p.runId===e.target.value)
           if(target&&window.confirm(info.name+' '+eventText(info.event)+' → '+target.name+' '+eventText(target)+'。保留已保存的会审和筛选，浏览器返回可恢复。未保存表单将关闭。')){
@@ -238,21 +252,31 @@ export default function Meeting({cx,navigation,onUnsaved}:{cx:Context;navigation
           </button>
         </div>
       </div>
+      <dl className="mt-stats">
+        <div><dt>可判林格</dt><dd>{total.judged}<small> / {total.included}</small></dd></div>
+        <div><dt>持续下降</dt><dd>{t.included}</dd></div>
+        <div><dt>首次达线</dt><dd>{t.confirmed}</dd></div>
+        <div><dt>缺测未定</dt><dd>{t.statuses.unknown}</dd></div>
+      </dl>
       {navigation}
     </header>
     {t.included>0&&<div className="mt-toolbar">
       <nav className="mt-stages" aria-label="会审环节">
-        <select id="mt-stage-select" aria-label="切换会审环节" value={panel} onChange={e=>selectStage(e.target.value as typeof panel)}>
+        <select id="mt-stage-select" aria-label="切换会审环节" value={panel} onChange={e=>selectStage(e.target.value as typeof panel,e.currentTarget)}>
           {stages.map(([id,label])=><option key={id} value={id}>{label}</option>)}
           {patrolAvailable&&<option value="patrol">巡林预查</option>}
         </select>
-        {stages.map(([id,label])=><button key={id} type="button" id={'mt-stage-'+id} aria-pressed={panel===id}
-          onClick={()=>selectStage(id)}>{label}</button>)}
+        {stages.map(([id,label])=>{
+          const Icon=stepInfo[id][0]
+          return <button key={id} type="button" id={'mt-stage-'+id} aria-pressed={panel===id}
+            onClick={e=>selectStage(id,e.currentTarget)}><Icon/>{label}</button>
+        })}
         {patrolAvailable&&<button type="button" aria-pressed={panel==='patrol'} title="打开玉龙县样区核查单"
-          onClick={()=>selectStage('patrol')}>巡林预查</button>}
+          onClick={e=>selectStage('patrol',e.currentTarget)}><Trees/>巡林预查</button>}
       </nav>
       {panel==='patrol'?<span className="mt-scope">玉龙县 · 两格三处</span>:panel==='claims'||panel==='delivery'?<span className="mt-scope">整批 {t.included} 格 · 不受清单筛选影响</span>:
         <div className="mt-counts">
+          {panel==='evidence'&&<button disabled={!visible.length} onClick={()=>exportRows(cx,'当前')}><Download/>导出清单</button>}
           <select aria-label="筛选持续下降的林格" value={view.filter.status??'drop'}
             onChange={e=>change({filter:{status:e.target.value as 'drop'|'confirmed'|'unknown'},cell:undefined})}>
             <option value="drop">本次复核 · {t.included} 格</option>

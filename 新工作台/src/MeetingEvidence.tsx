@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {Maximize2,X} from 'lucide-react'
+import {CircleCheck,Clock3,FilePenLine,Maximize2,Search,X} from 'lucide-react'
 import {statusNames} from '../server/recovery-common.ts'
 import type {ResultCell} from '../server/recovery-types.ts'
 import {deltaLabel,dateLabel,type Context} from './recovery-data.ts'
@@ -12,7 +12,7 @@ export function outcome(cx:Context,c:ResultCell){
   const missing=cx.info.frames.flatMap((f,i)=>f.step&&f.step<=c.followed&&c.delta[i]===null?[f.step]:[])
   return '第 '+missing.join('、')+' 期缺测 · 未定'
 }
-const palette=['#55e1de','#ffc276','#bedb88','#e2b6fa']
+const palette=['#64f2bc','#c3a3ff','#ffcf88','#88d5ff']
 function Compare({cx,cells}:{cx:Context;cells:ResultCell[]}){
   const {info,frame,change}=cx
   const periods=info.frames.flatMap((f,i)=>f.step?[{...f,index:i}]:[])
@@ -58,24 +58,48 @@ export default function MeetingEvidence({cx,batch,ledger,edit,mobileMap}:{mobile
   const extra=cx.view.compareCells??[]
   const compare=(ids:string[])=>change({compareCells:ids.length?ids:undefined})
   const [full,toggle]=useState(false)
-  if(!c)return <section className="rg-empty rg-surface" aria-live="polite">
-    <h3>{cx.view.filter.search?'当前范围内没有匹配「'+cx.view.filter.search+'」的林格':'当前状态下没有林格'}</h3>
-    <button onClick={()=>change({cell:undefined,filter:batch.view.filter})}>显示本次全部 {batch.visible.length} 格</button>
-  </section>
+  const [searching,search]=useState(false)
+  const statusFilter=cx.view.filter.status??'drop'
+  const queue=<section className="mt-queue rg-surface" aria-label="复核林格">
+      <header>
+        {searching?<input type="search" autoFocus placeholder="输入格号" aria-label="查找复核林格" maxLength={6}
+          value={cx.view.filter.search??''} onChange={e=>change({filter:{...cx.view.filter,search:e.target.value.toUpperCase().replace(/[^RC0-9]/g,'')||undefined}})}/>:
+          <h3>复核林格 <small>{visible.length}</small></h3>}
+        <button aria-label={searching?'关闭搜索':'搜索林格'} onClick={()=>{
+          if(searching)change({filter:{...cx.view.filter,search:undefined}})
+          search(!searching)
+        }}>{searching?<X/>:<Search/>}</button>
+      </header>
+      <div className="mt-filters">{([['drop','全部'],['confirmed','达线'],['unknown','未定']] as const).map(([status,name])=>
+        <button key={status} aria-pressed={statusFilter===status}
+          onClick={()=>change({cell:undefined,filter:{...cx.view.filter,status}})}>{name}</button>)}</div>
+      <div className="mt-cells">{visible.map(r=><button key={r.id} className="mt-cell" aria-pressed={r.id===c?.id}
+        aria-label={r.id+' '+outcome(cx,r)} onClick={()=>cx.choose(r.id)}>
+        {r.confirm?<CircleCheck/>:<Clock3/>}{r.id}<small>{r.confirm?'第 '+r.confirm+' 期':r.status==='unknown'?'未定':'未达线'}</small>
+      </button>)}</div>
+    </section>
+  if(!c)return <div className="mt-body">
+    {queue}
+    <section className="rg-empty rg-surface" aria-live="polite">
+      <h3>{cx.view.filter.search?'当前范围内没有匹配「'+cx.view.filter.search+'」的林格':'当前状态下没有林格'}</h3>
+      <button onClick={()=>change({cell:undefined,filter:batch.view.filter})}>显示本次全部 {batch.visible.length} 格</button>
+    </section>
+  </div>
   const cells=[c,...extra.flatMap(id=>visible.filter(t=>t.id===id&&id!==c.id))].slice(0,4)
   const f=info.frames[frame]
   const firstHit=info.frames.findIndex(p=>p.step===c.confirm&&c.confirm!==null)
-  const mapView=full?cx.view:{...cx.view,zoom:undefined,panX:undefined,panY:undefined}
   return <div className="mt-body" data-mobile-map={mobileMap}>
+    {queue}
     <div className={'mt-space'+(full?' mt-full':'')} onKeyDown={e=>{if(e.key==='Escape')toggle(false)}}>
       <button className="mt-open-map" onClick={()=>toggle(!full)}>{full?<X/>:<Maximize2/>}{full?'返回任务':'全屏地图'}</button>
-      <RecoveryMap cx={{...cx,view:mapView,rows:batch.visible}} playing={false} play={()=>{}}/>
+      <RecoveryMap cx={{...cx,rows:batch.visible}} playing={false} play={()=>{}}/>
     </div>
     <section className="mt-evidence rg-surface" aria-label="逐期依据">
+      <h3>逐期依据</h3>
       <header><select aria-label="当前林格" value={c.id} onChange={e=>cx.choose(e.target.value)}>
         {visible.map(r=><option key={r.id}>{r.id}</option>)}</select><strong>{firstHit<0?outcome(cx,c):
           <button className="mt-first-hit" title="查看首次达线的读数" onClick={()=>change({frame:firstHit})}>{outcome(cx,c)}</button>}</strong>
-        <button className="rg-primary" onClick={edit}>记录依据</button></header>
+      </header>
       <div className="mt-owner"><span>{taskLabel(ledger,c.id)} · 雨格 {c.rainId}</span> <span>{f.step?`第 ${f.step} 期 · `:''}{dateLabel(f)}</span></div>
       <div className="mt-metric">
         <h3>{info.spec.index} 同季偏差</h3>
@@ -91,13 +115,16 @@ export default function MeetingEvidence({cx,batch,ledger,edit,mobileMap}:{mobile
       </div>
       <Compare cx={cx} cells={cells}/>
       <small>连续两期 ≥ −{info.spec.tolerance} 时首次达线（空心点）。断线表示缺测。{c.change&&'地类或质量变化 '+c.change}</small>
-      <details><summary>逐期数值与判据</summary>
+      <div className="mt-actions">
+        <details><summary>逐期数值与判据</summary>
       {c.confirm!==null&&<small className="mt-confirm">第 {c.confirm-1}、{c.confirm} 期偏差 {info.frames.flatMap((p,i)=>p.step===c.confirm!-1||p.step===c.confirm?[c.delta[i]]:[]).join('、')}。
         {info.frames.map((p,i)=>p.step===c.confirm!+1&&<span key={i}> 第 {p.step} 期 {c.delta[i]??'缺测'}{c.delta[i]!==null&&c.delta[i]!< -info.spec.tolerance?'，再次低于回升线。':'。'}</span>)}</small>}
         <div className="rg-scroll"><table><thead><tr><th>随访期</th>{cells.map(t=><th key={t.id}>{t.id} · 偏差 / 有效子格</th>)}</tr></thead>
           <tbody>{info.frames.map((p,i)=>p.step&&<tr key={i}><th><button onClick={()=>change({frame:i})}>{p.step} · {dateLabel(p)}</button></th>
             {cells.map(t=><td key={t.id}>{t.delta[i]??'缺测'} / {t.validity[i]}</td>)}</tr>)}</tbody></table></div>
-      </details>
+        </details>
+        <button className="rg-primary" onClick={edit}><FilePenLine/>记录依据</button>
+      </div>
     </section>
   </div>
 }

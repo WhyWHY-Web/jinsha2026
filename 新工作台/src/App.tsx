@@ -7,7 +7,7 @@ import type { LearningPrediction } from './learning'
 import type { RemoteResult, RemoteStatus } from '../server/remote-types'
 import { remoteArtifact } from './remote-results'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, ChartNoAxesCombined, ChevronRight, Copy, Database, Download, FileText, FolderOpen as FolderIcon, HelpCircle, LayoutDashboard, Layers3, Leaf, MapPin, MountainSnow, Pause, Play, Search, Sparkles, Waves, X } from 'lucide-react'
+import { ArrowUpRight, ChartNoAxesCombined, ChevronRight, Copy, Database, Download, FileText, FolderOpen as FolderIcon, HelpCircle, LayoutDashboard, Layers3, Leaf, MapPin, Pause, Play, Search, Sparkles, Waves, X } from 'lucide-react'
 import type { AgentAction } from './ecology-types'
 import { TrendChart } from './TrendChart'
 import { useEngineering, operationalStations, operationMarks, currentEvent } from './engineering-state'
@@ -25,6 +25,7 @@ import { readMonitoringQuery,writeMonitoringQuery } from './monitoring-data'
 import './styles.css'
 import './workbench.css'
 import './workspace-frame.css'
+import {AuroraSettings,useNavGuide} from './Aurora'
 
 const TerrainMap = lazy(()=>import('./TerrainMap').then(module=>({default:module.TerrainMap})))
 const ArchivePane = lazy(()=>import('./ArchivePane').then(module=>({default:module.ArchivePane})))
@@ -45,8 +46,13 @@ const EcologicalDashboard = lazy(()=>import('./EcologicalDashboard').then(module
 const AssessmentVisual = lazy(()=>import('./AssessmentVisual').then(module=>({default:module.AssessmentVisual})))
 
 const sceneGroup = (value: Scene) => value==='dashboard'?'研究工作台':['ecology','forecast','warning'].includes(value) ? '生态评估' : ['overview','vegetation'].includes(value) ? '监测检索' : value==='results' ? '成果中心' : '数据管理'
-const navScenes = [{id:'dashboard',name:'研究工作台',purpose:'干旱与森林恢复、年度选站和地图',icon:LayoutDashboard},{id:'overview',name:'监测检索',purpose:'查指标与站点',icon:ChartNoAxesCombined},{id:'ecology',name:'生态评估',purpose:'状态、变化与情景',icon:Leaf},
-  {id:'methods',name:'数据管理',purpose:'核对来源与修正',icon:Database},{id:'results',name:'成果中心',purpose:'保存与导出证据',icon:FolderIcon}] as const
+const navScenes = [
+  {id:'dashboard',name:'研究工作台',purpose:'从偏干事件出发，查看森林绿度变化，找出需要复核的林格。',icon:LayoutDashboard},
+  {id:'overview',name:'监测检索',purpose:'按年份查询降水、气温或植被绿度，比较不同站点的观测值。',icon:ChartNoAxesCombined},
+  {id:'ecology',name:'生态评估',purpose:'选取两个年份，比较同一批站点的生态状况，查看哪些指标发生了变化。',icon:Leaf},
+  {id:'methods',name:'数据管理',purpose:'核对数据来源和缺测情况，在确认修正前预览改动。',icon:Database},
+  {id:'results',name:'成果中心',purpose:'打开已保存的分析结果，核对站点和年份，下载证据包交给同事复核。',icon:FolderIcon},
+] as const
 const sceneCaptions: Record<Scene,string> = {
   dashboard:'生态态势大屏',overview:'监测检索与指标对比', ecology:'生态评估工作台', vegetation:'植被演变', water:'模型径流', engineering:'梯级工程',
   dispatch:'公开调度事实', flood:'历史洪水案例', quality:'水质报告', emergency:'白格历史案例', warning:'研究核查优先级', data:'数据资源',
@@ -128,6 +134,7 @@ function StationInformation({ station, point }: { station: Station, point?: Poin
 const onlineMapPreference='jinsha-online-map'
 
 export default function App() {
+  const {guide,explain}=useNavGuide()
   const [initialQuery] = useState(()=>{
     let onlineDefault=true
     try {onlineDefault=localStorage.getItem(onlineMapPreference)!=='0'} catch { /* Storage can be restricted. */ }
@@ -781,15 +788,21 @@ export default function App() {
   return <div className="screen-frame research-workbench">
   <main className={'workbench workbench-status'+(special && !flood && !warning ? ' workbench-topic' : '')+(warning ? ' workbench-warning' : '')+(comparison && !special ? ' workbench-compare' : '')} data-scene={scene} data-desk={desk || undefined} data-board={dashboard?boardView.view:undefined} inert={helpOpen || agentOpen && agentTool==='correction'}>
     <header className={desk?'desk-rail':'masthead'}>
-      <div className={desk?'desk-brand':'mast-brand'}><MountainSnow size={27} aria-hidden="true"/><div><h1>金沙江<span>流域森林生态智能评估</span></h1>{!desk && <small>JINSHA · ECOLOGICAL INTELLIGENCE</small>}</div></div>
+      <div className={desk?'desk-brand':'mast-brand'}><svg width="45" height="41" viewBox="0 0 48 42" aria-hidden="true">
+      <defs><linearGradient id="ice" x2=".92" y2="1"><stop stop-color="#c7ffef"/><stop offset=".48" stop-color="#57f0b2"/><stop offset="1" stop-color="#50b7c2"/></linearGradient></defs>
+      <path fill="url(#ice)" d="M1 29 16 7l5 6L28 2l19 28-14-12 1 6L23 14l-5 9-1-7Z"/>
+      <path fill="url(#ice)" d="M25 20c-7 6-21 7-20 12 2 4 28 0 18 10 22-13-13-9-9-12 2-2 10-5 11-10Z"/>
+      <path fill="#86f6d3" d="M22 27q14-2 22 6-12-5-18-2Z"/>
+    </svg><div><h1>金沙江<span>流域森林生态智能评估</span></h1>{!desk && <small>JINSHA · ECOLOGICAL INTELLIGENCE</small>}</div></div>
       <nav className={desk?'desk-nav':'scene-nav primary-navigation'} aria-label="主导航">{navScenes.map(({id,name,purpose,icon:Icon},index)=><button type="button" key={id} data-scene-target={id}
-      aria-keyshortcuts={String(index+1)} aria-current={sceneGroup(scene)===name?'page':undefined} aria-pressed={sceneGroup(scene)===name} onClick={()=>openPrimary(id)} title={`${index+1} · ${purpose}`}><Icon size={19} aria-hidden="true"/><span>{name}</span>{!desk && <kbd>{index+1}</kbd>}</button>)}</nav>
+      aria-keyshortcuts={String(index+1)} aria-current={sceneGroup(scene)===name?'page':undefined} aria-pressed={sceneGroup(scene)===name} onClick={e=>{openPrimary(id);explain(e.currentTarget,name,purpose)}}><Icon size={19} aria-hidden="true"/><span>{name}</span>{!desk && <kbd>{index+1}</kbd>}</button>)}</nav>
       <div className={desk?'desk-utilities':'mast-right'}>
         <div className={desk?'desk-actions':'mast-actions'}>
 
           <button type="button" onClick={copyLink} title="复制当前视图链接" aria-label="复制链接"><Copy size={16}/><span>复制链接</span></button>
           {!analysisWorkspace && !sheet && !overview && !dashboard && <><button type="button" onClick={()=>void runExport('png')} disabled={!data || exporting} title="导出当前视图 PNG"><Download size={14}/>PNG</button>
           <button type="button" onClick={()=>void runExport('pdf')} disabled={!data || exporting} title="导出 PDF 简报"><FileText size={14}/>PDF</button></>}
+          <AuroraSettings/>
           <button type="button" className="help-launch" aria-label="功能指南" title="功能指南" onClick={()=>setHelpOpen(true)}><HelpCircle size={16}/><span>功能指南</span></button>
           <button type="button" className="assistant-launch" onClick={()=>openAgent('assistant')}><Sparkles size={17}/>证据助手</button>
         </div>
@@ -797,8 +810,10 @@ export default function App() {
         {!desk && <div className="connection-state"><span>{data ? readOnly ? '浏览器工作台' : '研究数据服务' : response?.error ? '数据连接异常' : '连接数据服务'}</span><small>实际遥测未接入</small></div>}
       </div>
     </header>
+    {guide}
 
     <div className={'stage'+(topicMap?' topic-map':'')+(mutedMap ? ' stage-browsing' : '')}>
+      <div className="aurora-sky" aria-hidden="true"><div/></div>
       {compact && drawer && topicMap && <button type="button" className="drawer-scrim" aria-label="关闭面板" onClick={()=>setDrawer(null)}/>}
       {topicMap && mapCanvas}
       <div className="stage-shade" aria-hidden="true" hidden={!topicMap}/>
