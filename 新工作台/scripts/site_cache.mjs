@@ -114,7 +114,22 @@ export async function buildSiteCache(output,boot) {
   const runFiles=id=>['info','cells','validation'].map(part=>'recovery/runs/'+id+'/'+part+'.json')
   const addData=paths=>paths.forEach(p=>files.add('snapshot/'+p))
   const meeting=catalog.primary.find(p=>p.area==='shigu'&&p.start==='2021-11'&&p.end==='2022-01')
-  if(meeting)addData(runFiles(meeting.runId))
+  // Store the initial meeting's actual evidence before connectivity is lost.
+  // Its area, rain rule and declining cells need not match the map's default run.
+  if(!meeting)throw Error('Missing evidence meeting')
+  const evidence={runId:meeting.runId,raw:[],results:[],required:[]}
+  {
+    const paths=runFiles(meeting.runId)
+    const {spec}=JSON.parse(await read('snapshot/'+paths[0]))
+    const {cells}=JSON.parse(await read('snapshot/'+paths[1]))
+    const folder='recovery/'+spec.area+'/'
+    const raw=cells.filter(c=>c.decline!==null).map(c=>folder+c.id+'.json')
+    if(!raw.length)throw Error('Empty evidence roster')
+    evidence.raw=raw.map(p=>'snapshot/'+p)
+    evidence.results=['recovery/catalog.json',...paths.slice(0,2)].map(p=>'snapshot/'+p)
+    addData([...paths,folder+spec.rain+'.json',...raw])
+  }
+  addData(['api/agent-sources.json'])
   addData(data)
   files.add('assets/source/context-relief.webp')
   for(const page of ['MonitoringOverview','AnalysisWorkspace','EcologyPane','AgentWindow','ResearchCenter','EcologicalDashboard',
@@ -136,6 +151,10 @@ export async function buildSiteCache(output,boot) {
     if(/\.(?:js|mjs|css)$/.test(name))files.add('assets/'+name)
   }
   const warm=Array.from(files).filter(path=>!/(?:jspdf|html2canvas|maplibre|\.worker[-.])/i.test(path))
+  evidence.required=warm.filter(path=>path==='index.html'||path===boot||/^assets\/.*\.(js|css)$/.test(path)||
+    path==='snapshot/api/dashboard.json'||path==='snapshot/api/agent-sources.json'||path==='snapshot/source/stations.json'||
+    path.startsWith('snapshot/recovery/')&&!path.endsWith('/validation.json')&&!path.includes('holdouts')&&
+      (path.startsWith('snapshot/recovery/'+meeting.area+'/')||evidence.results.includes(path)))
   // Four primary screens share this renderer. Fetch code last on fast links,
   // without executing WebGL or downloading imagery and terrain.
   const renderer=Array.from(files).filter(path=>/maplibre/i.test(path))
@@ -160,8 +179,8 @@ export async function buildSiteCache(output,boot) {
     Object.assign(hashes,Object.fromEntries(batch))
   }
   const code=await readFile(new URL('../public-export/site-worker.js',import.meta.url),'utf8')
-  const version=digest(JSON.stringify({hashes,warm,renderer,code})).slice(0,20)
-  const config=JSON.stringify({version,boot,hashes,warm,renderer})
+  const version=digest(JSON.stringify({hashes,warm,renderer,evidence,code})).slice(0,20)
+  const config=JSON.stringify({version,boot,hashes,warm,renderer,evidence})
   await writeFile(join(output,'site-worker.js'),'const site='+config+';\n'+code)
   return {version,initial:initial.length,priority:priority.length,warm:warm.length,renderer:renderer.length,eligible:files.size}
 }

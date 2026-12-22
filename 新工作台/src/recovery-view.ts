@@ -19,7 +19,7 @@ export const sorts=['id','z','face','clay','impact','confirm','status','rainId']
 export const matrixMetrics=['support','decline','confirmed','impact'] as const
 export type StudyView={
   patrol?:typeof patrolTabs[number]
-  page:typeof pages[number];layer:typeof layers[number];runId?:string;frame?:number;cell?:string
+  page:typeof pages[number];layer:typeof layers[number];runId?:string;frame?:number;cell?:string;compareCells?:string[];version?:string;linkVersion?:string
   filter:Filter;sort?:typeof sorts[number];desc?:boolean;groupA?:string;groupB?:string;review?:string
   metric?:typeof matrixMetrics[number];block?:number;warning?:string;rainMonth?:string;rainGauge?:number
   zoom?:number;panX?:number;panY?:number;eventSet?:EventSet
@@ -83,9 +83,12 @@ export function readStudyView(q:URLSearchParams):StudyView{
   if(month&&/^\d{4}-(0[1-9]|1[0-2])$/.test(month)&&inStudyYear(Number(month.slice(0,4))))state.rainMonth=month
   else if(month)state.warning='链接月份超出研究范围，已定位到事件首月。'
   if(gauge&&/^\d{1,4}$/.test(gauge))state.rainGauge=Number(gauge)
+  if(q.has('gridVersion'))state.linkVersion=q.get('gridVersion')!
   if(cell&&/^R\d\dC\d\d$/.test(cell))state.cell=cell
+  else if(cell)state.warning='链接格号无效，请核对原始证据。'
   if(review&&/^[a-zA-Z0-9_-]{1,48}$/.test(review))state.review=review
   if(frame&&/^\d{1,3}$/.test(frame))state.frame=+frame
+  else if(frame)state.warning='链接期次无效，请核对原始证据。'
   const sort=sorts.find(p=>p===q.get('sort'))
   if(sort)state.sort=sort
   if(q.get('desc')==='1')state.desc=true
@@ -107,7 +110,7 @@ export function readStudyView(q:URLSearchParams):StudyView{
 }
 export function writeStudyView(q:URLSearchParams,v:StudyView|undefined){
   q.delete('patrol')
-  for(const key of ['mode','pane','layer','matrix','block','runId','frame','cell','review','sort','desc','groupA','groupB','rainMonth','rainGauge','eventSet',...timeKeys,
+  for(const key of ['gridVersion','mode','pane','layer','matrix','block','runId','frame','cell','review','sort','desc','groupA','groupB','rainMonth','rainGauge','eventSet',...timeKeys,
     ...[...filterKeys,'zoom','panX','panY'].map(k=>'grid_'+k)])q.delete(key)
   if(!v)return
   q.set('mode','recovery')
@@ -119,6 +122,7 @@ export function writeStudyView(q:URLSearchParams,v:StudyView|undefined){
   if(v.desc)q.set('desc','1')
   for(const key of ['runId','frame','cell','sort','groupA','groupB','review','rainMonth','rainGauge','eventSet',...timeKeys] as const)
     if(v[key]!=null)q.set(key,String(v[key]))
+  if(v.linkVersion)q.set('gridVersion',v.linkVersion)
   for(const [k,value] of filterQuery(v.filter))q.set('grid_'+k,value)
   for(const key of ['zoom','panX','panY'] as const)if(v[key]!=null)q.set('grid_'+key,String(v[key]))
 }

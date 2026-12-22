@@ -5,7 +5,8 @@ export async function enableSiteCache(address) {
   const firstVisit=!worker.controller
   const registration=await worker.register(new URL('site-worker.js',address),{
     scope:address.href,updateViaCache:'none',
-  })
+  }).catch(()=>worker.getRegistration(address.href))
+  if(!registration)return
   const prompt=()=>{
     if(!worker.controller||!registration.waiting||document.querySelector('.site-update'))return
     const notice=document.createElement('aside')
@@ -34,6 +35,7 @@ export async function enableSiteCache(address) {
   if(connection?.saveData||/2g/.test(connection?.effectiveType))return
   await worker.ready
   const warm=()=>registration.active?.postMessage(connection?.effectiveType==='3g'?'jinsha-warm':'jinsha-warm-map')
+  window.addEventListener('online',warm)
   const afterLoad=()=>window.setTimeout(()=>{
     if(window.requestIdleCallback)window.requestIdleCallback(warm,{timeout:4500})
     else warm()

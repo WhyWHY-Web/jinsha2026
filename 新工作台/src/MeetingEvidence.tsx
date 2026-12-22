@@ -55,7 +55,8 @@ function Compare({cx,cells}:{cx:Context;cells:ResultCell[]}){
 }
 export default function MeetingEvidence({cx,batch,ledger,edit,mobileMap}:{mobileMap:boolean;cx:Context;batch:Context;ledger:LedgerState;edit:()=>void}){
   const {visible,selected:c,info,change,frame}=cx
-  const [extra,compare]=useState<string[]>([])
+  const extra=cx.view.compareCells??[]
+  const compare=(ids:string[])=>change({compareCells:ids.length?ids:undefined})
   const [full,toggle]=useState(false)
   if(!c)return <section className="rg-empty rg-surface" aria-live="polite">
     <h3>当前筛选下没有林格</h3>

@@ -224,7 +224,9 @@ await browserModule('agent-knowledge',[])
 await browserModule('annual-study',[])
 await browserModule('year-types',[])
 await browserModule('period-assessment',[['./year-types.ts','./year-types.js']])
-await browserModule('agent-study',[['./annual-study.ts','./annual-study.js'],['./recovery-common.ts','./recovery-common.js'],['./period-assessment.ts','./period-assessment.js']])
+await browserModule('recovery-engine',[['./recovery-common.ts','./recovery-common.js']])
+await browserModule('agent-forest',[['./recovery-common.ts','./recovery-common.js'],['./recovery-routes.ts','./recovery-routes.js'],['./recovery-engine.ts','./recovery-engine.js']])
+await browserModule('agent-study',[['./agent-forest.ts','./agent-forest.js'],['./annual-study.ts','./annual-study.js'],['./recovery-common.ts','./recovery-common.js'],['./period-assessment.ts','./period-assessment.js']])
 await browserModule('agent-analysis',[])
 await browserModule('agent',[
   ['./agent-analysis.ts','./agent-analysis.js'],
@@ -241,6 +243,7 @@ sourceFiles.push('server/assessment-review.ts','server/rain-reference.ts','publi
   ...(await readdir(join(workbench,'server'))).filter(f=>/^recovery.*\.ts$/.test(f)).map(f=>'server/'+f))
 sourceFiles.push('server/assessment-history.ts','server/period-assessment.ts','server/year-types.ts',...(await readdir(join(workbench,'public','nearby','v1'))).map(file=>'public/nearby/v1/'+file))
 sourceFiles.push('scripts/release_audit.mjs','scripts/site_cache.mjs','server/operations.ts','data/engineering/types.ts','index.html','vite.config.ts')
+sourceFiles.push('server/agent-forest.ts')
 const sourceHashes=Object.fromEntries(await Promise.all(sourceFiles.map(async file=>[file,createHash('sha256').update(await readFile(join(workbench,file))).digest('hex')])))
 const commit=spawnSync('git',['rev-parse','HEAD'],{cwd:workbench,encoding:'utf8'})
 const recovery=await exportRecovery(data,saveJson,commit.status===0?commit.stdout.trim():null)

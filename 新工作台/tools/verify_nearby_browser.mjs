@@ -1,3 +1,4 @@
+import {checkForest} from './check_forest_browser.mjs'
 import {checkWorkbench} from './check_workbench_browser.mjs'
 import {checkRecovery} from './check_recovery_browser.mjs'
 import assert from 'node:assert/strict'
@@ -36,6 +37,7 @@ const report={origin,renderer:'headless Chromium, software WebGL; not a physical
 try {
   if(!process.env.JINSHA_BROWSER_ORIGIN)await startServer()
   browser=await chromium.launch({headless:true,...(process.env.JINSHA_CHROME?{executablePath:process.env.JINSHA_CHROME}:{}),args:['--no-proxy-server','--use-angle=swiftshader','--disable-accelerated-2d-canvas','--enable-webgl','--ignore-gpu-blocklist']})
+  await checkForest(browser,origin,output)
   const context=await browser.newContext({viewport:{width:1424,height:900},hasTouch:true})
   const errors=[]
   await context.route('https://**/*',route=>route.abort())

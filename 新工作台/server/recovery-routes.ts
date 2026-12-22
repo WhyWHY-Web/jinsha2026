@@ -27,14 +27,14 @@ export async function evidence(reader:RecoveryReader,run:Run,id:string):Promise<
   const {spec,frames,event,runId}=run.info
   const cell=run.cells.find(c=>c.id===id)??recoveryError('当前事件不含此林格',404)
   const [s,book]=await Promise.all([reader.source(spec.area,id),reader.events(spec.area,spec.rain)])
-  if(s.id!==id||book.version!==spec.version)recoveryError('逐格证据版本不符，刷新后重试',409,'RECOVERY_VERSION')
+  if(s.id!==id||s.rainId!==cell.rainId||book.area!==spec.area||book.rule!==spec.rain||book.version!==spec.version)recoveryError('逐格证据版本不符，刷新后重试',409,'RECOVERY_VERSION')
   const {forest,cover,landQA,landWater}=s
   const exposure=event.exposures.find(e=>e.rainId===s.rainId)!
   const months=book.gauges.find(g=>g.id===s.rainId)!.months
   const series=seriesFor(s,spec)
   const observations=frames.map((p,j)=>{
     const row=series[p.i]
-    if(row.delta!==cell.delta[j]||row.value!==cell.level[j]||row.valid!==cell.validity[j])
+    if(!row||row.baseline!==cell.base[j]||row.delta!==cell.delta[j]||row.value!==cell.level[j]||row.valid!==cell.validity[j])
       recoveryError('合成期结果和原始证据不一致，已停止显示',409,'RECOVERY_VERSION')
     const children=s.raw[p.i].map((r,k)=>childEvidence(r,s.childIndices[k],p.start,spec))
     const reference=referenceYears.map(y=>series[(y-studyWindow.from)*23+p.slot].value)

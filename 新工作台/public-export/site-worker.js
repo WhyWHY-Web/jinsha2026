@@ -4,6 +4,27 @@ const prefix='jinsha-ui:'+scope+':'
 const name=prefix+site.version
 const pending=new Map()
 let warming
+const stamp=new URL('evidence-ready',scope).href
+let failure=''
+async function status(){
+  const {raw,required,results,runId}=site.evidence
+  const cache=await caches.open(name)
+  const stored=new Set((await cache.keys()).map(r=>r.url.slice(scope.length)))
+  const missing=required.filter(path=>!stored.has(path))
+  const ready=!missing.length
+  let time=Number(await (await cache.match(stamp))?.text())||undefined
+  if(!ready&&time){await cache.delete(stamp);time=undefined}
+  if(ready&&!time){
+    time=Date.now()
+    await cache.put(stamp,new Response(String(time)))
+  }
+  return {type:'jinsha-status',runId,version:site.version,ready,summary:results.every(path=>stored.has(path)),
+    count:raw.filter(path=>stored.has(path)).length,missing,time,error:ready?'':failure}
+}
+async function notifyStatus(){
+  const result=await status().catch(()=>({type:'jinsha-status',missing:[],error:'缓存不可用，请检查浏览器权限或可用空间。'}))
+  for(const client of await self.clients.matchAll())client.postMessage(result)
+}
 
 async function load(path,background){
   const url=new URL(path,scope).href
@@ -19,7 +40,7 @@ async function load(path,background){
     return fetch(url,{...options,cache:'reload'})
   })
   if(!response.ok)throw Error('Public resource unavailable: '+path)
-  await cache?.put(url,response.clone()).catch(()=>{})
+  await cache?.put(url,response.clone()).catch(()=>{failure='缓存写入失败，请检查可用空间后重试。'})
   return response
 }
 function file(path,background=false){
@@ -31,7 +52,14 @@ function file(path,background=false){
 }
 
 self.addEventListener('install',event=>{
-  event.waitUntil(Promise.all(['index.html',site.boot].map(path=>file(path))))
+  event.waitUntil((async()=>{
+    await Promise.all(['index.html',site.boot].map(path=>file(path)))
+    // A waiting update may take over only after its own meeting is complete.
+    if(self.registration.active){
+      await warm(false)
+      if(!(await status()).ready)throw Error('Incomplete evidence update')
+    }
+  })())
 })
 self.addEventListener('activate',event=>{
   event.waitUntil((async()=>{
@@ -54,11 +82,12 @@ self.addEventListener('fetch',event=>{
   // A navigation can recover by loading a new release. Never hand a previous
   // build data or modules from another release after a digest mismatch.
   event.respondWith(file(path).catch(()=>request.mode==='navigate'?fetch(request):
-    new Response('请检查网络，或刷新页面以更新工作台',{status:503})))
+    new Response('请检查网络，或刷新页面以更新工作台',{status:503,headers:{'X-Jinsha-Missing':'1'}})))
 })
 
 async function warm(withMap){
-  const missing=new Set(site.warm)
+  failure=''
+  const missing=new Set([...site.evidence.required,...site.warm])
   if(withMap)for(const path of site.renderer)missing.add(path)
   for(const req of await (await caches.open(name)).keys())missing.delete(req.url.slice(scope.length))
   const queue=missing.values()
@@ -69,6 +98,7 @@ async function warm(withMap){
 }
 self.addEventListener('message',event=>{
   if(!event.source?.url?.startsWith(scope))return
+  if(event.data==='jinsha-status')event.waitUntil(notifyStatus())
   if(event.data==='jinsha-update')event.waitUntil(self.skipWaiting())
   if(event.data?.type==='jinsha-viewed'){
     const path=event.data.path
@@ -78,7 +108,7 @@ self.addEventListener('message',event=>{
     }
   }
   if(event.data==='jinsha-warm'||event.data==='jinsha-warm-map'){
-    warming??=warm(event.data==='jinsha-warm-map').finally(()=>{warming=undefined})
+    warming??=warm(event.data==='jinsha-warm-map').then(notifyStatus,notifyStatus).finally(()=>{warming=undefined})
     event.waitUntil(warming)
   }
 })

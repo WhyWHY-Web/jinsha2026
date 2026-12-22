@@ -1,0 +1,252 @@
+/* Loaded with the research tools. Keep map and year views independent of the chat UI. */
+.agent-card{
+  --agent-gap:16px;
+  --agent-blue:#9fc9ff;
+  --agent-gold:#f4c886;
+  font-variant-numeric:tabular-nums;
+}
+.agent-card :is(h3,h4,dl,dd){margin:0}
+.agent-card :is(button,a,summary){-webkit-tap-highlight-color:transparent}
+.agent-card a{color:var(--ui-accent);text-decoration-thickness:1px;text-underline-offset:3px}
+.agent-card svg{flex:none}
+.agent-card .eco-content button{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  padding:6px 9px;min-height:34px;border:0;border-radius:6px;background:transparent;
+  color:var(--ui-muted);font-size:14px;line-height:1.45;cursor:pointer
+}
+.agent-card .eco-content button:disabled{cursor:default;opacity:.68}
+.agent-card .eco-content button:not(:disabled):hover{color:var(--ui-accent);background:var(--ui-active)}
+.agent-card .eco-content .eco-primary{background:var(--ui-action);color:white}
+.agent-card ::selection{background:var(--ui-accent);color:var(--ui-ground)}
+.agent-conditions{
+  display:flex;align-items:baseline;gap:12px;
+  padding:3px var(--agent-pad);background:var(--ui-soft);border-bottom:1px solid var(--ui-line);
+  color:var(--ui-muted);font-size:13px;line-height:1.6;max-height:25cqh;overflow:auto;
+}
+.agent-conditions .eco-details{flex:1;min-width:0;margin:0;color:var(--ui-muted);overflow-wrap:anywhere}
+.agent-conditions .eco-details summary{font-size:14px;color:var(--ui-ink);padding:8px 0}
+.agent-context-lock,.agent-card .eco-form .agent-context-lock{display:inline-flex;gap:6px;align-items:center;cursor:pointer;white-space:nowrap;font-size:13px;color:var(--ui-muted)}
+.agent-card .agent-context-lock input{width:16px!important;min-height:16px;height:16px;margin:0;accent-color:var(--ui-action)}
+.agent-context-lock:has(input:checked){color:var(--ui-accent)}
+.agent-card .eco-content button.agent-history{font-size:13px;padding:4px;color:var(--ui-accent);flex-shrink:0}
+.agent-thread{
+  min-width:0;overflow-wrap:anywhere;overflow:auto;overscroll-behavior:contain;scrollbar-color:var(--ui-edge) transparent;
+  padding:var(--agent-gap) var(--agent-pad);scrollbar-gutter:stable;
+}
+.agent-thread:focus-visible{outline-offset:-3px}
+.agent-conversation{display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
+.agent-turn:not(:last-child){padding-bottom:16px;border-bottom:1px solid var(--ui-line)}
+.agent-card .agent-thread .eco-question{
+  width:fit-content;max-width:94%;margin:0 0 12px auto;padding:9px 14px;
+  white-space:pre-wrap;background:var(--ui-active);border-radius:12px 12px 3px 12px;color:var(--ui-ink);font-size:15px
+}
+.agent-response-label{display:flex;align-items:center;gap:7px;color:var(--ui-accent);font-size:13px;margin-bottom:8px}
+.agent-response-label small{color:var(--agent-gold);font-size:inherit;margin-left:auto}
+.agent-card .agent-thread p.agent-response{line-height:1.8;white-space:pre-wrap;color:var(--ui-ink)}
+.agent-command{margin-top:10px;min-height:38px}
+.agent-card .agent-thread .eco-details summary{color:var(--ui-accent);font-size:14px;padding:8px 0}
+.agent-card .agent-thread .eco-evidence{padding-left:20px;font-size:14px;max-height:none}
+.agent-card .agent-thread .eco-evidence li{padding-bottom:7px;line-height:1.6}
+.agent-card .agent-thread .eco-evidence span{color:var(--ui-muted)}
+.agent-welcome{margin:clamp(8px,7cqh,64px) auto 16px;max-width:660px}
+.agent-card .agent-welcome h3,.forest-verdict h3{font-size:clamp(19px,3.7cqw,24px);line-height:1.45;font-weight:650;color:var(--ui-ink);text-wrap:balance}
+.agent-card .agent-welcome p{margin:8px 0 22px;color:var(--ui-muted);font-size:15px;line-height:1.75}
+.agent-card .eco-content .next-prompts{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0 8px}
+.agent-card .eco-content .next-prompts button{
+  justify-content:space-between;gap:8px;padding:7px 10px;border:1px solid var(--ui-line);
+  color:var(--ui-ink);font-size:13px;text-align:left;white-space:normal;background:var(--ui-soft)
+}
+.next-prompts button svg{color:var(--ui-accent)}
+.agent-card .agent-welcome .next-prompts button{width:100%;font-size:15px;padding:13px 16px}
+.agent-metric-results {margin:12px 0;font-variant-numeric:tabular-nums}
+.agent-metric-results table {min-width:0;width:100%;font-size:14px}
+.agent-metric-results :is(th,td) {padding:10px 8px;white-space:nowrap;line-height:1.5}
+.agent-card .agent-metric-results :is(th,td) {color:var(--ui-ink);border-color:var(--ui-line)}
+.agent-card .agent-metric-results th {font-size:14px;background:var(--ui-soft)}
+.agent-metric-results tr > :first-child {position:sticky;left:0}
+.agent-metric-results small {display:block;color:var(--ui-muted);margin-top:3px;font-size:13px}
+.agent-task {margin:12px 0;padding:10px 12px;border:1px solid var(--ui-line);border-radius:8px;background:var(--ui-soft)}
+.agent-task ol {margin:8px 0;padding-left:22px}
+.agent-task li {margin:6px 0;font-size:14px;line-height:1.7}
+.agent-task li[data-state=done],.agent-task summary {color:var(--ui-accent)}
+.agent-task li[data-state=failed] {color:var(--ui-alert)}
+.agent-task summary {font-size:14px;cursor:pointer}
+.agent-task-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.agent-task small,.agent-composer small{font-size:13px;color:var(--ui-muted)}
+.agent-card .agent-exports{margin:4px 0 0;gap:3px}
+.agent-card .agent-exports button{font-size:13px;padding:4px 8px}
+.agent-card .agent-notice,.agent-message,.agent-card .agent-progress{color:var(--agent-gold);font-size:14px;line-height:1.65;margin-block:12px}
+.agent-card .agent-progress{display:flex;align-items:center;gap:8px;color:var(--ui-accent)}
+.agent-card .agent-suggestion{color:var(--ui-muted);font-size:14px;line-height:1.65}
+.agent-checks ul{padding-left:18px;margin:6px 0 12px;font-size:14px}
+.agent-message button{margin-left:8px}
+.agent-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.agent-card .eco-form.agent-composer{gap:2px;padding:8px var(--agent-pad) 6px;background:var(--ui-paper);border-top:1px solid var(--ui-line)}
+.agent-composer-box{position:relative;min-width:0}
+.agent-card .eco-form.agent-composer textarea{
+  display:block;width:100%;resize:none;field-sizing:content;min-height:90px;max-height:max(90px,20cqh);
+  padding:12px 64px 12px 14px;border-radius:12px;background:var(--ui-soft);font:inherit;font-size:16px;line-height:1.55;
+  color:var(--ui-ink);border:1px solid var(--ui-edge);caret-color:var(--ui-accent);
+}
+.agent-card .agent-composer textarea:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-1px}
+.agent-card .agent-composer .eco-primary.agent-send{
+  position:absolute;right:8px;bottom:8px;width:44px;height:44px;border-radius:10px;
+  background:var(--ui-accent);color:var(--ui-ground);padding:0
+}
+.agent-card .agent-composer .agent-send:disabled{background:var(--ui-line);color:var(--ui-muted);opacity:1}
+.agent-card .agent-composer .agent-send:not(:disabled):hover{background:var(--ui-accent);color:var(--ui-ground);transform:translateY(-1px)}
+.agent-composer-footer{display:flex;align-items:center;gap:12px;min-height:30px}
+.agent-composer-footer small,.agent-card .agent-composer .agent-clear{font-size:12px;color:var(--ui-muted)}
+.agent-card .agent-composer .agent-clear{padding:2px;min-height:30px}
+.agent-composer-footer .agent-origin{display:flex;align-items:center;gap:5px;color:var(--ui-accent)}
+.agent-composer-footer small:last-child{margin-left:auto;white-space:nowrap}
+.agent-shortcut{margin-left:auto}
+.agent-card .agent-composer .agent-privacy{font-size:13px;line-height:1.45;color:var(--agent-gold)}
+
+.agent-forest{display:grid;gap:14px;font-size:15px;line-height:1.65;grid-template-columns:minmax(0,1fr)}
+.agent-forest h4{font-size:15px;font-weight:600}
+.agent-forest .forest-place{font-size:13px;color:var(--ui-muted);margin:2px 0 9px}
+.agent-forest .forest-verdict p:not(.forest-limit,.forest-place){line-height:1.75}
+.forest-verdict .forest-limit{display:flex;align-items:flex-start;gap:7px;color:var(--agent-gold);font-size:13px;margin-block:5px}
+.forest-limit svg,.forest-next svg{margin-top:3px}
+.forest-next{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:1.6;color:var(--ui-ink);margin-top:10px}
+.forest-next strong,.forest-next svg{color:var(--ui-accent);font-weight:600;margin-right:6px}
+.forest-next svg{margin-right:0}
+.agent-timeline{min-width:0;padding-top:12px;border-top:1px solid var(--ui-line);align-self:start}
+.plot-heading,.plot-key,.reading-header,.reading-source{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--ui-muted)}
+.plot-heading{justify-content:space-between;color:var(--ui-ink)}
+.plot-rule,.plot-line{color:var(--agent-gold)}
+.plot-rule:before{content:"";display:inline-block;width:18px;border-top:1.5px dashed currentColor;vertical-align:middle;margin-right:7px}
+.plot-key{font-size:12px;margin-top:2px;gap:6px 12px}
+.plot-key span:not(:last-child){display:inline-flex;align-items:center;gap:5px}
+.plot-key span:not(:last-child):before{content:"";width:7px;height:7px;background:currentColor}
+.plot-key .plot-series-0:before{border-radius:50%}
+.plot-series-0{color:var(--ui-accent)}
+.plot-series-1{color:var(--agent-blue)}
+.agent-plot{position:relative;min-width:0;margin:6px 0;height:148px}
+.agent-plot text{font-size:12px;fill:currentColor;font-variant-numeric:tabular-nums}
+.agent-plot svg{display:block}
+.plot-gap,.plot-tick{color:var(--ui-muted)}
+.plot-tick path{opacity:.18}
+.plot-cursor{fill:var(--ui-active)}
+.plot-buttons{position:absolute;inset:0 0 0 43px;display:grid}
+.agent-card .eco-content .plot-buttons button{
+  display:flex;align-items:flex-end;padding:0 0 3px;font-size:13px;line-height:22px;
+  background:transparent;color:var(--ui-muted);border:1px solid transparent;
+}
+.agent-card .eco-content .plot-buttons button:hover:not(:disabled){border-color:var(--ui-edge);background:transparent}
+.agent-card .eco-content .plot-buttons button[aria-pressed=true]{color:var(--ui-accent);font-weight:700}
+.agent-forest .reading-header{padding-bottom:5px;border-bottom:1px solid var(--ui-line);gap:6px 10px}
+.reading-header b,.agent-reading b{color:var(--ui-ink)}
+.agent-reading{margin-top:7px}
+.agent-reading dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.agent-reading dt,.agent-reading b{font-size:13px;font-weight:400;color:var(--ui-muted)}
+.agent-reading dd{font-size:15px;color:var(--ui-ink);font-weight:550}
+.agent-reading dd,.agent-reading dt{white-space:nowrap}
+.agent-card .agent-forest :is(.reading-source,.reading-header) button,.reading-source a,.reading-source summary{
+  display:inline-flex;align-items:center;gap:4px;padding:3px 0;min-height:34px;color:var(--ui-accent);
+  text-decoration:none;cursor:pointer;font-size:13px;line-height:1.5
+}
+.reading-source summary{display:list-item;padding-block:7px}
+.reading-source{gap:0 15px;align-items:start}
+.reading-source details{min-width:0;margin-right:auto}
+.reading-source details[open]{width:100%}
+.reading-source details p{font-size:13px}
+.reading-source a:hover,.reading-source summary:hover{text-decoration:underline}
+.agent-forest .forest-roster{display:grid;align-content:start}
+.forest-roster h4{display:flex;align-items:center;justify-content:space-between;padding-bottom:8px}
+.forest-roster small{font-size:13px;color:var(--ui-muted);font-weight:400}
+.agent-card .eco-content .forest-roster :is(button,a){
+  display:grid;grid-template-columns:68px 1fr auto 15px;align-items:center;gap:6px;min-height:42px;border-top:1px solid var(--ui-line);
+  text-decoration:none;border-radius:0;text-align:left;color:var(--ui-ink);font-size:14px;line-height:1.5;padding:6px 2px
+}
+.forest-roster b,.forest-roster svg{color:var(--ui-accent)}
+.forest-roster span{display:flex;gap:5px;align-items:center}
+@container agent (min-width:820px){
+  .agent-card .agent-forest{grid-template-columns:minmax(0, .9fr) minmax(0, 1.2fr);gap:32px}
+  .agent-forest .forest-verdict{font-size:17px}
+  .agent-forest .forest-next,.agent-forest .forest-limit{font-size:15px;margin-top:16px}
+  .agent-forest :is(.agent-timeline,.forest-roster){border-top:0;border-left:1px solid var(--ui-line);padding:0 0 0 28px}
+  .agent-card .agent-thread{padding:26px 34px}
+  .agent-card .eco-content .next-prompts{margin-top:24px}
+  .agent-card .eco-content .next-prompts button{font-size:15px;min-height:44px}
+  .agent-card .eco-form.agent-composer{padding:14px 34px 10px}
+  .agent-card .agent-conditions{padding-inline:34px}
+}
+@container agent (max-width:530px){
+  .agent-shortcut{display:none}
+  .agent-conditions{gap:7px}
+  .agent-conditions .eco-details summary{font-size:13px}
+  .agent-card .agent-forest{font-size:14px;gap:10px}
+  .agent-card .agent-forest h3{font-size:18px}
+  .agent-card .eco-content .next-prompts{margin-top:10px}
+}
+@container agent (max-width:425px){
+  .agent-card .agent-conditions{align-items:center}
+  .agent-card .agent-conditions .eco-details summary{line-height:1.45}
+  .agent-card .agent-reading dd{font-size:13px}
+  .agent-card .eco-content .next-prompts button{flex:1 1 100%}
+  .agent-composer-footer{gap:8px}
+  .agent-memory,.agent-card .agent-composer-footer:has(.agent-context-lock) .agent-origin{display:none}
+  .agent-card .eco-content .forest-roster :is(button,a){grid-template-columns:62px 1fr 15px;gap:2px;font-size:13px}
+  .agent-card .forest-roster small:not(:empty){grid-row:2;grid-column:2}
+  .agent-card .forest-roster small:empty{display:none}
+}
+@container agent (max-width:360px){
+  .agent-reading dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .agent-card .agent-conditions .agent-history{font-size:0;gap:0;width:32px}
+  .agent-card .agent-conditions .agent-history svg{width:18px;height:18px}
+}
+@container agent (max-height:680px){
+  .agent-card .eco-form.agent-composer textarea{min-height:62px;max-height:88px}
+  .agent-card .agent-thread{padding-block:10px}
+  .agent-card .agent-welcome{margin-top:0}
+  .agent-card .agent-composer{padding-block:6px}
+  .agent-card .agent-composer-box .agent-send{bottom:8px}
+  .agent-card .agent-forest{gap:8px}
+}
+@container agent (max-height:460px){
+  .agent-card .agent-composer-footer{display:none}
+  .agent-card .agent-conditions{padding-block:0}
+  .agent-card .agent-conditions .eco-details summary{padding-block:4px}
+  .agent-card .eco-form.agent-composer textarea{min-height:56px;max-height:64px;padding-block:8px}
+  .agent-card .agent-composer-box .agent-send{bottom:6px}
+}
+@media(pointer:coarse){
+  .agent-card .agent-thread :is(button,a,summary),.agent-context-lock{min-height:44px}
+}
+.forest-trials summary{cursor:pointer;padding-block:10px;color:var(--ui-ink)}
+.forest-trials details[open] summary{color:var(--ui-accent)}
+.forest-trials details{border-bottom:1px solid var(--ui-line)}
+.agent-card .eco-content .forest-roster :is(button,a){grid-template-columns:70px minmax(0,1fr) 18px;text-align:left;padding:10px 0}
+.agent-card .forest-roster :is(button,a)>svg{grid-column:3;grid-row:1/3}
+.agent-card .forest-roster :is(button,a)>small{grid-column:2;grid-row:2;white-space:normal}
+.agent-card .forest-verdict p{white-space:pre-line}
+.agent-card .forest-verdict h3{font-size:clamp(20px,3cqw,24px)}
+.agent-card .agent-conditions{max-height:28dvh;overflow:auto}
+.agent-card .agent-thread{overflow-anchor:none}
+.agent-card .agent-thread :is(.agent-turn,.agent-response){min-width:0;overflow-wrap:anywhere}
+.agent-card .agent-actions{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.agent-card .eco-content .agent-actions button{min-height:44px;min-width:44px;color:var(--ui-accent);font-size:14px;padding:4px 10px}
+.agent-card .agent-actions button:last-child{margin-left:auto}
+.agent-card .period-controls{display:none}
+.agent-card .agent-condition-detail{font-size:13px;line-height:1.65;margin:0}
+.agent-card .agent-condition-detail button{min-height:44px}
+.agent-card .agent-thread .agent-notice{font-size:15px}
+.agent-card .agent-actions button:focus-visible,.agent-card summary:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-2px}
+@container agent (max-width:465px){
+ .agent-card .period-controls{display:flex;justify-content:space-between;align-items:center}
+ .agent-card .agent-conditions .agent-history{min-width:44px}
+ .agent-card .eco-content .agent-actions button{font-size:13px;padding-inline:6px}
+ .agent-card .eco-content .agent-actions button:nth-child(n+3):nth-child(-n+4){display:none}
+ .agent-card .agent-thread :is(button,a,summary),.agent-context-lock{min-height:44px}
+ .agent-card .agent-forest{font-size:15px}
+ .agent-card .agent-reading dl{grid-template-columns:repeat(2,1fr)}
+}
+@container agent (max-height:400px){
+ .agent-card .agent-actions{display:none}
+}
+@media(prefers-reduced-motion:no-preference){
+  .agent-forest{animation:agent-result .2s cubic-bezier(.16,1,.3,1)}
+  @keyframes agent-result{from{opacity:.76;transform:translateY(3px)}to{opacity:1;transform:none}}
+}

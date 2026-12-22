@@ -562,6 +562,14 @@ export default function App() {
     catch(error){setExportMessage(error instanceof Error?error.message:String(error))}
   }
   function agentViewCommand(action:AgentAction) {
+    if(action.type==='showGrid'&&action.grid&&recoveryOpen){
+      const {cell,frame,selection}=action.grid
+      const grid=boardView.recovery!
+      if(grid.runId+'?'+filterQuery(grid.filter)!==selection||!/^R\d\dC\d\d$/.test(cell)||!Number.isInteger(frame)||frame<0)return
+      setBoardView({...boardView,recovery:{...grid,cell,frame,compareCells:grid.compareCells?.filter(id=>id!==cell)}})
+      if(!action.grid.preview)setAgentOpen(false)
+      return
+    }
     if(action.type==='navigate' && action.scene){changeScene(action.scene);return}
     if(action.type!=='setMapView')return
     const enabled=action.enabled!==false
@@ -707,11 +715,13 @@ export default function App() {
     drawing={drawing} bbox={['bbox','stations'].includes(ecology.activeScope)?ecology.bbox:undefined} onBounds={value=>{ecology.setBbox(value);ecology.setScope('bbox');setSelected(null);setDrawing(false)}}/></Suspense>
   const ecologyPane=(side:'setup'|'results'|'right'|'summary'|'station-evidence'|'assistant'|'correction')=><EcologyPane key={side} side={side} ecology={ecology} stations={data?.stations}
     onSelectStation={id=>{id?focusById(id):setSelected(null)}} onOpenData={openData} onRefreshData={agentRefresh} onViewCommand={agentViewCommand} onDataChanged={()=>setDataRetry(value=>value+1)}
-    agentView={{scene,monitorBlock:overview?monitorBlock:undefined,camera:mapView,layers:{online:onlineImagery,relief,rivers,border,model:basinModel,flat:flatMap},
+    agentView={{active:agentOpen&&agentTool==='assistant',scene,monitorBlock:overview?monitorBlock:undefined,camera:mapView,layers:{online:onlineImagery,relief,rivers,border,model:basinModel,flat:flatMap},
       period:yearsOpen?{scope:boardView.recovery?.trendScope??'station'}:undefined,
       study:studyOpen&&!yearsOpen?{year,base:ecology.compareYear?+ecology.compareYear:Math.max(studyWindow.from,year-1),plan:boardView.plan??'decline',
         budget:boardView.budget??3,drop:boardView.drop??.02,source:boardView.climateSource??'annual',revision:agentAnnual?.data?.revision,
         recovery:boardView.recovery?{runId:boardView.recovery.runId,frame:boardView.recovery.frame,cell:boardView.recovery.cell,
+          version:boardView.recovery.version,metric:boardView.recovery.metric,
+          compareCells:boardView.recovery.page==='meeting'?boardView.recovery.compareCells:undefined,
           eventSet:boardView.recovery.page==='events'?boardView.recovery.eventSet:undefined,
           page:boardView.recovery.page,layer:boardView.recovery.layer,groupA:boardView.recovery.groupA,groupB:boardView.recovery.groupB,
           selection:boardView.recovery.runId+'?'+filterQuery(boardView.recovery.filter),where:String(filterQuery(boardView.recovery.filter))}:undefined}:undefined}}
@@ -770,7 +780,7 @@ export default function App() {
           {!analysisWorkspace && !sheet && !overview && !dashboard && <><button type="button" onClick={()=>void runExport('png')} disabled={!data || exporting} title="导出当前视图 PNG"><Download size={14}/>PNG</button>
           <button type="button" onClick={()=>void runExport('pdf')} disabled={!data || exporting} title="导出 PDF 简报"><FileText size={14}/>PDF</button></>}
           <button type="button" className="help-launch" aria-label="功能指南" title="功能指南" onClick={()=>setHelpOpen(true)}><HelpCircle size={16}/><span>功能指南</span></button>
-          <button type="button" className="assistant-launch" onClick={()=>openAgent('assistant')}><Sparkles size={17}/>{recoveryOpen?'证据助手':'生态智能体'}</button>
+          <button type="button" className="assistant-launch" onClick={()=>openAgent('assistant')}><Sparkles size={17}/>证据助手</button>
         </div>
         {exportMessage && <span className="export-message" role="status"><span>{exportMessage}</span><button type="button" aria-label="关闭提示" onClick={()=>setExportMessage('')}><X size={15}/></button></span>}
         {!desk && <div className="connection-state"><span>{data ? readOnly ? '浏览器工作台' : '研究数据服务' : response?.error ? '数据连接异常' : '连接数据服务'}</span><small>实际遥测未接入</small></div>}
@@ -1018,7 +1028,7 @@ export default function App() {
 
   </main>
   {AgentWindow ? <AgentWindow open={agentOpen} hidden={helpOpen || !agentOpen && !showCompanion} modal={agentTool==='correction'} onElement={setAgentElement}
-    onOpen={()=>openAgent('assistant')} onClose={()=>setAgentOpen(false)} title={agentTool==='assistant'?'生态协同智能体':'区域修正与复核'}
+    onOpen={()=>openAgent('assistant')} onClose={()=>setAgentOpen(false)} title={agentTool==='assistant'?'证据助手':'区域修正与复核'}
     context={<>{recoveryOpen&&!yearsOpen?'森林恢复 · '+(boardView.recovery?.cell ?? '样区'):selected?.name ?? ecology.report?.scope.name ?? '全流域研究站点'} · {recoveryOpen&&!yearsOpen?windowLabel:ecology.year || '台账基准'} · {readOnly?'浏览器工作台':'研究数据服务'}</>}>
     <Suspense fallback={<p role="status">正在加载研究工具…</p>}><div hidden={agentTool!=='assistant'}>{ecologyPane('assistant')}</div>{agentTool==='correction' && ecologyPane('correction')}</Suspense>
   </AgentWindow> : agentOpen && <section ref={setAgentElement} className="agent-loading" role="dialog"

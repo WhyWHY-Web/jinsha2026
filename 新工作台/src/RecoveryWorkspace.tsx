@@ -175,8 +175,9 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
   }
   const change:ChangeView=(patch,push=false)=>{
     if(push)remember()
-    update({...view,...(patch.filter||patch.runId?{block:undefined}:{}),
-      ...(patch.runId&&patch.runId!==view.runId?{rainMonth:undefined,rainGauge:undefined}:{}),...patch})
+    update({...view,...(patch.filter||patch.runId?{block:undefined,compareCells:undefined,linkVersion:undefined}:
+      patch.cell?{compareCells:view.compareCells?.filter(id=>id!==patch.cell)}:{}),
+      ...(patch.runId&&patch.runId!==view.runId?{rainMonth:undefined,rainGauge:undefined,version:undefined}:{}),...patch})
   }
   function switchRun(runId:string,page=view.page){
     if(runId===view.runId){if(page!==view.page)change({page},true);return}
@@ -185,9 +186,13 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
       review:undefined,groupA:undefined,groupB:undefined,...(sameArea?{}:{zoom:undefined,panX:undefined,panY:undefined})},true)
   }
   useEffect(()=>{
-    if(loaded&&(view.runId!==id||view.cell!==selected?.id||view.frame!==frame))
-      update({...view,runId:id,cell:selected?.id,frame})
-  },[loaded,id,selected?.id,frame,view])
+    if(!loaded||!info)return
+    const warning=view.linkVersion&&view.linkVersion!==info.spec.version?'证据链接已过期，请核对当前试验的资料版本。':
+      view.cell&&view.cell!==selected?.id?'原格号不在当前筛选中，请重新选择林格。':
+      view.frame!==undefined&&view.frame!==frame?'原期次超出随访范围，请重新选择。':view.warning
+    if(view.runId!==id||view.cell!==selected?.id||view.frame!==frame||view.version!==info.spec.version||warning!==view.warning)
+      update({...view,runId:id,cell:selected?.id,frame,version:info.spec.version,linkVersion:warning?undefined:view.linkVersion,warning})
+  },[loaded,id,info,selected?.id,frame,view])
   useLayoutEffect(()=>{
     if((!loaded&&!years)||!scroller.current)return
     const el=scroller.current,old=window.history.state?.forestScroll,key=window.history.state?.forestFocus

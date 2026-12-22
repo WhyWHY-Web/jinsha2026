@@ -1,4 +1,5 @@
 import {studyWindow,inStudyYear,windowLabel} from './study-window.ts'
+import {forestAnswer,forestIntent} from './agent-forest.ts'
 import type {Catalog,Filter} from './recovery-types.ts'
 import {compareSupport,eventSetNames,eventSets,eventSummary,faces,filterQuery,limitations,parseFilter,selectCells,subset,statusNames,summarize} from './recovery-common.ts'
 import {plans,screenStations,shortlist} from './annual-study.ts'
@@ -138,13 +139,18 @@ export async function studyAnswer(prompt:string,input:Record<string,unknown>,too
   const query=record(study.recovery??input.recovery),requested=String(query.runId??input.runId??'')
   const across=query.eventSet!==undefined||/各样区|跨区|所有样区|全部样区/.test(prompt)
   if(across&&/回升|恢复|偏干|随访|格次|下降/.test(prompt)){
-    const catalog=await tools.recovery?.().then(reader=>reader.catalog()).catch(()=>undefined)
+    const catalog=await tools.recovery?.().then(reader=>reader.catalog()).catch(error=>{
+      if(error.name==='AbortError'||error.name==='SyntaxError')throw error
+      return undefined
+    })
     if(!catalog?.primary)return answer('跨区主试验清单尚未载入，请刷新后重试。')
     if(query.eventSet!==undefined&&!eventSets.some(s=>s===query.eventSet))return answer('时段筛选条件无效，请重新选择。')
     return acrossEvents(prompt,catalog,query.eventSet)
   }
   const aspect=/坡向/.test(prompt)&&!/比较|分组|慢|影响|差异|抗旱|恢复|偏北|偏南/.test(prompt)
-  if(!aspect&&!/(?:干旱|偏干|旱后|林地|林格|海拔|坡向|黏粒|土壤).*(?:慢|快|恢复|回升|抗旱|下降|受抑|确认|可判|分组)|恢复.*(?:慢|快|林格|回升期)|偏干事件|确认回升|当前.*林格|哪个.*抗旱|(?:高海拔|低海拔|偏北|偏南|R\d\dC\d\d).*(?:林格|坡|绿度|恢复|偏差|确认|样本)|(?:比较|对比).*(?:A.*B|固定组)/iu.test(prompt))return
+  let forest=forestIntent(prompt,query,input.history)
+  if(forest&&!requested)return answer('请先选择并载入林格试验，核实事件和筛选后再提问。')
+  if(!forest&&!aspect&&!/(?:干旱|偏干|旱后|林地|林格|海拔|坡向|黏粒|土壤).*(?:慢|快|恢复|回升|抗旱|下降|受抑|确认|可判|分组)|恢复.*(?:慢|快|林格|回升期)|偏干事件|确认回升|当前.*林格|哪个.*抗旱|(?:高海拔|低海拔|偏北|偏南|R\d\dC\d\d).*(?:林格|坡|绿度|恢复|偏差|确认|样本)|(?:比较|对比).*(?:A.*B|固定组)/iu.test(prompt))return
   const noAspect='站点台账没有坡向字段，坡度也无法换算成坡向。'
   if(!tools.recovery)return answer((aspect?noAspect:'')+'未连接林格研究快照，无法核对事件和有效样本。')
   try{
@@ -161,10 +167,11 @@ export async function studyAnswer(prompt:string,input:Record<string,unknown>,too
     const id=requested||event?.runId||mentioned?.defaultRun||catalog.areas[0]?.defaultRun
     if(!id||!/^[a-f0-9]{32}$/.test(id))return answer('需要选择有效的林格试验。')
     const info=await reader.info(id)
-    if(info.runId!==id||info.algorithm!==catalog.algorithm||!catalog.areas.some(a=>a.version===info.spec.version))
+    if(info.runId!==id||info.algorithm!==catalog.algorithm||!catalog.areas.some(a=>a.area===info.spec.area&&a.version===info.spec.version))
       return answer('运行号与当前数据版本不一致，请重新选择研究事件。')
+    if(forest)forest=forestIntent(prompt,query,input.history,info.spec.version)
     if(mentioned&&mentioned.area!==info.spec.area)return answer('当前试验位于'+info.name+'，请先切换到'+mentioned.name+'核对。')
-    if(requested&&years.length){
+    if(requested&&years.length&&!forest?.date){
       const match=recoveryEvent(prompt,catalog,info.spec.area)
       if(match?.reply)return match.reply
       if(match?.runId&&match.runId!==id)return answer('提问的时段与当前试验不一致，请先切换时段，锁定时先解锁。')
@@ -172,7 +179,9 @@ export async function studyAnswer(prompt:string,input:Record<string,unknown>,too
     const q=new URLSearchParams(typeof query.where==='string'?query.where:'')
     const f=parseFilter(q)
     const cells=await reader.cells(id)
+    if(cells.length!==info.totals.included)return answer('林格清单与试验版本不一致，请重新载入。')
     if(query.selection&&id+'?'+filterQuery(f)!==query.selection)return answer('当前筛选指纹不一致，请重新载入后提问。')
+    if(forest)return await forestAnswer(forest,query,reader,{info,cells},f)
     const low=/低海拔/.test(prompt),high=/高海拔/.test(prompt)
     const namedFaces=faces.filter(face=>prompt.includes(face))
     const altitude=low===high?undefined:low?'low':'high'
@@ -266,6 +275,9 @@ export async function studyAnswer(prompt:string,input:Record<string,unknown>,too
     return answer(text,evidence,meta)
   }catch(e){
     if((e as Error).name==='AbortError')throw e
+    if((e as {code?:string}).code==='RECOVERY_VERSION'||(e as {status?:number}).status===409)
+      return answer('原始证据与试验结果的版本不一致，已停止判定。请重新载入当前事件。')
+    if((e as Error).name==='SyntaxError')return answer('研究资料解析失败，已停止引用。请重新载入原始资料。')
     return answer('未能核对选中的事件、版本或林格资料。请在研究台重新载入试验，暂不比较恢复时间。')
   }
 }
