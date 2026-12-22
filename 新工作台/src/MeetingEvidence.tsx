@@ -3,7 +3,7 @@ import {CircleCheck,Clock3,FilePenLine,Maximize2,Search,X} from 'lucide-react'
 import {statusNames} from '../server/recovery-common.ts'
 import type {ResultCell} from '../server/recovery-types.ts'
 import {deltaLabel,dateLabel,type Context} from './recovery-data.ts'
-import {RecoveryMap} from './RecoveryMap'
+import RecoveryMap from './RecoveryMap'
 import {taskLabel,type LedgerState} from './review-ledger.ts'
 
 export function outcome(cx:Context,c:ResultCell){

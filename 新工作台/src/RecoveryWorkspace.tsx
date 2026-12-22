@@ -6,13 +6,13 @@ import {windowLabel} from '../server/study-window.ts'
 import type {Catalog,Filter,RunInfo,StudySpec} from '../server/recovery-types.ts'
 import {meetingView,newStudy,type ChangeView,type StudyView} from './recovery-view.ts'
 import {eventText,filterLabel,root,soilLabel,stageNote,useRecovery,type Context,type GridList} from './recovery-data.ts'
-import {RecoveryMap} from './RecoveryMap'
 import {Feedback,Modal,RecoveryEvidence} from './RecoveryEvidence'
 import {GridTable} from './RecoveryTable'
 import './recovery.css'
 import {Orbit} from 'lucide-react'
 import type {MapConfig} from './data'
 const Years=lazy(()=>import('./YearExplorer'))
+const RecoveryMap=lazy(()=>import('./RecoveryMap'))
 const Meeting=lazy(()=>import('./Meeting'))
 const Studies=lazy(()=>import('./RecoveryStudies'))
 const Reviews=lazy(()=>import('./FieldReview'))

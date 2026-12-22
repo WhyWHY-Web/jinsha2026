@@ -1,5 +1,6 @@
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type PointerEvent} from 'react'
-import {ChevronLeft,ChevronRight,Crosshair,Minus,Pause,Play,Plus,Scan,SquareDashedMousePointer,X} from 'lucide-react'
+import {ChevronLeft,ChevronRight,Crosshair,MapPin,Minus,Pause,Play,Plus,Scan,SquareDashedMousePointer,X} from 'lucide-react'
+import {drawContours,drawLocator,relativePosition,useContours} from './recovery-contours'
 import type {Frame,Point,ResultCell,Terrain} from '../server/recovery-types.ts'
 import type {StudyView} from './recovery-view.ts'
 import {dateLabel,deltaLabel,display,layerLabel,phaseName,useRecovery,type Context} from './recovery-data.ts'
@@ -58,8 +59,8 @@ function relief(t:Terrain){
     // Fade the boundary of the DEM without extending it beyond its measured footprint.
     const x=i%t.width,y=Math.floor(i/t.width)
     const opacity=Math.min(1,Math.min(x,t.width-1-x,y,t.height-1-y)/34)
-    const light=(v-152)*.49
-    pixels.data.set([14+light*.62,37+light,50+light,opacity*255],i*4)
+    const light=(v-162)*.72
+    pixels.data.set([56+light*.88,83+light,89+light*.84,opacity*255],i*4)
   }
   ctx.putImageData(pixels,0,0)
   return img
@@ -69,7 +70,10 @@ function bounds(rows:ResultCell[]){
   const minX=Math.min(...x),maxX=Math.max(...x),minY=Math.min(...y),maxY=Math.max(...y)
   return {x:(minX+maxX)/2,y:(minY+maxY)/2,w:Math.max(maxX-minX,1000),h:Math.max(maxY-minY,1000)}
 }
-type BaseMap={terrain:Terrain;image:HTMLCanvasElement|undefined}
+type BaseMap={terrain:Terrain;image:HTMLCanvasElement|undefined;contours:ReturnType<typeof useContours>;outline:boolean}
+function gridScale(w:number,h:number,box:ReturnType<typeof bounds>,zoom:number){
+  return Math.max(.0001,Math.min((w-(w<510?78:72))/box.w,(h-52)/box.h)*zoom)
+}
 type GridProps={cx:Context;base?:BaseMap;boxing:boolean;boxed:()=>void;reference?:boolean}
 const limit=(n:number,max:number)=>Math.max(-max,Math.min(max,n))
 type Move={origin:Point;start:Point;end:Point;boxing:boolean}
@@ -83,14 +87,15 @@ function Grid({cx,base,boxing,boxed,reference=false}:GridProps){
   const box=useMemo(()=>bounds(rows),[rows])
   const enabled=useMemo(()=>new Set(visible.map(c=>c.id)),[visible])
   const {w,h}=size,zoom=view.zoom??1
-  const scale=Math.max(.0001,Math.min((w-(w<510?78:72))/box.w,(h-52)/box.h)*zoom)
+  const scale=gridScale(w,h,box,zoom)
   const cx0=w/2+(view.panX??0)*w,cy0=h/2+(view.panY??0)*h
   const project=([east,north]:Point):Point=>[cx0+(east-box.x)*scale,cy0-(north-box.y)*scale]
   const center=(c:ResultCell)=>project([c.east,c.north])
   const paths=useRef<{c:ResultCell;path:Path2D}[]>([])
   const active=visible.find(c=>c.id===hover)??selected
+  const locator=view.page==='meeting'&&base?.contours&&selected&&h>=270&&cx0-box.w*scale/2>178
   const [ax,ay]=active?center(active):[-1,-1]
-  const ruler=[2000,1000,500,200,100,50].find(d=>d*scale<=w*.19)??50
+  const ruler=[5000,2000,1000,500,200,100,50,20,10].find(d=>d*scale<=Math.min(125,w*.19))??10
   const f=info.frames[frame]
   useLayoutEffect(()=>{
     if(!canvas.current)return
@@ -111,7 +116,14 @@ function Grid({cx,base,boxing,boxed,reference=false}:GridProps){
     ctx.fillRect(0,0,w,h)
     if(base?.image){
       const t=base.terrain
-      ctx.drawImage(base.image,...project([t.west,t.north]),t.width*t.step*scale,t.height*t.step*scale)
+      const origin=project([t.west,t.north])
+      ctx.drawImage(base.image,...origin,t.width*t.step*scale,t.height*t.step*scale)
+      if(base.contours){
+        drawContours(ctx,base.contours,origin,scale,w,h,rows.map(center),!!locator)
+        if(locator){
+          drawLocator(ctx,t,base.image,base.contours,selected,h-56)
+        }
+      }
     }
     const hatch=document.createElement('canvas')
     hatch.width=hatch.height=7
@@ -125,9 +137,18 @@ function Grid({cx,base,boxing,boxed,reference=false}:GridProps){
       c.xy.forEach((p,i)=>i?path.lineTo(...project(p)):path.moveTo(...project(p)))
       path.closePath()
       if(enabled.has(c.id)){
-        ctx.fillStyle=mark(c,view.layer,f,frame,reference)??pattern
-        ctx.fill(path)
-        ctx.lineWidth=.9;ctx.strokeStyle='#13263a'
+        const color=mark(c,view.layer,f,frame,reference)
+        ctx.strokeStyle='#102236'
+        if(base?.outline&&color){
+          ctx.lineWidth=4;ctx.stroke(path)
+          ctx.lineWidth=2;ctx.strokeStyle=color
+        }else{
+          ctx.fillStyle=color??pattern
+          ctx.globalAlpha=base?.outline ? .38 : scale>.08 ? .72 : .93
+          ctx.fill(path)
+          ctx.globalAlpha=1
+          ctx.lineWidth=1.1
+        }
       }else{
         ctx.fillStyle='rgba(7,19,32,.32)'
         ctx.fill(path)
@@ -142,7 +163,7 @@ function Grid({cx,base,boxing,boxed,reference=false}:GridProps){
       ctx.strokeStyle='#112c28';ctx.lineWidth=4.8;ctx.stroke(path)
       ctx.strokeStyle=c.id===selected?.id?'white':'#95fce1';ctx.lineWidth=2.2;ctx.stroke(path)
       const [x,y]=center(c)
-      ctx.beginPath();ctx.arc(x,y,3.6,0,2*Math.PI);ctx.fillStyle='#152f2b';ctx.fill()
+      ctx.beginPath();ctx.arc(x,y,4,0,2*Math.PI);ctx.fillStyle=c.id===selected?.id?'#ffd071':'#152f2b';ctx.fill()
       ctx.lineWidth=1.4;ctx.strokeStyle='white';ctx.stroke()
     }
     if(move?.boxing){
@@ -150,7 +171,7 @@ function Grid({cx,base,boxing,boxed,reference=false}:GridProps){
       const area=[...move.start,move.end[0]-move.start[0],move.end[1]-move.start[1]] as const
       ctx.fillRect(...area);ctx.setLineDash([5,3]);ctx.strokeRect(...area);ctx.setLineDash([])
     }
-  },[w,h,view.layer,frame,rows,enabled,hover,selected?.id,move,base,reference,scale,cx0,cy0])
+  },[w,h,view.page,view.layer,frame,rows,enabled,hover,selected?.id,move,base,reference,scale,cx0,cy0])
   const local=(e:PointerEvent<HTMLCanvasElement>):Point=>{
     const r=e.currentTarget.getBoundingClientRect()
     return [e.clientX-r.left,e.clientY-r.top]
@@ -209,8 +230,9 @@ function Grid({cx,base,boxing,boxed,reference=false}:GridProps){
       }} onPointerMove={pick} onPointerUp={finish} onPointerCancel={()=>setMove(undefined)} onPointerLeave={()=>setHover(undefined)}/>
     {!reference&&<div aria-hidden="true" className="rg-north">N<svg width="22" height="27" viewBox="0 0 22 27"><path fill="currentColor" d="M11 1 21 26 11 20 1 26Z"/><path fill="#13263a" d="M11 5 18 22 11 18Z"/></svg></div>}
     <span className="rg-ruler"><i style={{width:ruler*scale}}/>{unit(ruler)}</span>
+    {!reference&&<span className="rg-credit">Mapzen · USGS · {locator&&base?.contours?.river&&'HydroSHEDS · '}MODIS</span>}
     {hover==='empty'?<span className="rg-grid-warning">框内没有候选格</span>:
-      active&&ax>0&&ax<w&&ay>0&&ay<h&&<span className="rg-callout" style={{left:Math.min(w-85,Math.max(85,ax)),top:ay<65?ay+14:ay-(hover?60:42)}}>
+      active&&ax>0&&ax<w&&ay>0&&ay<h&&<span className="rg-callout" style={{left:Math.min(w-85,Math.max(85,ax)),top:ay<(w<510?110:hover?65:48)?ay+14:ay-(hover?60:42)}}>
         <b>{active.id}</b> {label}
         {hover&&<><br/>{f.start} · {deltaLabel(active.delta[frame],5)} · {active.validity[frame]}/4</>}
       </span>}
@@ -219,11 +241,20 @@ function Grid({cx,base,boxing,boxed,reference=false}:GridProps){
   </div>
 }
 
-export function RecoveryMap({cx,playing,play}:{cx:Context;playing:boolean;play:(value:boolean)=>void}){
+export default function RecoveryMap({cx,playing,play}:{cx:Context;playing:boolean;play:(value:boolean)=>void}){
   const {info,view,change,frame,visible,totals}=cx
   const terrain=useRecovery<{version:string;terrain:Terrain}>('/api/recovery/terrain?area='+info.spec.area+'&version='+info.spec.version)
-  const base=useMemo(()=>terrain.value?.version===info.spec.version?
-    {terrain:terrain.value.terrain,image:relief(terrain.value.terrain)}:undefined,[terrain.value,info.spec.version])
+  const contours=useContours(info)
+  const [outline,setOutline]=useState(false)
+  const t=terrain.value?.version===info.spec.version?terrain.value.terrain:undefined
+  const image=useMemo(()=>t&&relief(t),[t])
+  const base=useMemo(()=>t&&{terrain:t,image,contours,outline},[t,image,contours,outline])
+  const cell=cx.selected
+  const location=<div className="rg-location">
+    <span><MapPin aria-hidden/>{info.name}{cell&&<> · {relativePosition(info.provenance.site,cell)}</>}</span>
+    {cell&&<span title={cell.id+' 格心 · WGS84'}>{cell.lon.toFixed(4)}°E　{cell.lat.toFixed(4)}°N</span>}
+  </div>
+  const outlineButton=<button className="rg-outline" aria-label="仅显示林格轮廓" aria-pressed={outline} title={outline?'恢复林格填色':'仅显示林格轮廓'} disabled={!image} onClick={()=>setOutline(!outline)}>轮廓</button>
   const [boxing,box]=useState(false)
   const boxButton=useRef<HTMLButtonElement>(null)
   const n=info.frames.length,f=info.frames[frame],layer=view.layer
@@ -244,24 +275,36 @@ export function RecoveryMap({cx,playing,play}:{cx:Context;playing:boolean;play:(
     window.addEventListener('keydown',cancel)
     return ()=>window.removeEventListener('keydown',cancel)
   },[boxing])
-  function zoom(d:number){
-    const z=Math.max(1,Math.min(6,(view.zoom??1)+d))
-    change({zoom:z,panX:limit(view.panX??0,(z-1)/2),panY:limit(view.panY??0,(z-1)/2)})
+  function setZoom(z:number,focus:boolean){
+    const grid=document.querySelector<HTMLElement>('.rg-grid')
+    const bound=(offset:number)=>+limit(offset,(z-1)/2).toFixed(4)
+    if(focus&&cell&&grid?.clientWidth&&grid.clientHeight){
+      const b=bounds(cx.rows),k=gridScale(grid.clientWidth,grid.clientHeight,b,z)
+      change({zoom:z,panX:bound((b.x-cell.east)*k/grid.clientWidth),panY:bound((cell.north-b.y)*k/grid.clientHeight)})
+    }else change({zoom:z,panX:bound(view.panX??0),panY:bound(view.panY??0)})
   }
+  const zoom=(d:number)=>setZoom(Math.max(1,Math.min(6,(view.zoom??1)+d)),view.page==='meeting')
+  const previous=useRef(cell?.id)
+  useEffect(()=>{
+    if(previous.current!==cell?.id&&view.page==='meeting'&&view.zoom&&view.zoom>1)setZoom(view.zoom,true)
+    previous.current=cell?.id
+  },[cell?.id])
   const remaining=visible.filter(c=>c.confirm&&c.confirm<=(f.step??0)).length
   if(view.page==='meeting')return <section className="mt-map rg-surface" aria-label="林格空间证据">
     <header><h3>林格分布 <small>{visible.length} 格</small></h3>
       <button aria-pressed={layer==='progress'} onClick={()=>change({layer:'progress'})}>累计首达</button>
       <button aria-pressed={layer==='quality'} onClick={()=>change({layer:'quality'})}>本期有效性</button>
     </header>
-    <div className="rg-canvas">
+    <div className="rg-canvas" data-contours={Boolean(base?.contours)}>
       <Grid cx={cx} base={base} boxing={false} boxed={()=>{}}/>
       <div className="rg-zoom">
         <button aria-label="放大" disabled={view.zoom===6} onClick={()=>zoom(1)}><Plus/></button>
         <button aria-label="缩小" disabled={(view.zoom??1)===1} onClick={()=>zoom(-1)}><Minus/></button>
         <button aria-label="重置视野" onClick={()=>change({zoom:undefined,panX:undefined,panY:undefined})}><Scan/></button>
+        {outlineButton}
       </div>
-      <span className="rg-credit">Mapzen · USGS · MODIS</span>
+      {terrain.error&&<button className="rg-grid-warning" onClick={terrain.retry}>地形未载入，重试</button>}
+      {location}
     </div>
     <div className="rg-legend">
       {legend(layer).filter((_,i)=>layer==='quality'||i>0).map(([color,label])=><span key={label}><i style={{background:color}}/>{label}</span>)}
@@ -285,24 +328,20 @@ export function RecoveryMap({cx,playing,play}:{cx:Context;playing:boolean;play:(
       <button ref={boxButton} className="rg-tool" aria-label="框选林格" aria-pressed={boxing} onClick={()=>box(!boxing)}>
         <SquareDashedMousePointer/>框选</button>
     </header>
-    <div className={'rg-canvas'+(layer==='pair'?' rg-twin':'')}>
+    <div className={'rg-canvas'+(layer==='pair'?' rg-twin':'')} data-contours={Boolean(base?.contours)}>
       {layer==='pair'&&<Grid cx={cx} base={base} boxing={boxing} boxed={()=>box(false)} reference/>}
       <Grid cx={cx} base={base} boxing={boxing} boxed={()=>box(false)}/>
       <div className="rg-zoom">
         <button title="放大" aria-label="放大" disabled={view.zoom===6} onClick={()=>zoom(1)}><Plus/></button>
         <button title="缩小" aria-label="缩小" disabled={(view.zoom??1)===1} onClick={()=>zoom(-1)}><Minus/></button>
         <button title="重置视野" aria-label="重置视野" onClick={()=>change({zoom:undefined,panX:undefined,panY:undefined})}><Scan/></button>
-        {cx.selected&&<button title="定位选中格" aria-label="定位选中格" onClick={()=>{
-          const b=bounds(cx.rows),s=cx.selected!
-          const root=document.querySelector<HTMLElement>('.rg-grid')!
-          const k=Math.min((root.clientWidth-(root.clientWidth<510?78:72))/b.w,(root.clientHeight-52)/b.h)*3
-          change({zoom:3,panX:+limit((b.x-s.east)*k/root.clientWidth,1).toFixed(4),panY:+limit((s.north-b.y)*k/root.clientHeight,1).toFixed(4)})
-        }}><Crosshair/></button>}
+        {cell&&<button title="定位选中格" aria-label="定位选中格" onClick={()=>setZoom(3,true)}><Crosshair/></button>}
+        {outlineButton}
       </div>
-      <span className="rg-credit">Mapzen · USGS · MODIS</span>
       {boxing?<button className="rg-float" onClick={()=>box(false)}>拖动矩形，按林格中心筛选 <X/></button>:
        view.filter.bbox?<button className="rg-float" onClick={()=>change({filter:{...view.filter,bbox:undefined}},true)}>清除框选 <X/></button>:null}
       {terrain.error&&<button className="rg-grid-warning" onClick={terrain.retry}>地形未载入，重试</button>}
+      {location}
     </div>
     <div className="rg-legend" aria-label="图例">
       {layer==='delta'&&<DeltaLegend/>}

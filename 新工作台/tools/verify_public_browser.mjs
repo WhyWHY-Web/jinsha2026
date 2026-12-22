@@ -214,6 +214,7 @@ try {
   await context.setOffline(true)
   try {
     await open(page,'board=study&mode=recovery&pane=meeting&gridCompare=R16C10')
+    await page.locator('.mt-map [data-contours=true]').waitFor({state:'attached'})
     await page.locator('.mt-readings b').nth(1).waitFor()
     assert.deepEqual(await page.locator('.mt-readings b').allTextContents(),['R16C11','R16C10'])
     await page.getByLabel('当前林格',{exact:true}).selectOption('R16C10')

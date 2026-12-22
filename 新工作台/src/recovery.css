@@ -93,7 +93,11 @@
 .rg-shell .rg-toggle button[aria-pressed=true]:hover:not(:disabled){background:var(--ui-active);color:white}
 .rg-shell .rg-toggle button:focus-visible{outline-offset:-2px}
 .rg-shell .rg-tool{min-height:36px;flex:none}
-.rg-canvas{position:relative;display:grid;min-height:0;isolation:isolate;background:var(--ui-soft);border-block:1px solid var(--line)}
+.rg-canvas{position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;isolation:isolate;background:var(--ui-soft);border-block:1px solid var(--line);container:rg-canvas / inline-size}
+.rg-location{display:flex;grid-column:1/-1;justify-content:space-between;align-items:center;gap:4px 12px;flex-wrap:wrap;min-height:32px;padding:5px 13px;font-size:13px;line-height:1.4;color:#ebf4fb;background:#102036;font-variant-numeric:tabular-nums}
+.rg-location span{display:inline-flex;gap:6px;align-items:center}
+.rg-location span+span{color:#c2d2e2}
+.rg-location svg{width:15px;height:15px;color:#ffd071}
 .rg-twin{grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;background:var(--ui-paper)}
 .rg-grid{position:relative;overflow:hidden;min-height:0}
 .rg-grid canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -106,7 +110,12 @@
 .rg-zoom{position:absolute;right:12px;top:13px;display:flex;flex-direction:column;gap:5px}
 .rg-shell .rg-zoom button{width:38px;min-height:38px;padding:0;box-shadow:0 1px 5px #12372e1c;border-color:var(--ui-line)}
 .rg-shell .rg-zoom button:disabled{opacity:1;color:var(--ui-muted);background:var(--ui-soft)}
-.rg-credit{right:10px;bottom:10px;padding:3px 6px;color:var(--ui-muted)}
+.rg-shell .rg-zoom .rg-outline{font-size:13px;white-space:nowrap}
+.rg-credit{right:10px;bottom:10px;padding:3px 6px;color:#d4e3f0}
+@container rg-canvas (max-width:455px){
+  .rg-location{font-size:12px;padding-inline:9px;gap:2px 8px}
+  .rg-grid>.rg-credit{font-size:11px;right:5px;bottom:6px}
+}
 .rg-shell .rg-float,.rg-pair-title,.rg-shell .rg-grid-warning{position:absolute;top:10px;left:50%;transform:translateX(-50%);min-height:32px;font-size:14px;padding:5px 8px}
 .rg-shell .rg-grid-warning{top:auto;bottom:10px;white-space:nowrap}
 .rg-legend{border-bottom:1px solid var(--line);gap:8px 14px;min-height:40px;padding:7px 15px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
@@ -538,12 +547,13 @@
 }
 @media(max-width:585px){
   .rg-map:has(.rg-twin){grid-template-rows:auto clamp(440px,120vw,590px) auto auto}
-  .rg-twin{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr))}
+  .rg-twin{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr)) auto}
   .rg-twin .rg-ruler{bottom:6px;left:6px}
-  .rg-twin .rg-zoom{top:calc(50% + 9px)}
+  .rg-twin .rg-zoom{grid-row:2;top:5px;gap:3px}
+  .rg-shell .rg-twin .rg-zoom button{min-height:32px}
   .rg-twin .rg-pair-title{top:7px;left:6px;transform:none;min-height:26px;font-size:13px;padding:4px 6px}
   .rg-twin .rg-north{top:45px;left:6px}
-  .rg-twin .rg-credit{font-size:12px}
+  .rg-twin .rg-grid>.rg-credit{right:44px;font-size:11px}
   .rg-evidence{grid-template-rows:auto auto auto 174px 230px auto}
   .rg-shell .rg-kpis .rg-reason{white-space:normal}
 }

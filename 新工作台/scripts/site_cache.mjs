@@ -157,9 +157,12 @@ export async function buildSiteCache(output,boot) {
   if(selected)addData(['recovery/'+area+'/'+selected.id+'.json'])
   files.add('remote-sensing/manifest.json')
   const priority=Array.from(files)
+  const contours=[]
   for(const name of (await readdir(join(output,'assets'))).sort()){
     if(/\.(?:js|mjs|css)$/.test(name))files.add('assets/'+name)
+    if(/^contours-[a-z]+-.+\.json$/.test(name))contours.push('assets/'+name)
   }
+  for(const path of contours)if(path.startsWith('assets/contours-'+meeting.area+'-'))files.add(path)
   const warm=Array.from(files).filter(path=>!/(?:jspdf|html2canvas|maplibre|\.worker[-.])/i.test(path))
   evidence.required=warm.filter(path=>path==='index.html'||path===boot||/^assets\/.*\.(js|css)$/.test(path)||
     path==='snapshot/api/dashboard.json'||path==='snapshot/api/agent-sources.json'||path==='snapshot/source/stations.json'||
@@ -175,6 +178,7 @@ export async function buildSiteCache(output,boot) {
   }
   renderer.forEach(path=>files.add(path))
   // Explicitly selected heavy panels and trials are retained on first use.
+  for(const path of contours)files.add(path)
   addData(studyYears.map(base=>'derived/ecology/years/'+base+'.json'))
   for(const {area,choices} of catalog.areas){
     for(const choice of choices)addData(runFiles(choice.runId))
