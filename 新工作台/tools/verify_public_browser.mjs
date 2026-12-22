@@ -26,7 +26,7 @@ await mkdir(output,{recursive:true})
 let service,browser,staticServer,page,serviceLog=''
 let originOffline=false
 const report={mode:'GitHub Pages subpath with no API server',mount,externalHttps:'blocked',checks:[],screenshots:[],errors:[],staticApiRequests:[]}
-const shot=async name=>{const file='public-'+name+'.png';await page.screenshot({path:join(output,file)});report.screenshots.push(file)}
+const shot=async name=>{const file='public-'+name+'.png';await page.screenshot({path:join(output,file),animations:'disabled'});report.screenshots.push(file)}
 const endpoint='/api/ecology/assess?scope=station:shigu&year=2025&scenario=baseline'
 const pairedEndpoint=endpoint+'&compareYear=2020'
 const draft={stationIds:['shigu'],year:2025,field:'precipitation',value:913,source:'公开浏览器回归临时资料',reason:'仅在隔离浏览器验证持久化与撤销，非真实观测。'}
