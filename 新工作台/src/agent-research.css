@@ -104,6 +104,7 @@
 .agent-card .agent-composer .agent-privacy{font-size:13px;line-height:1.45;color:var(--agent-gold)}
 
 .agent-forest{display:grid;gap:14px;font-size:15px;line-height:1.65;grid-template-columns:minmax(0,1fr)}
+.agent-preview[data-switching] .forest-verdict{visibility:hidden}
 .agent-forest h4{font-size:15px;font-weight:600}
 .agent-forest .forest-place{font-size:13px;color:var(--ui-muted);margin:2px 0 9px}
 .agent-forest .forest-verdict p:not(.forest-limit,.forest-place){line-height:1.75}

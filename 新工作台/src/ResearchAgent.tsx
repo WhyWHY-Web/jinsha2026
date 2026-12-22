@@ -211,6 +211,8 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
     }
   },[recoveryKey])
   const previewKey=JSON.stringify([recoveryKey,retry,online])
+  const previewScope=JSON.stringify([gridKey(recovery&&{...recovery,frame:undefined}),retry,online])
+  const cursorPreview=useRef('')
   const previousQuery=interactions.at(-1)?.input?.study as AgentMapContext['study']
   const previous=previousQuery?.recovery
   const changed=!!interactions.length&&(interactions.at(-1)?.historical||gridKey(previous)!==recoveryKey)
@@ -221,7 +223,8 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
   const autoQuestion=recovery?.compareCells?.length===1&&recovery.compareCells[0]!==recovery.cell?'比较这两格':'当前林格怎么判的？'
   const visiblePreview=welcome&&grid
   useEffect(()=>{
-    if(!visiblePreview||view?.active===false)return
+    if(cursorPreview.current!==previewKey)cursorPreview.current=''
+    if(!visiblePreview||view?.active===false){cursorPreview.current='';return}
     const active=new AbortController()
     query({study:{recovery},prompt:autoQuestion},active.signal).then(reply=>{
       if(!active.signal.aborted)previewResult({key:previewKey,reply})
@@ -229,9 +232,12 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
     return ()=>active.abort()
   },[visiblePreview,view?.active,previewKey,autoQuestion])
   useLayoutEffect(()=>{
-    if(welcome&&thread.current)thread.current.scrollTop=0
+    if(welcome&&thread.current&&cursorPreview.current!==previewKey)thread.current.scrollTop=0
   },[welcome,previewKey])
-  const initial=preview?.key===previewKey?preview:undefined
+  // Keep the plot mounted while updating its own cursor. Hide the previous
+  // explanation and all actions until the answer for this exact frame arrives.
+  const moving=visiblePreview&&cursorPreview.current===previewKey&&preview?.key!==previewKey
+  const initial=preview?.key===previewKey||moving?preview:undefined
   function clearHistory(){
     if(!window.confirm('清除本浏览器的研究对话和草稿？已归档的成果会保留。'))return
     interactionsNow.current=[];setInteractions([]);setApplied([]);setPrompt('');setError('')
@@ -262,7 +268,7 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
     const forest=!historical&&reply.forest
     const changed=historical
     const questions=reply.suggestions?.filter(text=>text!==turn.prompt)
-    return <article className={'agent-turn'+(automatic?' agent-preview':'')} key={automatic?previewKey:key}>
+    return <article className={'agent-turn'+(automatic?' agent-preview':'')} key={automatic?previewScope:key} data-switching={automatic&&moving||undefined}>
       {!automatic&&<p className="eco-question">{turn.prompt}</p>}
       {!historical&&turn.task&&<TaskSteps task={turn.task}/>}
       {!automatic&&<div className="agent-response-label"><ScanSearch size={16} aria-hidden="true"/>
@@ -273,6 +279,9 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
         <p className="eco-note">林格证据 · 运行 {reply.study.runId.slice(0,10)}{reply.study.selection!==recovery?.selection?' · 历史条件':''}</p>}
       {forest?<div className="agent-response" role="group" aria-label="林格核查结果">
         <ForestResult report={forest} view={locked||!latest?undefined:activeGrid} onAction={action=>{
+          if(action.grid?.preview&&automatic&&action.grid.cell===recovery?.cell){
+            cursorPreview.current=JSON.stringify([gridKey({...recovery,frame:action.grid.frame}),retry,online])
+          }
           if(action.grid?.preview&&!automatic&&action.grid.cell===recovery?.cell){
             const study=turn.input?.study as AgentMapContext['study']
             const rows=[...interactions.slice(0,-1),{...turn,input:{...turn.input,study:{...study,recovery:{...recovery,frame:action.grid.frame}}}}]
@@ -281,7 +290,7 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
           onAction(action)
         }}/>
       </div>:<p className="agent-response">{reply.answer}</p>}
-      {!historical&&<>
+      {!historical&&!(automatic&&moving)&&<>
         <MetricResults reply={reply}/>
         {!!reply.checks?.length&&<details className="eco-details agent-checks"><summary>逐站复核说明 · {reply.checks.length} 站</summary>
           {reply.checks.map(item=><div key={item.name}><b>{item.name}</b><ul>{item.reasons.map(reason=><li key={reason}>{reason}</li>)}</ul></div>)}
@@ -298,7 +307,7 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
           thread.current?.closest('.agent-card')?.nextElementSibling?.scrollIntoView({block:'start'})
         })
       }}>{applied.includes(key)?'已交给工作区':actionNames[action.type]}</button>}
-      {!historical&&latest&&<ExportAnswer turn={turn}/>}
+      {!historical&&latest&&!(automatic&&moving)&&<ExportAnswer turn={turn}/>}
     </article>
   }
   return <section className="hud eco-card agent-card"><div className="eco-content">
