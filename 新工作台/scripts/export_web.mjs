@@ -233,7 +233,6 @@ await browserModule('agent',[
   ['./agent-study.ts','./agent-study.js'],['./ecology.ts','./ecology.js'],['./scientific.ts','./scientific.js'],['./workflow.ts','./snapshot-io.js'],['./agent-knowledge.ts','./agent-knowledge.js'],
   [/process\.env\.JINSHA_AGENT_MODEL\s*\?\?\s*"[^"]+"/g,'"off"'],
 ])
-const boot=await startPublicSite()
 await save(join(output,'.nojekyll'),'')
 const sourceFiles=['package.json','package-lock.json','scripts/export_web.mjs','scripts/project_release.mjs','server/archives.ts','server/evidence.ts','server/ecology.ts','server/assessment-integrity.ts','server/agent.ts','server/agent-analysis.ts','server/agent-cloud.ts','server/agent-knowledge.ts','server/agent-sources.ts','server/forecast-model.ts',
   'server/workflow-core.ts','server/field-core.ts','server/observation-csv.ts','server/climate-review-core.ts','server/climate-review-types.ts',
@@ -247,6 +246,7 @@ sourceFiles.push('server/agent-forest.ts')
 const sourceHashes=Object.fromEntries(await Promise.all(sourceFiles.map(async file=>[file,createHash('sha256').update(await readFile(join(workbench,file))).digest('hex')])))
 const commit=spawnSync('git',['rev-parse','HEAD'],{cwd:workbench,encoding:'utf8'})
 const recovery=await exportRecovery(data,saveJson,commit.status===0?commit.stdout.trim():null)
+const boot=await startPublicSite()
 console.log('Verified independent forest outcomes:',recovery)
 const audit=await auditRelease(snapshot,{web:true})
 const siteCache=await buildSiteCache(output,boot)

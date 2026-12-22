@@ -2,6 +2,7 @@ import {lazy,Suspense,useEffect,useRef,useState,type ReactNode} from 'react'
 import {Download,FileText,Search,X} from 'lucide-react'
 import {deltaLabel,eventText,type Context} from './recovery-data.ts'
 import {meetingView,patrolRun} from './recovery-view.ts'
+import {studyWindow,windowLabel} from '../server/study-window.ts'
 import {download,exportCells} from './RecoveryTable'
 import MeetingEvidence,{outcome} from './MeetingEvidence'
 import {canIssue,initialClaims,reviewedText} from './claim-review.ts'
@@ -63,9 +64,19 @@ function useMeeting(batch:Context){
 
 const stages=[['evidence','林格证据'],['list','复核清单'],['ledger','会审台账'],['claims','逐句审稿'],['delivery','签发交接']] as const
 type Stage=(typeof stages)[number][0]
-function Delivery({cx,state,update,locked}:{cx:Context;state:MeetingState;update:(s:MeetingState,archive?:boolean)=>Promise<boolean>;locked:boolean}){
+function Delivery({cx,state,update,locked,pending,resume}:{
+  cx:Context;state:MeetingState;update:(s:MeetingState,archive?:boolean)=>Promise<boolean>
+  locked:boolean;pending:string;resume:()=>void
+}){
   const [feedback,note]=useState(''),[busy,wait]=useState(false)
-  const [incoming,preview]=useState<MeetingState>()
+  const [previewed,preview]=useState<{incoming:MeetingState;original:MeetingState}>()
+  const incoming=previewed?.original===state?previewed.incoming:undefined
+  useEffect(()=>{
+    if(previewed&&previewed.original!==state){
+      preview(undefined)
+      note('本机记录已有更改，请重新选择文件并核对差异。')
+    }
+  },[previewed,state])
   const [history,list]=useState<MeetingState[]>([])
   const {claims,ledger,issued,signer,recipient}=state
   async function save(zip:boolean,version=state){
@@ -84,20 +95,23 @@ function Delivery({cx,state,update,locked}:{cx:Context;state:MeetingState;update
       const {observations}=await import('./meeting-export')
       const imported=await verifyHandoff(cx,await file.text(),(await observations(cx)).digest)
       if(!canReplace(state,imported))throw Error('不能用同号或更早的交接文件覆盖已签发版，也不能回退版本。')
-      preview(imported)
+      preview({incoming:imported,original:state})
     }catch(e){note(e instanceof Error?e.message:'交接文件无法读取。')}
     finally{wait(false)}
   }
   const diff=incoming?.ledger.tasks.filter((t,i)=>JSON.stringify(t)!==JSON.stringify(ledger.tasks[i]))
   return <section id="mt-delivery" className="mt-delivery rg-surface">
     <div className="mt-row"><h2>签发与交接</h2><strong>V{state.revision} · {issued?'已签发 '+issued.slice(0,10):'待审稿'}</strong></div>
+    {pending&&<div role="status" className="mt-alert mt-row">
+      <span>{pending}，处理完再导出、签发或导入。</span><button onClick={resume}>返回处理</button>
+    </div>}
     <p>{reviewedText(claims)||'请逐句核对原文，保存人工意见后在这里查看修订稿。'}</p>
     <div className="mt-row">
       <label>负责人 <input disabled={!!issued} value={signer} maxLength={50} onChange={e=>update({...state,signer:e.target.value})}/></label>
       <label>接收人 <input disabled={!!issued} value={recipient} maxLength={50} onChange={e=>update({...state,recipient:e.target.value})}/></label>
-      {!issued?<button disabled={locked||!ready(cx,state)} onClick={()=>{
+      {!issued?<button disabled={busy||locked||!ready(cx,state)} onClick={()=>{
         if(window.confirm('确认已由第二人核查范围、措辞、证据及脱敏情况？签发后冻结本版。'))update({...state,issued:new Date().toISOString()})
-      }}>确认签发</button>:<button disabled={locked} onClick={()=>{
+      }}>确认签发</button>:<button disabled={locked||busy} onClick={()=>{
         if(!window.confirm('保留原签发版归档，新建一版并重新核对全部任务与原文？'))return
         const next=startMeeting(cx)
         update({...next,revision:state.revision+1,recipient,claims:{...initialClaims(cx),draft:reviewedText(claims).slice(0,600)},
@@ -106,9 +120,9 @@ function Delivery({cx,state,update,locked}:{cx:Context;state:MeetingState;update
     </div>
     <small>{ledgerReady(ledger)?'任务已通过':'待完成任务和独立复核'} · {canIssue(cx,claims)?'人工逐句意见齐全':'尚有待审或需补证的原句'}。本机保存，签发记录不能替代本人签字。</small>
     <div className="mt-row">
-      <button disabled={busy} onClick={()=>void save(false)}><FileText/>一页简报 PDF</button>
-      <button disabled={busy} className="rg-primary" onClick={()=>void save(true)}><Download/>下载{issued?'签发版':'待审稿'}交接包</button>
-      <label>导入 meeting.json <input type="file" accept=".json" disabled={busy} onChange={e=>{
+      <button disabled={busy||!!pending} onClick={()=>void save(false)}><FileText/>一页简报 PDF</button>
+      <button disabled={busy||!!pending} className="rg-primary" onClick={()=>void save(true)}><Download/>下载{issued?'签发版':'待审稿'}交接包</button>
+      <label>导入 meeting.json <input type="file" accept=".json" disabled={busy||locked} onChange={e=>{
         const file=e.target.files?.[0];if(file)void load(file);e.target.value=''
       }}/></label>
     </div>
@@ -127,7 +141,7 @@ function Delivery({cx,state,update,locked}:{cx:Context;state:MeetingState;update
       <p>已核对运行号、资料版本及 {cx.visible.length} 格的逐期观测和缺口。导入 V{incoming.revision} {incoming.issued?'签发版':'待审稿'} 将替换本页版本。</p>
       <p>任务差异 {diff?.map(t=>t.cellId+' V'+ledger.tasks.find(r=>r.key===t.key)?.revision+' → V'+t.revision).join('、')||'无'} ·
         {JSON.stringify(incoming.claims)===JSON.stringify(claims)?'审稿相同':'审稿有变化'} · 接收人 {incoming.recipient||'未填'}</p>
-      <button disabled={locked} onClick={async()=>{
+      <button disabled={locked||busy} onClick={async()=>{
         const ok=await update(incoming,true)
         preview(undefined)
         note(ok?'已重建交接版本，原有浏览器存档保留。':'未能写入，当前版本未替换。')
@@ -137,7 +151,7 @@ function Delivery({cx,state,update,locked}:{cx:Context;state:MeetingState;update
   </section>
 }
 
-export default function Meeting({cx,navigation}:{cx:Context;navigation:ReactNode}){
+export default function Meeting({cx,navigation,onUnsaved}:{cx:Context;navigation:ReactNode;onUnsaved:(message:string)=>void}){
   const {info,catalog,visible,selected,view,change}=cx
   const batch=scoped(cx,{status:'drop'})
   const {state,update,notice,saving}=useMeeting(batch)
@@ -145,14 +159,34 @@ export default function Meeting({cx,navigation}:{cx:Context;navigation:ReactNode
   const patrolAvailable=info.runId===patrolRun
   const panel=patrolAvailable&&view.patrol?'patrol':stage
   const [visited,visit]=useState({claims:panel==='claims',ledger:panel==='ledger'})
+  const [pendingCell,setPendingCell]=useState<string>()
+  const [pendingClaim,setPendingClaim]=useState('')
+  const pending=pendingCell?pendingCell+' 的任务尚未保存':pendingClaim
+  const unsaved=pending||(notice?'本页的会审记录未同步':'')
+  useEffect(()=>{
+    if(!unsaved)return
+    onUnsaved(unsaved)
+    return ()=>onUnsaved('')
+  },[onUnsaved,unsaved])
+  useEffect(()=>{
+    if(!unsaved&&!saving)return
+    const confirmExit=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=true}
+    window.addEventListener('beforeunload',confirmExit)
+    return ()=>window.removeEventListener('beforeunload',confirmExit)
+  },[unsaved,saving])
   const [epoch,reset]=useState(0)
   const [mobileMap,setMobileMap]=useState(false)
   const total=info.totals,t=batch.totals
   const focus=(cell:string,frame?:number)=>{
     const keep=visible.some(c=>c.id===cell)
-    change({cell,filter:keep?view.filter:batch.view.filter,...(frame!=null?{frame}:{})})
+    const compareCells=view.compareCells?.map(id=>id===cell&&selected?selected.id:id)
+    change({cell,compareCells,filter:keep?view.filter:batch.view.filter,...(frame!=null?{frame}:{})})
   }
   const current={...cx,choose:(cell:string)=>focus(cell)}
+  const ledgerContext={...current,selection:batch.selection,change:(patch:Partial<typeof view>)=>{
+    if(patch.cell)focus(patch.cell,patch.frame)
+    else change(patch)
+  }}
   const cited={...batch,choose:(cell:string)=>focus(cell),change:(patch:Partial<typeof view>)=>{
     if(patch.cell)focus(patch.cell,patch.frame)
     open('evidence')
@@ -168,6 +202,10 @@ export default function Meeting({cx,navigation}:{cx:Context;navigation:ReactNode
       target?.focus({preventScroll:true})
       document.getElementById('mt-evidence')?.scrollIntoView({block:'start'})
     })
+  }
+  function resume(){
+    if(pendingCell)focus(pendingCell)
+    open(pendingCell?'ledger':'claims')
   }
   function selectStage(next:Stage|'patrol'){
     if(next==='patrol'){
@@ -192,7 +230,13 @@ export default function Meeting({cx,navigation}:{cx:Context;navigation:ReactNode
           {!catalog.primary.some(p=>p.runId===info.runId)&&<option value={info.runId}>{info.name} · {eventText(info.event)}</option>}
           {catalog.primary.map(p=><option key={p.runId} value={p.runId}>{p.name} · {eventText(p)}</option>)}
         </select>
-        <span className="mt-scope">{info.spec.index} · 偏干事件 · {total.included} 格中 {total.judged} 格可判</span>
+        <div className="mt-context">
+          <span>{info.spec.index} · {total.included} 格中 {total.judged} 格可判</span>
+          <button data-return="mt-years" onClick={()=>change({page:'years',trendStation:info.spec.area,trendYear:studyWindow.to,trendBase:studyWindow.from,
+            trendScope:'station',trendMode:'difference',trendMetric:'ndvi',trendFilter:undefined},true)}>
+            {windowLabel} 站点变化
+          </button>
+        </div>
       </div>
       {navigation}
     </header>
@@ -237,9 +281,11 @@ export default function Meeting({cx,navigation}:{cx:Context;navigation:ReactNode
     {notice&&<p className="mt-alert" role="alert">{notice}</p>}
     {!t.included?<section className="rg-empty rg-surface">
       <h3>{total.judged?'本次事件未检出持续下降林格':'本次事件缺少可判断持续下降的林格'}</h3>
-      <p>没有可分配的复核任务，不能据此判断森林没有受到影响。</p>
+      <p>{total.judged?total.judged+' 个可判林格中，无一符合连续两期偏差 ≤ −'+info.spec.drop+' 的条件。':'当前样区的有效观测不足。'}
+        未生成复核任务，不能据此判断森林没有受到影响。</p>
       <div className="mt-row">
-        <button onClick={()=>change({page:'map',filter:{},cell:undefined,layer:'delta',frame:undefined},true)}>查看全事件证据</button>
+        <button className="rg-primary" onClick={()=>change({page:'map',filter:{},cell:undefined,compareCells:undefined,
+          layer:'delta',frame:undefined,review:undefined},true)}>查看全事件证据</button>
         <button disabled={!total.included} onClick={()=>exportRows(scoped(cx,{}),'全事件')}>导出全事件 {total.included} 格</button>
       </div>
     </section>:state&&<>
@@ -263,21 +309,21 @@ export default function Meeting({cx,navigation}:{cx:Context;navigation:ReactNode
             <td><button onClick={()=>{focus(c.id);open('ledger')}}>记录依据</button></td></tr>)}</tbody></table></div>
         {!visible.length&&<p role="status">没有匹配的林格。<button onClick={()=>change({filter:batch.view.filter,cell:undefined})}>显示本次全部 {t.included} 格</button></p>}
         <p>本批共享 {t.rain} 个雨格、{t.soils} 个土点。连续两期偏差 ≤ −{info.spec.drop} 纳入本次复核。仅覆盖本样区，邻近格存在空间相关。林格不对应经营小班，绿度变化不能证明灾损。</p>
-        <div className="mt-row"><button onClick={()=>change({page:'map'},true)}>逐期原始证据</button>
-          <button onClick={()=>change({page:'reviews'},true)}>林格影像复核与原生回填</button>
+        <div className="mt-row"><button data-return="mt-map" onClick={()=>change({page:'map'},true)}>逐期原始证据</button>
+          <button data-return="mt-reviews" onClick={()=>change({page:'reviews'},true)}>林格影像复核与原生回填</button>
           <small>运行 {info.runId} · {batch.selection.split('?')[1]}</small></div>
       </section>
       <div id="mt-work" hidden={panel!=='ledger'&&panel!=='claims'}>
-        <small role="status">{notice?'未同步':saving?'保存中…':'会审记录保存在当前浏览器'}</small>
+        <small role="status">{pending||(notice?'未同步':saving?'保存中…':'会审记录保存在当前浏览器')}</small>
         {visited.ledger&&<div hidden={panel!=='ledger'}><Suspense fallback={<p>正在打开会审台账…</p>}>
-          <ReviewLedger key={epoch} cx={{...current,selection:batch.selection}} state={state.ledger} disabled={!!state.issued} onChange={ledger=>update({...state,ledger})}/>
+          <ReviewLedger key={epoch} cx={ledgerContext} state={state.ledger} onPending={setPendingCell} disabled={!!state.issued} onChange={ledger=>update({...state,ledger})}/>
         </Suspense></div>}
         {visited.claims&&<div hidden={panel!=='claims'}><Suspense fallback={<p>正在打开审稿记录…</p>}>
-          <fieldset disabled={!!state.issued}><ClaimReview key={epoch} cx={cited} state={state.claims} onChange={claims=>update({...state,claims})}/></fieldset>
+          <fieldset disabled={!!state.issued}><ClaimReview key={epoch} cx={cited} state={state.claims} onPending={setPendingClaim} onChange={claims=>update({...state,claims})}/></fieldset>
         </Suspense></div>}
       </div>
       <div hidden={panel!=='delivery'}>
-        <Delivery cx={batch} state={state} locked={saving||!!notice} update={async(s,archive)=>{
+        <Delivery cx={batch} state={state} locked={saving||!!notice||!!pending} pending={pending} resume={resume} update={async(s,archive)=>{
           const ok=await update(s,archive)
           if(ok&&archive)reset(n=>n+1)
           return ok

@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 import {strFromU8,unzipSync} from 'fflate'
 import {createRecoveryStore} from '../server/recovery-store.ts'
+import {ledgerXlsx} from '../src/ledger-workbook.ts'
 import {
-  initialLedger,ledgerXlsx,validLedger,ledgerReady,taskLabel,checkIssue,reviseTask,followUp,evidenceLabel,
+  initialLedger,validLedger,ledgerReady,taskLabel,checkIssue,reviseTask,followUp,evidenceLabel,
 } from '../src/review-ledger.ts'
 
 const store=await createRecoveryStore(fileURLToPath(new URL('../data/',import.meta.url)),false)

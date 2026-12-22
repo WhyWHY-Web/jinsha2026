@@ -2,13 +2,13 @@ import {createHash} from 'node:crypto'
 import {readFile,readdir,writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {studyWindow,studyYears} from '../server/study-window.ts'
-import {firstEvidenceCell} from '../src/recovery-entry.ts'
+import {defaultMeeting,firstEvidenceCell} from '../src/recovery-entry.ts'
 
 const digest=bytes=>createHash('sha256').update(bytes).digest('base64')
 
 // Native preload links do not execute off-screen React modules or install
 // their styles. Do not block the first render on unrelated screens.
-function prime(pages,first,last) {
+function prime(pages,first,last,meeting) {
   const seen=new Set([...document.querySelectorAll('link[href]')].map(link=>link.href))
   const prepare=key=>{
     if(!Object.hasOwn(pages,key))return
@@ -42,15 +42,22 @@ function prime(pages,first,last) {
     document.head.append(link)
   }
   preload('api/dashboard')
+  const lowBandwidth=navigator.connection?.saveData||/2g/.test(navigator.connection?.effectiveType)
+  if(start==='meeting'&&meeting&&(!q.has('runId')||q.get('runId')===meeting.runId)){
+    const root='recovery/runs/'+meeting.runId+'/'
+    preload(root+'info')
+    preload(root+'cells')
+    if(!lowBandwidth)preload('recovery/'+meeting.area+'/terrain','low')
+  }
   if(start==='engineering'||start==='dispatch')preload('api/engineering')
   if(start==='flood')preload('api/flood/replay')
   if(start==='years'){
-    const mode=q.get('trendMode')||(home?'difference':'previous')
+    const mode=q.get('trendMode')||(q.get('trendStation')?'previous':'difference')
     const base=Number(q.get('trendBase'))
     const ref=Number.isInteger(base)&&base>=first&&base<=last?base:first
     preload('derived/ecology/years/'+(mode==='pair'||mode==='difference'?ref:'previous'))
     // Request only the visible 2D map, behind the table and page modules.
-    if(!navigator.connection?.saveData&&!/2g/.test(navigator.connection?.effectiveType)){
+    if(!lowBandwidth){
       preload('map/display/basin','low')
       preload('map/display/river-network','low')
     }
@@ -93,7 +100,10 @@ export async function pageHints(output){
     methods:center,results:center,board:page('EcologicalDashboard'),annual:page('EcologicalDashboard','StudyWorkspace'),dashboard:years,years,
     meeting:page('RecoveryWorkspace','Meeting'),map:page('RecoveryWorkspace','RecoveryCharts'),events:study,groups:study,validation:study,
     reviews:page('RecoveryWorkspace','FieldReview'),report:page('RecoveryWorkspace','RecoveryReport')}
-  return '<script>('+prime.toString()+')('+JSON.stringify(routes)+','+studyWindow.from+','+studyWindow.to+')</script>'
+  const catalog=JSON.parse(await readFile(join(output,'snapshot/recovery/catalog.json'),'utf8'))
+  const meeting=defaultMeeting(catalog)
+  const entry=meeting?{runId:meeting.runId,area:meeting.area}:null
+  return '<script>('+prime.toString()+')('+JSON.stringify(routes)+','+studyWindow.from+','+studyWindow.to+','+JSON.stringify(entry)+')</script>'
 }
 
 // This allowlist covers static public files only. The dynamic API, browser
@@ -113,7 +123,7 @@ export async function buildSiteCache(output,boot) {
   const catalog=JSON.parse(await read('snapshot/recovery/catalog.json'))
   const runFiles=id=>['info','cells','validation'].map(part=>'recovery/runs/'+id+'/'+part+'.json')
   const addData=paths=>paths.forEach(p=>files.add('snapshot/'+p))
-  const meeting=catalog.primary.find(p=>p.area==='shigu'&&p.start==='2021-11'&&p.end==='2022-01')
+  const meeting=defaultMeeting(catalog)
   // Store the initial meeting's actual evidence before connectivity is lost.
   // Its area, rain rule and declining cells need not match the map's default run.
   if(!meeting)throw Error('Missing evidence meeting')
@@ -127,7 +137,7 @@ export async function buildSiteCache(output,boot) {
     if(!raw.length)throw Error('Empty evidence roster')
     evidence.raw=raw.map(p=>'snapshot/'+p)
     evidence.results=['recovery/catalog.json',...paths.slice(0,2)].map(p=>'snapshot/'+p)
-    addData([...paths,folder+spec.rain+'.json',...raw])
+    addData([...paths,folder+'terrain.json',folder+spec.rain+'.json',...raw])
   }
   addData(['api/agent-sources.json'])
   addData(data)
@@ -155,17 +165,17 @@ export async function buildSiteCache(output,boot) {
     path==='snapshot/api/dashboard.json'||path==='snapshot/api/agent-sources.json'||path==='snapshot/source/stations.json'||
     path.startsWith('snapshot/recovery/')&&!path.endsWith('/validation.json')&&!path.includes('holdouts')&&
       (path.startsWith('snapshot/recovery/'+meeting.area+'/')||evidence.results.includes(path)))
-  // Four primary screens share this renderer. Fetch code last on fast links,
-  // without executing WebGL or downloading imagery and terrain.
-  const renderer=Array.from(files).filter(path=>/maplibre/i.test(path))
-  renderer.push('snapshot/map/river-network.geojson')
-  // Explicitly selected heavy panels and trials are retained on first use.
-  addData(studyYears.map(base=>'derived/ecology/years/'+base+'.json'))
-  files.add('assets/source/blue-marble.webp')
+  // Fetch shared map backgrounds, PDF code and small previews only on fast
+  // connections after the main views. This does not start WebGL.
+  const renderer=Array.from(files).filter(path=>/maplibre|jspdf|html2canvas/i.test(path))
+  renderer.push('snapshot/map/river-network.geojson','snapshot/map/expanded-rivers.geojson','assets/source/blue-marble.webp')
   const remote=JSON.parse(await read('remote-sensing/manifest.json'))
   for(const {result} of remote.areas){
-    if(/^[a-f0-9-]{36}$/.test(result?.artifactId))files.add('remote-sensing/'+result.artifactId+'/preview.png')
+    if(/^[a-f0-9-]{36}$/.test(result?.artifactId))renderer.push('remote-sensing/'+result.artifactId+'/preview.png')
   }
+  renderer.forEach(path=>files.add(path))
+  // Explicitly selected heavy panels and trials are retained on first use.
+  addData(studyYears.map(base=>'derived/ecology/years/'+base+'.json'))
   for(const {area,choices} of catalog.areas){
     for(const choice of choices)addData(runFiles(choice.runId))
     const folder='recovery/'+area+'/'

@@ -16,6 +16,8 @@
   display:flex;align-items:center;gap:10px;flex-wrap:wrap
 }
 .mt-head,.mt-toolbar{justify-content:space-between}
+.mt-context{display:flex;align-items:center;flex-wrap:wrap;gap:2px 12px;color:var(--muted);font-size:.93em}
+.rg-shell .mt-context button{min-height:32px;color:var(--teal);background:none;border-color:transparent;padding:0 4px;text-decoration:underline;text-underline-offset:4px}
 .mt-head>div{display:grid;justify-items:start;gap:3px;min-width:0}
 .rg-shell .mt-head{display:grid;grid-template-columns:minmax(0,1fr) auto}
 .mt-head .rg-nav details>div{

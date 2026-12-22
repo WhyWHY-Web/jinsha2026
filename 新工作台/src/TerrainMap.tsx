@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { isPublishedSnapshot } from './live-state'
 import { ChevronDown, Compass, LocateFixed, Maximize, Minus, Plus } from 'lucide-react'
 import { Map as MapLibreMap, Marker, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource, type ImageSource, type StyleSpecification, type PaddingOptions } from 'maplibre-gl'
 import type { FeatureCollection, Point as GeoPoint } from 'geojson'
@@ -70,7 +71,7 @@ function fitBasinModel(instance:MapLibreMap, boundary:Awaited<ReturnType<typeof 
 
 export function TerrainMap({ config:mapConfig, stations, selected, scene, relief, rivers, border, expanded, onSelect, vegetation, entire, marks, metricMarks, stationIds, location,
   basinId, onBasin, rsei, sampledBasinIds, focusTick, compare, initialView, onViewChange,
-  online,flat,onFlatChange,drawing,bbox,onBounds,raster,focusBounds,resetTick,initialModel=true,onModelChange }: {
+  online:imageryRequested,flat:flatRequested,onFlatChange,drawing,bbox,onBounds,raster,focusBounds,resetTick,initialModel=true,onModelChange }: {
   config: MapConfig, stations: Station[], selected: Station | null, scene: Scene, relief: boolean,
   rivers: boolean, border: boolean, expanded: boolean, onSelect: (station: Station) => void, vegetation?: Record<string,number>, entire: boolean,
   marks?: Record<string,StationMark>, metricMarks?: Record<string,StationMark>, stationIds?: readonly string[], location?: MapLocation | null,
@@ -117,7 +118,22 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
   const [retry,setRetry]=useState(0)
   const [fullscreen,setFullscreen] = useState(false)
   const [mapHint,setMapHint] = useState("")
-  const [model,setModel]=useState(initialModel)
+  // The Windows service can serve its own DEM without the Internet. On the
+  // public site only the 2D background and vector layers are pre-cached.
+  const [offline,setOffline]=useState(()=>isPublishedSnapshot(null)&&!navigator.onLine)
+  useEffect(()=>{
+    if(!isPublishedSnapshot(null))return
+    const update=()=>setOffline(!navigator.onLine)
+    update()
+    window.addEventListener('online',update)
+    window.addEventListener('offline',update)
+    return ()=>{
+      window.removeEventListener('online',update)
+      window.removeEventListener('offline',update)
+    }
+  },[])
+  const [requestedModel,setModel]=useState(initialModel)
+  const model=requestedModel&&!offline,flat=flatRequested||offline,online=imageryRequested&&!offline
   const modelNow=useRef(model);modelNow.current=model
   const onlineNow=useRef(online);onlineNow.current=online
   const [modelReady,setModelReady]=useState(false)
@@ -141,7 +157,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
   const [modelTopDown,setModelTopDown]=useState(false)
   const [atMaxZoom,setAtMaxZoom]=useState(false)
   const onlineImagery=model?modelImagery:mapImagery
-  const imageLabel=localImagery?'随包真实近景 · EOX 2024'
+  const imageLabel=offline?'离线 · 二维底图':localImagery?'随包真实近景 · EOX 2024'
     :onlineImagery && tilesLoading?'在线影像加载中'
     :onlineImagery && imageReady && !(modelError || layerError)?'EOX 2024 · 约 10 m'
     :onlineImagery && imageReady?'EOX 2024 · 部分可用'
@@ -186,7 +202,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       },
       layers: [
         ...(contextImage ? [{ id:'context-relief', type:'raster' as const, source:'context',layout:{visibility:mapLayerVisibility},paint:{'raster-opacity':.56} }] : []),
-        { id:'relief', type:'hillshade', source:'dem-shade',layout:{visibility:mapLayerVisibility},paint:{
+        { id:'relief', type:'hillshade', source:'dem-shade',layout:{visibility:offline?'none':mapLayerVisibility},paint:{
           'hillshade-shadow-color':'#16242b','hillshade-highlight-color':'#c8cfd0',
           'hillshade-accent-color':'#45545a','hillshade-exaggeration':.22,'hillshade-illumination-direction':321
         }},
@@ -280,7 +296,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       if(config.onlineImagery)instance.setSourceTileLodParams(2,3,'detail-imagery')
       for(const item of nearbyPackages) {
         instance.addSource('nearby-dem-'+item.id,{type:'raster-dem',tiles:[`jinsha-nearby://${item.id}/{z}/{x}/{y}`],tileSize:256,minzoom:12,maxzoom:12,encoding:'terrarium',bounds:item.elevation.bounds as [number,number,number,number]})
-        instance.addLayer({id:'nearby-shade-'+item.id,type:'hillshade',source:'nearby-dem-'+item.id,minzoom:12,paint:{'hillshade-exaggeration':.15}},'basin-tint')
+        instance.addLayer({id:'nearby-shade-'+item.id,type:'hillshade',source:'nearby-dem-'+item.id,minzoom:12,layout:{visibility:offline?'none':'visible'},paint:{'hillshade-exaggeration':.15}},'basin-tint')
       }
       setStatus('ready')
       const center = instance.getCenter()
@@ -466,14 +482,14 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     if(!instance || status!=='ready' || model && !modelReady)return
     for(const item of nearbyPackages) {
       const id='nearby-image-'+item.id
-      if(closeView && relief && nearbyId===item.id && !instance.getSource(id)) {
+      if(!offline && closeView && relief && nearbyId===item.id && !instance.getSource(id)) {
         const [w,s,e,n]=item.imagery.bounds
         instance.addSource(id,{type:'image',url:nearbyAsset(item.imagery.file),coordinates:[[w,n],[e,n],[e,s],[w,s]]})
         instance.addLayer({id,type:'raster',source:id,minzoom:MODEL_DETAIL_ZOOM,paint:{'raster-fade-duration':0}},'basin-tint')
       }
-      if(instance.getLayer(id))instance.setLayoutProperty(id,'visibility',closeView && relief?'visible':'none')
+      if(instance.getLayer(id))instance.setLayoutProperty(id,'visibility',!offline && closeView && relief?'visible':'none')
     }
-  },[status,closeView,relief,nearbyId,model,modelReady])
+  },[status,closeView,relief,nearbyId,model,modelReady,offline])
 
   useEffect(()=>{
     const instance=map.current,result=modelData.current
@@ -500,9 +516,12 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     const instance=map.current
     if(!instance || status!=='ready')return
     const overview=model && !closeView
-    for(const id of ['context-relief','relief','satellite'])if(instance.getLayer(id))instance.setLayoutProperty(id,'visibility',overview?'none':'visible')
+    for(const id of ['context-relief','satellite'])if(instance.getLayer(id))instance.setLayoutProperty(id,'visibility',overview?'none':'visible')
+    instance.setLayoutProperty('relief','visibility',overview||offline?'none':'visible')
+    for(const item of nearbyPackages)instance.setLayoutProperty('nearby-shade-'+item.id,'visibility',offline?'none':'visible')
+    if(offline)prefetchTask.current?.abort()
     instance.setLayoutProperty('model-base','visibility',overview?'visible':'none')
-  },[status,model,closeView])
+  },[status,model,closeView,offline])
 
   useEffect(()=>{
     if(previousEntire.current===entire)return
@@ -657,6 +676,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
   const waitingForStationModel = model && !modelReady
   function prepareView(lon:number,lat:number,zoom:number) {
     prefetchTask.current?.abort()
+    if(offline)return
     const controller=new AbortController();prefetchTask.current=controller
     setNearbyId(nearbyAt(lon,lat)?.id)
     void prefetchNearby(lon,lat,zoom,controller.signal).catch(()=>{})
@@ -819,15 +839,15 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       {scene==='overview'?<select className="monitor-map-mode" aria-label="地形展示方式" value={mapView}
         onChange={event=>switchView(event.target.value==='model',event.target.value==='2d')}>
         <option value="2d">二维地图</option>
-        <option value="3d">三维地图</option>
-        <option value="model">流域三维模型</option>
+        <option value="3d" disabled={offline}>三维地图</option>
+        <option value="model" disabled={offline}>流域三维模型</option>
       </select>:<div className="terrain-view-switch" role="group" aria-label="地形展示方式">
         <button type="button" aria-pressed={!model && flat} onClick={()=>switchView(false,true)}>二维地图</button>
-        <button type="button" aria-pressed={!model && !flat} onClick={()=>switchView(false,false)}>三维地图</button>
-        <button type="button" aria-pressed={model} onClick={()=>switchView(true,false)}>流域三维模型</button>
+        <button type="button" disabled={offline} aria-pressed={!model && !flat} onClick={()=>switchView(false,false)}>三维地图</button>
+        <button type="button" disabled={offline} aria-pressed={model} onClick={()=>switchView(true,false)}>流域三维模型</button>
       </div>}
       {model && <label className="basin-model-caption"><span>垂直比例</span><select aria-label="模型垂直比例" value={exaggeration} onChange={event=>setExaggeration(Number(event.target.value))}><option value={1}>1× 真实比例</option><option value={3}>3× 起伏增强</option><option value={5}>5× 起伏增强</option></select></label>}
-      {selected && <button type="button" className="nearby-enter" disabled={status!=='ready' || model && !modelReady} onClick={toggleNearby}>{zoomLevel>=12?'返回'+selected.name+'范围':'进入'+selected.name+'近景'}</button>}
+      {selected && <button type="button" className="nearby-enter" disabled={offline || status!=='ready' || model && !modelReady} onClick={toggleNearby}>{zoomLevel>=12?'返回'+selected.name+'范围':'进入'+selected.name+'近景'}</button>}
     </div>
     {model && !modelReady && status==='ready' && <div className="map-status" role="status">{modelError || '正在按真实流域边界提取三维地形…'}{modelError && <button type="button" onClick={()=>setRetry(v=>v+1)}>重试模型</button>}</div>}
     {status !== 'ready' && <div className="map-status" role="status">{status === 'loading' ? '正在读取地形与河网' : '三维地图暂不可用'}</div>}
@@ -836,7 +856,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       <button type="button" onClick={reframe} aria-label="复位地图"><LocateFixed size={17}/></button>
       <button type="button" disabled={atMaxZoom} onClick={() => map.current?.zoomIn()} aria-label="放大地图"><Plus size={17}/></button>
       <button type="button" onClick={() => map.current?.zoomOut()} aria-label="缩小地图"><Minus size={17}/></button>
-      {(scene!=='overview'||model)&&<button type="button" onClick={()=>{if(model){map.current?.easeTo({pitch:modelTopDown?(zoomLevel>=12?nearbyPitch:48):0,duration:400});setModelTopDown(!modelTopDown)}else switchView(false,!flat)}} aria-label={model?modelTopDown?'倾斜查看模型':'俯视模型':flat?'切换三维地形':'切换二维地图'}>{(model?modelTopDown:flat)?'3D':'2D'}</button>}
+      {(scene!=='overview'||model)&&<button type="button" disabled={offline} onClick={()=>{if(model){map.current?.easeTo({pitch:modelTopDown?(zoomLevel>=12?nearbyPitch:48):0,duration:400});setModelTopDown(!modelTopDown)}else switchView(false,!flat)}} aria-label={model?modelTopDown?'倾斜查看模型':'俯视模型':flat?'切换三维地形':'切换二维地图'}>{(model?modelTopDown:flat)?'3D':'2D'}</button>}
       <button type="button" onClick={toggleFullscreen} aria-label={fullscreen?'退出全屏':'全屏工作台'}><Maximize size={16}/></button>
       {mapHint && <small role="status" className="map-control-hint">{mapHint}</small>}
     </div>
@@ -854,6 +874,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
             {(modelImagery || localImagery) && <ImageryCredit/>}
             {modelReady && (modelError || layerError) && <span role="status">{modelError || layerError}<button type="button" onClick={retryLayers}>重试失败地块</button></span>}
         </div> : <div>
+            {offline&&<span>当前显示已缓存的流域图、河网和站点。联网后可查看三维地形与近景。</span>}
             <span>{mapImagery || localImagery?'影像源采样约 10 m，最高源瓦片 14 级':(relief && config.imagerySource?config.imagerySource+'。':'')+'流域边界、河网和站点随工作台提供。'}</span>
             {(mapImagery || localImagery) && <ImageryCredit/>}
             {layerError && <span role="status">{layerError}<button type="button" onClick={retryLayers}>重试失败地块</button></span>}

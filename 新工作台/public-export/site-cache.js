@@ -32,22 +32,33 @@ export async function enableSiteCache(address) {
   watch()
   prompt()
   const connection=navigator.connection
-  if(connection?.saveData||/2g/.test(connection?.effectiveType))return
   await worker.ready
-  const warm=()=>registration.active?.postMessage(connection?.effectiveType==='3g'?'jinsha-warm':'jinsha-warm-map')
-  window.addEventListener('online',warm)
+  const canPrepare=()=>navigator.onLine!==false&&!connection?.saveData&&!/2g/.test(connection?.effectiveType)
+  let requested=0
+  const warm=()=>{
+    if(!canPrepare()||!registration.active)return
+    const tier=connection?.effectiveType==='3g'?1:2
+    if(tier<=requested)return
+    requested=tier
+    registration.active.postMessage(tier===1?'jinsha-warm':'jinsha-warm-map')
+  }
   const afterLoad=()=>window.setTimeout(()=>{
     if(window.requestIdleCallback)window.requestIdleCallback(warm,{timeout:4500})
     else warm()
   },1200)
   if(document.readyState==='complete')afterLoad()
   else window.addEventListener('load',afterLoad,{once:true})
+  // Connectivity estimates can change during a cold start. Fill in missing
+  // map and export resources on an upgrade without requiring a new visit.
+  connection?.addEventListener?.('change',afterLoad)
+  window.addEventListener('offline',()=>{requested=0})
+  window.addEventListener('online',afterLoad)
   // A saved link can fetch its year or grid before the first worker takes
   // control. Keep only the public files actually read by that view.
   if(firstVisit){
     const sent=new Set()
     return path=>{
-      if(sent.has(path))return
+      if(!canPrepare()||sent.has(path))return
       sent.add(path)
       registration.active?.postMessage({type:'jinsha-viewed',path:'snapshot/'+path})
     }

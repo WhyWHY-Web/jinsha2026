@@ -167,6 +167,8 @@
 .rg-foot span:first-child{color:var(--teal);font-weight:600}
 .rg-shell .rg-foot button{padding:.2em;border:none;min-height:32px;font-size:inherit;color:var(--muted)}
 .rg-foot button:first-of-type{margin-left:auto}
+.rg-shell .rg-foot button.rg-resume{display:inline-flex;color:var(--teal)}
+@media(max-width:620px){.rg-foot .rg-resume+button:not(:last-child){display:none}}
 
 .rg-feedback,.rg-empty{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;padding:32px;text-align:center;min-height:160px}
 .rg-feedback i{width:34px;height:4px;background:var(--teal)}

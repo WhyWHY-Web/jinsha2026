@@ -176,6 +176,8 @@ export default function App() {
   const recoveryOpen=studyOpen && !!boardView.recovery
   const yearsOpen=recoveryOpen && boardView.recovery?.page==='years'
   const lastForest=useRef<StudyView|undefined>(undefined)
+  const [unsavedMeeting,setUnsavedMeeting]=useState('')
+  const canLeaveMeeting=()=>!unsavedMeeting||window.confirm(unsavedMeeting+'。离开将丢失未保存的内容。仍要离开吗？')
   const agentAnnual=useJson<{revision:number}>(studyOpen && !recoveryOpen && agentOpen?'/api/monitoring/climate-series?source='+(boardView.climateSource??'annual'):null,dataRetry)
   const [boardCount,setBoardCount]=useState<number|null>(null)
   const [openStationEvidence,setOpenStationEvidence]=useState(Boolean(initialQuery.stationEvidence))
@@ -449,6 +451,7 @@ export default function App() {
   }
 
   function changeScene(value: Scene, updateRoute = true) {
+    if(value!==scene&&!canLeaveMeeting())return false
     if (updateRoute && value !== scene) window.history.pushState(null,'',writeViewQuery({...readViewQuery(),scene:value}))
     if (value==='vegetation' && eco) setYear(ecology.year ? Number(ecology.year) : null)
     if (value==='ecology' && (scene==='vegetation' || scene==='water')) ecology.setYear(String(year))
@@ -470,12 +473,19 @@ export default function App() {
       }
     }
     if (value === 'vegetation') setMetric('ndvi')
+    return true
   }
 
   useEffect(() => {
+    const previous=window.location.href,entry=window.history.state
     const onRoute = () => {
       const next=readViewQuery()
       if(next.scene==='dashboard' && scene==='dashboard' && next.dashboard) {
+        const target=next.dashboard.recovery
+        if((target?.page!=='meeting'||target.runId!==boardView.recovery?.runId)&&!canLeaveMeeting()){
+          window.history.pushState(entry,'',previous)
+          return
+        }
         setBoardView(next.dashboard)
         setSelectedId(next.station)
         setYear(next.year ?? studyWindow.to)
@@ -548,7 +558,8 @@ export default function App() {
   }
   function openData(target:AgentAction['tab']|'ledger'='sources',climate=false) {
     const tab=target==='ledger'?'sources':target
-    setManagementTab(tab);changeScene('methods')
+    if(!changeScene('methods'))return
+    setManagementTab(tab)
     const url=new URL(window.location.href)
     url.searchParams.set('dataTab',tab)
     if(target==='ledger')url.searchParams.set('sourceView','ledger')
@@ -794,7 +805,9 @@ export default function App() {
       {recoveryOpen && <Suspense fallback={<p className="stage-message" role="status">正在载入森林恢复研究台…</p>}>
         <RecoveryWorkspace view={boardView.recovery!} map={data?.map} update={next=>setBoardView(v=>({...v,recovery:next}))}
           onMonitor={openMonitoring} onAssess={()=>assessFromDashboard(selectedId,year)} onClimate={()=>openData('methods',true)}
+          canLeaveMeeting={canLeaveMeeting} onUnsaved={setUnsavedMeeting}
           onExit={(view,study)=>{
+            if(!canLeaveMeeting())return
             lastForest.current=boardView.recovery
             window.history.pushState(null,'')
             if(yearsOpen){ecology.setScope('basin');ecology.setBbox('');ecology.setStationIds('');ecology.setRegion('')}

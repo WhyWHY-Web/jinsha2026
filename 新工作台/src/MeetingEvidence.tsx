@@ -59,7 +59,7 @@ export default function MeetingEvidence({cx,batch,ledger,edit,mobileMap}:{mobile
   const compare=(ids:string[])=>change({compareCells:ids.length?ids:undefined})
   const [full,toggle]=useState(false)
   if(!c)return <section className="rg-empty rg-surface" aria-live="polite">
-    <h3>当前筛选下没有林格</h3>
+    <h3>{cx.view.filter.search?'当前范围内没有匹配「'+cx.view.filter.search+'」的林格':'当前状态下没有林格'}</h3>
     <button onClick={()=>change({cell:undefined,filter:batch.view.filter})}>显示本次全部 {batch.visible.length} 格</button>
   </section>
   const cells=[c,...extra.flatMap(id=>visible.filter(t=>t.id===id&&id!==c.id))].slice(0,4)

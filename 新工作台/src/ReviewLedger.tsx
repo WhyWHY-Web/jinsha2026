@@ -1,12 +1,12 @@
-import {useRef,useState} from 'react'
+import {useEffect,useRef,useState} from 'react'
 import {Download} from 'lucide-react'
 import {matchingControls} from '../server/recovery-review.ts'
 import {statusNames} from '../server/recovery-common.ts'
 import type {Context} from './recovery-data.ts'
-import {checkIssue,evidenceLabel,followUp,ledgerXlsx,reviseTask,type LedgerState,type LedgerTask,type SceneCheck} from './review-ledger.ts'
+import {checkIssue,evidenceLabel,followUp,reviseTask,type LedgerState,type LedgerTask,type SceneCheck} from './review-ledger.ts'
 import './review-ledger.css'
 
-type Props={cx:Context;state:LedgerState;onChange:(s:LedgerState)=>void;disabled?:boolean}
+type Props={cx:Context;state:LedgerState;onChange:(s:LedgerState)=>void;onPending?:(cell?:string)=>void;disabled?:boolean}
 type Draft={task:LedgerTask;reviewer:string;opinion:string}
 
 function SceneFields({check,edit}:{check:SceneCheck;edit:(patch:Partial<SceneCheck>)=>void}){
@@ -36,15 +36,17 @@ function SceneFields({check,edit}:{check:SceneCheck;edit:(patch:Partial<SceneChe
   </div>
 }
 
-export default function ReviewLedger({cx,state,onChange,disabled=false}:Props){
+export default function ReviewLedger({cx,state,onChange,onPending,disabled=false}:Props){
   const start=useRef<HTMLElement>(null)
   const [drafts,setDrafts]=useState<Record<string,Draft>>({})
-  const [windowStep,setStep]=useState(0)
   const [notice,setNotice]=useState({id:'',text:'',error:false})
   const ids=new Set(cx.visible.map(c=>c.id))
   const visible=state.tasks.filter(t=>ids.has(t.cellId))
   const saved=visible.find(t=>t.cellId===cx.selected?.id)??visible[0]
+  const [exporting,setExporting]=useState(false),[exportError,warn]=useState('')
   const pending=Object.keys(drafts).length
+  const pendingCell=state.tasks.find(t=>drafts[t.key])?.cellId
+  useEffect(()=>onPending?.(pendingCell),[onPending,pendingCell])
   const done=state.tasks.filter(t=>t.stage==='通过').length
   const checks=state.tasks.flatMap(t=>t.checks)
   const count=checks.filter(c=>!checkIssue(c)).length
@@ -52,16 +54,23 @@ export default function ReviewLedger({cx,state,onChange,disabled=false}:Props){
   const header=<div className="rl-row">
     <h3>会审台账</h3>
     <span>复核通过 {done}/{state.tasks.length} 格{checks.length?' · 逐期补查 '+count+'/'+checks.length+' 项':''}</span>
-    <button type="button" disabled={!state.tasks.length||!!pending} onClick={download}><Download/>整批台账 XLSX · {state.tasks.length} 格</button>
+    <button type="button" disabled={!state.tasks.length||!!pending||exporting} onClick={download}><Download/>
+      {exporting?'正在生成表格…':'整批台账 XLSX · '+state.tasks.length+' 格'}</button>
+    {exportError&&<span role="alert">{exportError}</span>}
   </div>
-  function download(){
-    const data=ledgerXlsx(cx,state)
-    const url=URL.createObjectURL(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}))
-    const a=document.createElement('a')
-    a.href=url
-    a.download='会审台账-'+cx.info.runId.slice(0,10)+'.xlsx'
-    a.click()
-    setTimeout(()=>URL.revokeObjectURL(url),5000)
+  async function download(){
+    setExporting(true);warn('')
+    try{
+      const {ledgerXlsx}=await import('./ledger-workbook.ts')
+      const data=ledgerXlsx(cx,state)
+      const url=URL.createObjectURL(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}))
+      const a=document.createElement('a')
+      a.href=url
+      a.download='会审台账-'+cx.info.runId.slice(0,10)+'.xlsx'
+      a.click()
+      setTimeout(()=>URL.revokeObjectURL(url),5000)
+    }catch{warn('会审台账生成失败，请核对资料和网络后重试。')}
+    finally{setExporting(false)}
   }
   if(!saved||!c)return <section className="review-ledger">{header}<p>当前筛选下没有任务。选择持续下降林格查看。</p></section>
   const key=saved.key
@@ -71,7 +80,12 @@ export default function ReviewLedger({cx,state,onChange,disabled=false}:Props){
   const readOnly=disabled||t.stage==='通过'||t.stage==='待复核'
   const periods=followUp(cx,c)
   const comparison=matchingControls(c,cx.rows)[0]
-  const check=t.checks.find(item=>item.step===windowStep)??t.checks[0]
+  const step=cx.info.frames[cx.frame].step
+  const check=t.checks.find(item=>item.step===step)??t.checks[0]
+  function locate(step:number,cell=t.cellId){
+    const frame=cx.info.frames.findIndex(p=>p.step===step)
+    if(frame>=0)cx.change({frame,cell})
+  }
   const latest=t.decisions.at(-1)
   function edit(patch:Partial<Draft>){
     setNotice({id:'',text:'',error:false})
@@ -111,7 +125,7 @@ export default function ReviewLedger({cx,state,onChange,disabled=false}:Props){
     </div>
     {check?<div className="rl-gap">
       <div className="rl-row" role="group" aria-label="按随访期补查">
-        {t.checks.map(p=><button key={p.step} type="button" aria-pressed={p.step===check.step} onClick={()=>setStep(p.step)}>
+        {t.checks.map(p=><button key={p.step} type="button" aria-pressed={p.step===check.step} onClick={()=>locate(p.step)}>
           第 {p.step} 期 · {checkIssue(p)?'待补':'已填'}
         </button>)}
       </div>
@@ -168,7 +182,7 @@ export default function ReviewLedger({cx,state,onChange,disabled=false}:Props){
     {check&&<div className="rl-row">
       <span>同期补查 · 第 {check.step} 期</span>
       {visible.filter(row=>row.checks.some(p=>p.step===check.step)).map(row=>
-        <button type="button" key={row.key} aria-pressed={row.cellId===c.id} onClick={()=>{setStep(check.step);pick(row.cellId)}}>{row.cellId}</button>)}
+        <button type="button" key={row.key} aria-pressed={row.cellId===c.id} onClick={()=>{locate(check.step,row.cellId);start.current?.scrollIntoView({block:'start'})}}>{row.cellId}</button>)}
     </div>}
     <div className="rl-list" tabIndex={0}>
       <table>

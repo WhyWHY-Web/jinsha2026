@@ -86,6 +86,8 @@ export function readStudyView(q:URLSearchParams):StudyView{
   if(q.has('gridVersion'))state.linkVersion=q.get('gridVersion')!
   if(cell&&/^R\d\dC\d\d$/.test(cell))state.cell=cell
   else if(cell)state.warning='链接格号无效，请核对原始证据。'
+  const comparisons=[...new Set(q.get('gridCompare')?.split(',').filter(id=>id!==state.cell&&/^R\d\dC\d\d$/.test(id)))]
+  if(comparisons.length)state.compareCells=comparisons.slice(0,3)
   if(review&&/^[a-zA-Z0-9_-]{1,48}$/.test(review))state.review=review
   if(frame&&/^\d{1,3}$/.test(frame))state.frame=+frame
   else if(frame)state.warning='链接期次无效，请核对原始证据。'
@@ -110,7 +112,7 @@ export function readStudyView(q:URLSearchParams):StudyView{
 }
 export function writeStudyView(q:URLSearchParams,v:StudyView|undefined){
   q.delete('patrol')
-  for(const key of ['gridVersion','mode','pane','layer','matrix','block','runId','frame','cell','review','sort','desc','groupA','groupB','rainMonth','rainGauge','eventSet',...timeKeys,
+  for(const key of ['gridVersion','mode','pane','layer','matrix','block','runId','frame','cell','gridCompare','review','sort','desc','groupA','groupB','rainMonth','rainGauge','eventSet',...timeKeys,
     ...[...filterKeys,'zoom','panX','panY'].map(k=>'grid_'+k)])q.delete(key)
   if(!v)return
   q.set('mode','recovery')
@@ -119,6 +121,7 @@ export function writeStudyView(q:URLSearchParams,v:StudyView|undefined){
   if(v.layer!=='delta')q.set('layer',v.layer)
   if(v.metric&&v.metric!=='support')q.set('matrix',v.metric)
   if(v.block!=null)q.set('block',String(v.block))
+  if(v.compareCells?.length)q.set('gridCompare',v.compareCells.join(','))
   if(v.desc)q.set('desc','1')
   for(const key of ['runId','frame','cell','sort','groupA','groupB','review','rainMonth','rainGauge','eventSet',...timeKeys] as const)
     if(v[key]!=null)q.set(key,String(v[key]))

@@ -188,6 +188,9 @@ async function route(url, method, body, signal) {
     const data = await dashboard()
     return json({...data,map:replaceMapPaths(data.map)})
   }
+  // Live snapshots are deliberately excluded from the offline cache. Allow the
+  // normal retry handlers to re-check them when the connection returns.
+  if(key.startsWith('live/')&&navigator.onLine===false)return error('网络已断开，暂时无法核对最新资料。',503)
   if(key==='live/status') {
     return json(await publicStatus())
   }

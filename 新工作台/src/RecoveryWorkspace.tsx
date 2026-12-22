@@ -1,7 +1,7 @@
 import {Component,lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react'
 import {BookOpen,CalendarRange,ChartNoAxesCombined,Check,ChevronDown,ChevronRight,CircleHelp,ClipboardCheck,Download,GripVertical,Layers,MapPin,MapPinned,PanelTop,RotateCcw,Settings2,SlidersHorizontal,Sparkles,Trees,X} from 'lucide-react'
 import {faces,filterQuery,forestNames,qaNames,rainRules,selectCells,statusNames,summarize} from '../server/recovery-common.ts'
-import {firstEvidenceCell} from './recovery-entry.ts'
+import {defaultMeeting,evidenceFrame,firstEvidenceCell} from './recovery-entry.ts'
 import {windowLabel} from '../server/study-window.ts'
 import type {Catalog,Filter,RunInfo,StudySpec} from '../server/recovery-types.ts'
 import {meetingView,newStudy,type ChangeView,type StudyView} from './recovery-view.ts'
@@ -19,6 +19,7 @@ const Reviews=lazy(()=>import('./FieldReview'))
 const Report=lazy(()=>import('./RecoveryReport'))
 
 type Props={view:StudyView;update:(next:StudyView)=>void;map?:MapConfig
+  canLeaveMeeting:()=>boolean;onUnsaved:(message:string)=>void
   onExit:(view:'study'|'map'|'charts',study?:'overview'|'test')=>void
   onAssess:()=>void;onMonitor:()=>void;onClimate:()=>void
   onData:(tab:'algorithms'|'sources')=>void;onAssistant:()=>void}
@@ -142,7 +143,7 @@ function StudyCounts({cx}:{cx:Context}){
   </>
 }
 
-export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant,onAssess,onMonitor,onClimate,map}:Props){
+export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant,onAssess,onMonitor,onClimate,map,canLeaveMeeting,onUnsaved}:Props){
   const years=view.page==='years'
   const meeting=view.page==='meeting'
   const [revision,refresh]=useState(0)
@@ -151,30 +152,30 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
   const retry=()=>refresh(n=>n+1)
   const catalogResponse=useRecovery<Catalog>('/api/recovery/catalog',undefined,revision)
   const catalog=catalogResponse.value
-  const example=catalog?.primary.find(p=>p.area==='shigu'&&p.start==='2021-11'&&p.end==='2022-01')
+  const example=catalog&&defaultMeeting(catalog)
   const id=years?undefined:view.runId??(meeting?example?.runId:undefined)??catalog?.areas[0]?.defaultRun
   const infoResponse=useRecovery<RunInfo>(id?root(id):null,id,revision)
   const info=infoResponse.value
-  const listResponse=useRecovery<GridList>(id&&view.runId?root(id)+'/cells?limit=500':info?root(info.runId)+'/cells?limit=500':null,id,revision)
+  const listResponse=useRecovery<GridList>(id?root(id)+'/cells?limit=500':null,id,revision)
   const rows=listResponse.value?.cells
   const visible=useMemo(()=>rows?selectCells(rows,view.filter):[],[rows,view.filter])
   const totals=useMemo(()=>summarize(visible),[visible])
   const selected=useMemo(()=>visible.find(c=>c.id===view.cell)??firstEvidenceCell(visible),[visible,view.cell])
-  const firstStep=selected?.confirm??selected?.lastValid??selected?.followed
-  const initialFrame=meeting?(firstStep?info?.frames.findIndex(p=>p.step===firstStep):-1):info?.frames.map(p=>p.phase).lastIndexOf('event')
-  const frame=info?Math.max(0,Math.min(info.frames.length-1,view.frame??(initialFrame!=null&&initialFrame>=0?initialFrame:info.frames.length-1))):0
+  const frame=info?Math.max(0,Math.min(info.frames.length-1,view.frame??(meeting?evidenceFrame(info,selected):info.frames.map(p=>p.phase).lastIndexOf('event')))):0
   const meta=catalog?.areas.find(a=>a.area===info?.spec.area)
   const stale=catalog&&info&&(meta?.version!==info.spec.version||catalog.algorithm!==info.algorithm||
     rows&&rows.length!==info.totals.included)
   const error=catalogResponse.error??infoResponse.error??listResponse.error??(stale?{message:'研究清单或分片已变更，请重新选择主试验。',status:409}:undefined)
   const loaded=!!(catalog&&meta&&info&&rows&&!error)
-  function remember(){
+  const returnToMeeting=!meeting&&view.runId&&window.history.state?.meetingReturn===view.runId
+  function remember(destination?:StudyView['page']){
     window.history.replaceState({...window.history.state,forestScroll:scroller.current?.scrollTop??0,
       forestFocus:document.activeElement?.getAttribute('data-return')},'')
-    window.history.pushState({forestChild:true},'')
+    window.history.pushState({forestChild:true,meetingReturn:meeting&&destination&&destination!=='meeting'?id:undefined},'')
   }
   const change:ChangeView=(patch,push=false)=>{
-    if(push)remember()
+    if(meeting&&patch.page&&patch.page!=='meeting'&&!canLeaveMeeting())return
+    if(push)remember(patch.page)
     update({...view,...(patch.filter||patch.runId?{block:undefined,compareCells:undefined,linkVersion:undefined}:
       patch.cell?{compareCells:view.compareCells?.filter(id=>id!==patch.cell)}:{}),
       ...(patch.runId&&patch.runId!==view.runId?{rainMonth:undefined,rainGauge:undefined,version:undefined}:{}),...patch})
@@ -223,9 +224,10 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
   }
   const destination=useRef<HTMLDetailsElement>(null)
   const jump=(page:StudyView['page'])=>{
+    if(page==='meeting'&&returnToMeeting){window.history.back();return}
     if(page==='meeting'&&!meeting){
       if(view.runId&&!window.confirm('从'+(years?'站点资料核查':filterLabel(view.filter))+'进入同一事件的持续下降林格会审。返回可恢复原筛选。'))return
-      change({...meetingView(view.runId),frame:view.frame,review:undefined,zoom:undefined,panX:undefined,panY:undefined},true)
+      change({...meetingView(view.runId),frame:!info||info.frames[frame]?.step?view.frame:undefined,review:undefined,zoom:undefined,panX:undefined,panY:undefined},true)
     }
     else if(page==='years'&&!years&&meta)change({page,trendStation:view.trendStation??meta.area},true)
     else if(page!==view.page)change({page,review:undefined},true)
@@ -268,7 +270,7 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
           <StudyCounts cx={context}/>
         </>}
         <Suspense fallback={<Feedback retry={retry}/>}>
-          {meeting?<Meeting key={id} cx={context} navigation={navigation}/>:view.page==='map'?<>
+          {meeting?<Meeting key={id} cx={context} navigation={navigation} onUnsaved={onUnsaved}/>:view.page==='map'?<>
             {rows!.length>0?<Split cx={context}/>:<section className="rg-empty">该掩膜没有可纳入的林格，请切换试验。</section>}
             <GridTable cx={context}/>
           </>:view.page==='reviews'?<Reviews key={info!.runId} cx={context}/>:view.page==='report'?<Report cx={context} onData={onData}/>:
@@ -280,6 +282,7 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
     <footer className="rg-foot">
       <span><Check/>{windowLabel} 年</span><span>{catalog?.mode==='snapshot'?'公开只读快照':catalog?.canReview?'本机研究服务':'只读研究服务'}</span>
       {across?<span>跨区对照 · P20 · NDVI 主试验</span>:meta&&<span>{meta.name} · {meta.periods} 期 · {meta.months} 个月</span>}
+      {returnToMeeting&&<button className="rg-resume" onClick={()=>window.history.back()}>返回会审{view.cell&&' · '+view.cell}</button>}
       {!across&&info&&<button onClick={()=>jump('report')} title={info.runId}><Download/>运行 {info.runId.slice(0,10)}</button>}
       <button onClick={onAssistant}><Sparkles/>核对证据</button>
     </footer>

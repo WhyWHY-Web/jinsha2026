@@ -6,7 +6,7 @@ import {checkClaims,canIssue,claimInputError,decisions,demoDraft,initialClaims,r
   type ClaimRow,type ClaimState,type Decision} from './claim-review.ts'
 import './claim-review.css'
 
-type Props={cx:Context;state:ClaimState;onChange:(state:ClaimState)=>void}
+type Props={cx:Context;state:ClaimState;onChange:(state:ClaimState)=>void;onPending?:(message:string)=>void}
 
 function EvidenceList({cx,row,revised=false}:{cx:Context;row:ClaimRow;revised?:boolean}){
   const {spec,frames,totals}=cx.info
@@ -37,14 +37,14 @@ function EvidenceList({cx,row,revised=false}:{cx:Context;row:ClaimRow;revised?:b
   </section>
 }
 
-function RulingForm({cx,row,reviewer,save}:{cx:Context;row:ClaimRow;reviewer:string;save:(row:ClaimRow)=>void}){
+function RulingForm({cx,row,reviewer,save,edit,discard}:{cx:Context;row:ClaimRow;reviewer:string;save:(row:ClaimRow)=>void;edit:()=>void;discard?:()=>void}){
   const [name,setName]=useState(row.reviewer||reviewer)
   const [decision,setDecision]=useState<Decision>(row.decision)
   const [reason,setReason]=useState(row.reason)
   const [replacement,setReplacement]=useState(row.replacement||row.suggestion)
   const revised=decision==='修改'?checkClaims(cx,replacement):[]
   const issue=decision==='修改'&&(!revised.length||revised.some(p=>p.verdict!=='支持'))
-  return <form onSubmit={e=>{
+  return <form onChange={edit} onSubmit={e=>{
     e.preventDefault()
     save({...row,decision,reason:reason.trim(),reviewer:name.trim(),replacement:decision==='修改'?replacement.trim():'',decidedAt:new Date().toISOString()})
   }}>
@@ -60,11 +60,14 @@ function RulingForm({cx,row,reviewer,save}:{cx:Context;row:ClaimRow;reviewer:str
     {issue&&<small>改稿仍需核对，保存后仅可导出待审稿。{revised.find(p=>p.gaps.length)?.gaps.join(' ')}</small>}
     <label>裁决理由<textarea required maxLength={300} rows={2} value={reason} placeholder="核对了哪些记录，还缺什么？" onChange={e=>setReason(e.target.value)}/></label>
     <button className="claim-action" disabled={!name.trim()||!reason.trim()||decision==='待审'||decision==='修改'&&!replacement.trim()}>保存意见</button>
+    {discard&&<button type="button" onClick={discard}>放弃本句更改</button>}
     {row.decidedAt&&<small>{row.reviewer} · {row.decision} · {new Date(row.decidedAt).toLocaleString('zh-CN')}</small>}
   </form>
 }
 
-export default function ClaimReview({cx,state,onChange}:Props){
+export default function ClaimReview({cx,state,onChange,onPending}:Props){
+  const [dirty,setDirty]=useState(false)
+  const [revision,reset]=useState(0)
   const [index,setIndex]=useState(0)
   const [pending,setPending]=useState(false)
   const [cloud,setCloud]=useState(false)
@@ -77,6 +80,8 @@ export default function ClaimReview({cx,state,onChange}:Props){
   useLayoutEffect(()=>{latest.current={state,onChange}},[state,onChange])
   const {draft,rows,meta}=state
   const selected=rows[index]??rows[0]
+  const message=dirty?'第 '+selected.sentence+' 句的复核意见尚未保存':pending?'逐句核查仍在进行':''
+  useEffect(()=>onPending?.(message),[message,onPending])
   const service=cx.catalog.mode==='service'&&document.documentElement.dataset.jinshaMode!=='public'
   useEffect(()=>{
     const controller=new AbortController()
@@ -90,6 +95,7 @@ export default function ClaimReview({cx,state,onChange}:Props){
     <button onClick={()=>onChange(initialClaims(cx))}>按当前范围重建</button>
   </section>
   function edit(text:string){
+    if(rows.some(r=>r.decidedAt)&&!window.confirm('更改原文将清除这一版已保存的人工意见，是否继续？'))return
     setIndex(0);setNotice(rows.length?'原文已改，请重新核查。':'')
     onChange({...state,version:state.version+(rows.length?1:0),draft:text,checkedAt:'',rows:[],meta:rulesOnly})
   }
@@ -119,6 +125,7 @@ export default function ClaimReview({cx,state,onChange}:Props){
     setPending(false)
   }
   function save(row:ClaimRow){
+    setDirty(false)
     const updated=rows.map(r=>r===selected?row:r)
     onChange({...state,rows:updated,reviewer:row.reviewer})
     const next=updated.findIndex(r=>r.decision==='待审')
@@ -134,22 +141,24 @@ export default function ClaimReview({cx,state,onChange}:Props){
     </div>
     <div className="claim-grid">
       <section>
-        <label>待审原文 {draft===demoDraft&&<small>· 方案第 6 页构造示例</small>}
-          <textarea rows={5} maxLength={600} value={draft} disabled={pending} placeholder="粘贴一段脱敏初稿" onChange={e=>edit(e.target.value)}/>
+        <label>待审原文 {draft===demoDraft&&<small>· 模拟初稿，含待核实表述</small>}
+          <textarea rows={5} maxLength={600} value={draft} disabled={pending||dirty} placeholder="粘贴一段脱敏初稿" onChange={e=>edit(e.target.value)}/>
         </label>
         <small>每次最多 600 字。改动原文将清除当前意见。</small>
         {available&&<label className="claim-consent"><input type="checkbox" disabled={pending} checked={cloud} onChange={e=>setCloud(e.target.checked)}/>将本段脱敏文本发送给智谱辅助分类</label>}
-        <button type="button" className="claim-action" onClick={run} disabled={pending}>逐句核查</button>
-        <p role="status">{notice||meta.notice}</p>
+        <button type="button" className="claim-action" onClick={run} disabled={pending||dirty}>逐句核查</button>
+        <p role="status">{dirty?message+'，请先保存或放弃更改。':notice||meta.notice}</p>
         {!!meta.calls&&<small>{meta.model} · {meta.calls} 次 · {meta.elapsedMs} ms · {meta.tokens??'未知'} tokens · 实付待对账</small>}
         <div className="claim-parts">
-          {rows.map((row,i)=><button type="button" key={row.start} aria-pressed={selected===row} onClick={()=>setIndex(i)}>
+          {rows.map((row,i)=><button type="button" key={row.start} disabled={dirty&&selected!==row} aria-pressed={selected===row} onClick={()=>setIndex(i)}>
             <span>第 {row.sentence} 句 · {row.verdict} · {row.decision}</span>{row.text}
           </button>)}
         </div>
       </section>
       {selected?<><EvidenceList key={state.version+'-'+selected.start} cx={cx} row={selected}/>
-        <fieldset disabled={pending}><RulingForm key={state.version+'-'+selected.start+'-'+selected.decidedAt} cx={cx} row={selected} reviewer={state.reviewer} save={save}/></fieldset></>
+        <fieldset disabled={pending}><RulingForm key={state.version+'-'+selected.start+'-'+selected.decidedAt+'-'+revision}
+          cx={cx} row={selected} reviewer={state.reviewer} save={save} edit={()=>setDirty(true)}
+          discard={dirty?()=>{setDirty(false);reset(v=>v+1)}:undefined}/></fieldset></>
         :<section className="claim-facts">
           <h4>核查范围</h4>
           <p>在 {cx.info.totals.judged} 个事件可判林格中，本次复核 {cx.visible.length} 格。其中 {cx.visible.filter(c=>c.confirm!==null).length} 格首次达线，{cx.visible.filter(c=>c.status==='unknown').length} 格随访缺测未定。</p>

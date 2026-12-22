@@ -3,7 +3,7 @@ const scope=self.registration.scope
 const prefix='jinsha-ui:'+scope+':'
 const name=prefix+site.version
 const pending=new Map()
-let warming
+let warming,preparingMap=false
 const stamp=new URL('evidence-ready',scope).href
 let failure=''
 async function status(){
@@ -108,7 +108,15 @@ self.addEventListener('message',event=>{
     }
   }
   if(event.data==='jinsha-warm'||event.data==='jinsha-warm-map'){
-    warming??=warm(event.data==='jinsha-warm-map').then(notifyStatus,notifyStatus).finally(()=>{warming=undefined})
+    const withMap=event.data==='jinsha-warm-map'
+    // A switch from 3G can arrive while core files are still in flight.
+    if(!warming||withMap&&!preparingMap){
+      preparingMap=withMap
+      const job=Promise.resolve(warming).then(()=>warm(withMap)).then(notifyStatus,notifyStatus).finally(()=>{
+        if(warming===job)warming=undefined
+      })
+      warming=job
+    }
     event.waitUntil(warming)
   }
 })
