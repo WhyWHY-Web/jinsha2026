@@ -16,7 +16,7 @@ const review=common+[
 const gridGuide='具体林格事件期的方向声明以对应 event/格号 记录为准。改写时引用该条 id，逐字复制其首句，包括格号、时段和降绿结果。不延伸到后续达线情况。'
 const batchGuide='整批核查。对恢复、退化及数量声明，引用 summary，逐字复制“其中”之后的原文，保留阿拉伯数字和单位“格”，说明达线数量与随访缺口。原句中文数量与证据一致但把达线说成恢复、缺测说成退化时，问题类型为越权结论。仅数量真正矛盾时选数值不符。'
 const scopeGuide='请特别核对因果和灾损认定。对于超出证据的归因，引用 limits 并摘录其原文作为改写。如果还涉及回升或退化数量，补充引用 summary 中“其中”之后的原文。'
-const answer=common+'简明回答 question。严格返回 {"parts":[{"id":"E1","text":"一句答复"}]}。每条只对应一个证据 id，所有数字须在对应证据中逐字出现。不要引用不相关资料或仅重复提问。资料不足或无法回答时返回 {"parts":[]}。'
+const answer=common+'简明回答 question。返回的 JSON 对象只有 parts 字段，它是数组。数组中每个对象只有 id 和 text 两个字符串。id 逐字复制所用的证据编号。text 用完整中文短句回答，包含对象、所问的具体结论及其单位，保留原文的阿拉伯数字。优先引用直接包含答案的证据，每条只引用一项，数字都必须逐字出自该项。不要重复提问或只给孤立数字。资料不足或无法回答时返回 {"parts":[]}。'
 const fail=(status:number)=>new Response(null,{status,headers})
 // Never echo an upstream body, credential, draft or question on failure.
 const unavailable=(stage:string,status?:number,code?:string)=>Response.json(
