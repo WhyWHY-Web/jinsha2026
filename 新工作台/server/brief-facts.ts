@@ -17,8 +17,10 @@ export function periodCounts(cells:ResultCell[],frames:Frame[],index:number){
 }
 export function chineseNumber(n:string){
   if(/^\d+$/.test(n))return Number(n)
+  const value=n.replaceAll('两','二')
+  if(!/^(?:[零一二三四五六七八九]|[一二三四五六七八九]?十[一二三四五六七八九]?|[一二三四五六七八九]百(?:零[一二三四五六七八九]|[一二三四五六七八九]十[一二三四五六七八九]?)?)$/.test(value))return NaN
   let total=0,digit=0
-  for(const c of n.replaceAll('两','二')){
+  for(const c of value){
     if(c==='十'||c==='百'){total+=(digit||1)*(c==='十'?10:100);digit=0}
     else digit='零一二三四五六七八九'.indexOf(c)
   }

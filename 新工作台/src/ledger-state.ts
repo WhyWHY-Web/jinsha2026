@@ -49,4 +49,3 @@ export function taskLabel(s:LedgerState,cellId:string){
   const t=s.tasks.find(task=>task.cellId===cellId)
   return t?[t.owner.trim()||t.job,t.stage==='草稿'&&!t.owner.trim()?'待领取':t.stage,t.due].filter(Boolean).join(' · '):'未列入本次会审'
 }
-

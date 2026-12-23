@@ -1,4 +1,5 @@
 import {checkForest} from './check_forest_browser.mjs'
+import {checkBriefOffline} from './check_brief_offline_browser.mjs'
 import {checkWorkbench} from './check_workbench_browser.mjs'
 import {mint} from '../src/study-charts.ts'
 import {checkRecovery} from './check_recovery_browser.mjs'
@@ -152,6 +153,7 @@ try {
   browser=await chromium.launch({headless:true,...(process.env.JINSHA_CHROME?{executablePath:process.env.JINSHA_CHROME}:{}),
     args:['--no-proxy-server','--use-angle=swiftshader','--disable-accelerated-2d-canvas','--enable-webgl','--ignore-gpu-blocklist']})
   await checkForest(browser,report.origin,output,offline=>{originOffline=offline})
+  await checkBriefOffline(browser,report.origin,output,offline=>{originOffline=offline})
   const context=await browser.newContext({viewport:{width:1424,height:900},acceptDownloads:true})
   await context.route('https://**/*',route=>route.abort())
   const attach=target=>{target.setDefaultTimeout(25000);target.on('pageerror',error=>report.errors.push(error.stack ?? error.message));return target}

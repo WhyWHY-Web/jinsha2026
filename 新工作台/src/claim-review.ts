@@ -159,6 +159,8 @@ function legacyCheckPart(cx:Context,part:ReturnType<typeof splitDraft>[number],o
 
 function checkPart(cx:Context,part:ReturnType<typeof splitDraft>[number],outside:boolean,hint?:ClaimKind):ClaimRow{
   const old=legacyCheckPart(cx,part,outside,hint)
+  if([...part.text.matchAll(/([零一二两三四五六七八九十百]+)\s*(?=个?林?格|处|期)/g)].some(m=>!Number.isFinite(chineseNumber(m[1]))))
+    return {...old,verdict:'范围不明',gaps:['中文数量或期次写法不明确，请核对原文。'],suggestion:''}
   const {info,visible}=cx,{spec,frames}=info
   const codes=[...new Set(part.text.toUpperCase().match(/R\d+C\d+/g))]
   const source=codes.length?visible.filter(c=>codes.includes(c.id)):visible

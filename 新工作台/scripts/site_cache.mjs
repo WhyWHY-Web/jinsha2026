@@ -160,15 +160,17 @@ export async function buildSiteCache(output,boot) {
   const contours=[]
   for(const name of (await readdir(join(output,'assets'))).sort()){
     if(/\.(?:js|mjs|css)$/.test(name))files.add('assets/'+name)
+    if(/^(?:2019-03-29|2021-03-28|2022-03-28|2025-03-27)-.+\.webp$/.test(name))files.add('assets/'+name)
     if(/^contours-[a-z]+-.+\.json$/.test(name))contours.push('assets/'+name)
   }
   for(const path of contours)if(path.startsWith('assets/contours-'+meeting.area+'-'))files.add(path)
-  const warm=Array.from(files).filter(path=>!/(?:jspdf|html2canvas|maplibre|\.worker[-.])/i.test(path))
+  const warm=Array.from(files).filter(path=>!/(?:html2canvas|maplibre|\.worker[-.])/i.test(path))
   evidence.required=warm.filter(path=>path==='index.html'||path===boot||/^assets\/.*\.(js|css)$/.test(path)||
+    /^assets\/(?:2019-03-29|2021-03-28|2022-03-28|2025-03-27)-.+\.webp$/.test(path)||
     path==='snapshot/api/dashboard.json'||path==='snapshot/api/agent-sources.json'||path==='snapshot/source/stations.json'||
     path.startsWith('snapshot/recovery/')&&!path.endsWith('/validation.json')&&!path.includes('holdouts')&&
       (path.startsWith('snapshot/recovery/'+meeting.area+'/')||evidence.results.includes(path)))
-  // Fetch shared map backgrounds, PDF code and small previews only on fast
+  // Fetch shared map backgrounds and small previews only on fast
   // connections after the main views. This does not start WebGL.
   const renderer=Array.from(files).filter(path=>/maplibre|jspdf|html2canvas/i.test(path))
   renderer.push('snapshot/map/river-network.geojson','snapshot/map/expanded-rivers.geojson','assets/source/blue-marble.webp')
