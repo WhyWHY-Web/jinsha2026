@@ -4,8 +4,55 @@ import type {Context} from './recovery-data.ts'
 import {canIssue,initialClaims,reviewedText} from './claim-review.ts'
 import {claimPromptVersion} from '../server/claim-analysis.ts'
 import type {Filter} from '../server/recovery-types.ts'
-import {ledgerReady} from './review-ledger.ts'
+import {ledgerReady,type LedgerTask,type SceneCheck} from './review-ledger.ts'
 import {archives,canReplace,ready,startMeeting,verifyHandoff,type MeetingState} from './meeting-state.ts'
+
+function filledCheck(check:SceneCheck){
+  return check.result!=='待查'||Boolean(check.scene||check.date||check.coverage||check.quality||check.reason)
+}
+
+function TaskNotes({task}:{task:Omit<LedgerTask,'history'>}){
+  return <div className="mt-share-notes">
+    <strong>{task.cellId} · v{task.revision} · {task.stage}</strong>
+    <p>经办 {task.owner||'未领取'}{task.due?' · 期限 '+task.due:''}</p>
+    {task.source&&<p>来源与范围 · {task.source}</p>}
+    {task.note&&<p>整格说明 · {task.note}</p>}
+    {task.checks.filter(filledCheck).map(c=><p key={c.step}>第 {c.step} 期 · {c.result} ·
+      {[c.scene,c.date,c.coverage&&c.coverage+'%',c.quality,c.reason].filter(Boolean).join(' · ')}</p>)}
+    {task.decisions.map(d=><p key={d.revision}>独立复核 {d.reviewer} · v{d.revision} · {d.verdict} · {d.opinion}</p>)}
+  </div>
+}
+
+function SharePreview({state,cx,viewingFilter,history=false}:{state:MeetingState;cx:Context;viewingFilter?:Filter;history?:boolean}){
+  const [expanded,setExpanded]=useState(false)
+  const {signer,recipient,claims,ledger}=state
+  const notes=ledger.tasks.filter(t=>t.revision||t.owner||t.due||t.source||t.note||t.checks.some(filledCheck))
+  return <details className="mt-share-preview" onToggle={e=>setExpanded(e.currentTarget.open)}>
+    <summary>{history?'核对归档版共享范围':'导出前核对共享范围与脱敏'} · V{state.revision}</summary>
+    {expanded&&<div className="mt-share-notes">
+      <p>完整交接包含本批 {cx.visible.length} 格及研究格空间信息。当前清单筛选 <code>{JSON.stringify(viewingFilter??cx.view.filter)}</code> 只用于记录查看范围。</p>
+      <p>下面是本版随包共享的原文、人工记录与模型请求原句。请检查姓名、联系方式、敏感位置及未获许可的材料。请在导出前整理可共享的版本。</p>
+      <p>负责人 {signer||'未填'} · 接收人 {recipient||'未填'}</p>
+      <h3>审稿原文与人工记录</h3>
+      {claims.reviewer&&<p>最近使用的复核人代号 · {claims.reviewer}</p>}
+      <p>{claims.draft||'尚未录入原文。'}</p>
+      {claims.rows.filter(r=>r.decidedAt||r.finding).map(r=><div key={r.start}>
+        <p>{r.text} · {r.decision}{r.reviewer?' · '+r.reviewer:''}{r.reason?' · '+r.reason:''}</p>
+        {r.replacement&&<p>人工修订 · {r.replacement}</p>}
+        {r.finding&&<p>模型改写 · {r.finding.rewrite}</p>}
+      </div>)}
+      {!!claims.attempts?.length&&<details><summary>模型请求记录 · {claims.attempts.length} 次</summary>
+        {claims.attempts.map((a,i)=><p key={i}>原文 V{a.draftVersion??claims.version} · {a.status} · {a.quote??'该旧记录未保存发送原句'}</p>)}
+      </details>}
+      <h3>会审任务及历史</h3>
+      {notes.length===0?<p>尚无经办或独立复核记录。</p>:notes.map(t=><details key={t.key}>
+        <summary>{t.cellId} · {t.owner||'未领取'} · {t.stage}</summary>
+        <TaskNotes task={t}/>
+        {t.history?.slice().reverse().map(old=><TaskNotes key={old.revision} task={old}/>)}
+      </details>)}
+    </div>}
+  </details>
+}
 
 export default function Delivery({cx,state,update,locked,pending,resume,viewingFilter}:{
   cx:Context;state:MeetingState;update:(s:MeetingState,archive?:boolean)=>Promise<boolean>
@@ -65,6 +112,7 @@ export default function Delivery({cx,state,update,locked,pending,resume,viewingF
     </div>
     {legacy&&<p>历史意见按旧规则验证并保留；另起修订版后才能按当前规则新签发。</p>}
     <small>{ledgerReady(ledger)?'任务已通过':'待完成任务和独立复核'} · {canIssue(cx,claims)?'人工逐句意见齐全':'尚有待审或需补证的原句'}。本机保存，签发记录不能替代本人签字。</small>
+    <SharePreview state={state} cx={cx} viewingFilter={viewingFilter}/>
     <div className="mt-row">
       <button disabled={busy||!!pending} onClick={()=>void save(false)}><FileText/>一页简报 PDF</button>
       <button disabled={busy||!!pending} className="rg-primary" onClick={()=>void save(true)}><Download/>下载{issued?'签发版':'待审稿'}交接包</button>
@@ -84,20 +132,18 @@ export default function Delivery({cx,state,update,locked,pending,resume,viewingF
         finally{wait(false)}
       }}>下载真实试用空白工具</button>
     </details>
-    <details><summary>导出前核对共享范围与脱敏</summary>
-      <p>交接始终包含整批 {cx.visible.length} 格，当前清单筛选 {JSON.stringify(viewingFilter??cx.view.filter)} 不会删减。包含复核人/负责人/接收人代号、理由、候选影像和模型请求记录；请逐项确认获准共享，不含真实个人身份、联系方式或敏感位置。</p>
-      <p>负责人 {signer||'未填'}；接收人 {recipient||'未填'}；已审 {claims.rows.filter(r=>r.decidedAt).length}/{claims.rows.length} 片段；本版模型请求 {claims.attempts?.length??0} 次。</p>
-      {ledger.tasks.filter(t=>t.note||t.owner).map(t=><p key={t.key}>{t.cellId} · {t.owner||'未领取'} · {t.note||'无整格说明'}</p>)}
-    </details>
     <div className="mt-row">
       <button disabled={busy} onClick={async()=>{
         try{const old=await archives(cx.selection);list(old);note('已归档 '+old.length+' 份。')}
         catch{note('无法读取浏览器归档。')}
       }}>查看历史归档</button>
-      {history.map((s,i)=><button key={i} disabled={busy} onClick={()=>void save(true,s)}>
-        下载 V{s.revision} · {s.issued?s.issued.slice(0,10)+' 签发':'待审'} · {s.recipient||'未填接收人'}
-      </button>)}
     </div>
+    {history.map((s,i)=><section className="mt-share-archive" key={i}>
+      <SharePreview state={s} cx={cx} viewingFilter={viewingFilter} history/>
+      <button disabled={busy||!!pending} onClick={()=>void save(true,s)}>
+        下载 V{s.revision} · {s.issued?s.issued.slice(0,10)+' 签发':'待审'} · {s.recipient||'未填接收人'}
+      </button>
+    </section>)}
     {(busy||feedback)&&<p role="status">{busy?'正在核对文件…':feedback}</p>}
     {incoming&&<div className="mt-import">
       <p>已核对运行号、资料版本及 {cx.visible.length} 格的逐期观测和缺口。导入 V{incoming.revision} {incoming.issued?'签发版':'待审稿'} 将替换本页版本。</p>

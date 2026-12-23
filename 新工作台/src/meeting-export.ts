@@ -32,11 +32,13 @@ export async function exportMeeting(cx:Context,state:MeetingState,zip:boolean,vi
   const {info,selection,catalog}=cx
   const prefix=info.name+'-'+info.spec.eventId+'-V'+state.revision+(state.issued?'-签发版':'-待审稿')
   const claims=state.claims
+  const prior=claims.rows.flatMap(row=>row.external??[]).find(entry=>entry.id==='prior/R16C10')
+  const priorDate=prior?.text.match(/与 (\d{4}-\d{2}-\d{2}) 两景/)?.[1]
   const review={done:claims.rows.filter(r=>r.decidedAt).length,total:claims.rows.length,
     pending:claims.rows.filter(r=>r.decision==='待审').length,needsEvidence:claims.rows.filter(r=>r.decision==='要求补证').length,
     adopted:new Set(claims.rows.filter(r=>r.ai?.accepted).map(r=>r.sentence)).size,
     calls:claims.attempts?.length??0,fallbacks:claims.attempts?.filter(a=>a.status==='回退').length??0,
-    counter:[...new Set(claims.rows.flatMap(r=>r.external?.map(e=>e.text.split('。')[0])??[]))].join('；')}
+    counter:prior?prior.text.split('。')[0]+(priorDate?'（影像 '+priorDate+'）':'')+'。请核历史地表用途及巡护记录。':''}
   const pdf=await meetingPdf(cx,{...state,text:reviewedText(claims),review})
   let body=pdf
   if(zip){

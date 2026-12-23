@@ -285,7 +285,9 @@ export default function Meeting({cx,navigation,onUnsaved}:{cx:Context;navigation
           <ReviewLedger key={epoch} cx={ledgerContext} state={state.ledger} onPending={setPendingCell} disabled={!!state.issued} onChange={ledger=>update({...state,ledger})}/>
         </Suspense></div>}
         {visited.claims&&<div hidden={panel!=='claims'}><Suspense fallback={<p>正在打开审稿记录…</p>}>
-          <fieldset disabled={!!state.issued}><ClaimReview key={epoch} cx={cited} state={state.claims} onPending={setPendingClaim} onChange={claims=>update({...state,claims})}/></fieldset>
+          <fieldset disabled={!!state.issued}><ClaimReview key={epoch} cx={cited} state={state.claims} onPending={setPendingClaim}
+            revisionLocked={saving||!!notice||!!pending} onChange={claims=>update({...state,claims})}
+            onRevise={claims=>update({...state,revision:state.revision+1,claims},true)}/></fieldset>
         </Suspense></div>}
       </div>
       <div hidden={panel!=='delivery'}>

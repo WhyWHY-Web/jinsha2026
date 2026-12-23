@@ -95,6 +95,11 @@
 .mt-delivery p{max-width:74em;line-height:1.8}
 .mt-delivery strong{color:var(--teal)}
 .mt-delivery input[type=file]{padding:5px;max-width:240px}
+.mt-share-preview,.mt-share-archive{padding:12px;border:1px solid var(--ui-line);overflow-wrap:anywhere}
+.mt-share-preview summary{cursor:pointer}
+.mt-share-notes{margin-top:8px;padding:8px 10px;border-left:2px solid var(--ui-line)}
+.mt-share-notes p{white-space:pre-wrap}
+.mt-share-archive{display:grid;gap:8px}
 
 @media(max-width:1100px){
   .mt-body{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
