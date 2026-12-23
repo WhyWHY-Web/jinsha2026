@@ -1,51 +1,8 @@
-import {selectCells} from '../server/recovery-common.ts'
-import type {ResultCell} from '../server/recovery-types.ts'
+import {initialLedger,followUp,type LedgerState,type LedgerTask,type SceneCheck,type Decision} from './ledger-state.ts'
+export {initialLedger,followUp,taskLabel} from './ledger-state.ts'
+export type {LedgerState,LedgerTask,SceneCheck} from './ledger-state.ts'
 import type {Context} from './recovery-data.ts'
-
-export type SceneCheck={
-  step:number; start:string; end:string
-  result:'待查'|'查无可用资料'|'有可用资料'
-  scene:string; date:string; quality:string; coverage:string; reason:string
-}
-type Stage='草稿'|'待复核'|'退回'|'通过'
-type Decision={reviewer:string; opinion:string; at:string; verdict:'退回'|'通过'; revision:number}
-export type LedgerTask={
-  key:string; number:string; cellId:string; job:'资料核查员'|'遥感判读员'
-  owner:string; due:string; source:string; note:string; checks:SceneCheck[]
-  stage:Stage; revision:number; updatedAt:string; decisions:Decision[]
-}
-export type LedgerState={batch:string; tasks:LedgerTask[]}
-
-export function followUp(cx:Context,c:ResultCell){
-  return cx.info.frames.flatMap((f,i)=>f.phase==='after'&&f.step!==null?[{
-    step:f.step,start:f.start,end:f.end,delta:c.delta[i],valid:c.validity[i],
-    ref:[cx.info.runId,c.id,f.step,'delta'].join('/'),
-  }]:[])
-}
-
-export function initialLedger(cx:Context):LedgerState{
-  const {runId,spec}=cx.info
-  const batch=cx.selection
-  const prefix=spec.area==='shigu'?'SG':spec.area.toUpperCase()
-  const cells=selectCells(cx.rows,{status:'drop'}).sort((a,b)=>a.id.localeCompare(b.id))
-  const tasks=cells.map((c,i):LedgerTask=>{
-    const search=c.status==='unknown'
-    // Later gaps never undo a documented first crossing. Only investigate gaps inside the decision window.
-    const gaps=search?followUp(cx,c).filter(p=>p.step<=c.followed&&p.delta===null):[]
-    return {
-      key:[batch,runId,spec.eventId,c.id,search?'search':'read'].join('|'),
-      number:prefix+'-'+String(i+1).padStart(2,'0'),cellId:c.id,job:search?'资料核查员':'遥感判读员',
-      owner:'',due:'',source:'',note:'',stage:'草稿',revision:0,updatedAt:'',decisions:[],
-      checks:gaps.map(({step,start,end})=>({step,start,end,result:'待查',scene:'',date:'',quality:'',coverage:'',reason:''})),
-    }
-  })
-  return {batch,tasks}
-}
-
-export function taskLabel(s:LedgerState,cellId:string){
-  const t=s.tasks.find(task=>task.cellId===cellId)
-  return t?[t.owner.trim()||t.job,t.stage==='草稿'&&!t.owner.trim()?'待领取':t.stage,t.due].filter(Boolean).join(' · '):'未列入本次会审'
-}
+import {candidateFor,validCandidate} from './patrol/study.ts'
 
 export function evidenceLabel(t:LedgerTask){
   if(!t.checks.length)return '逐期判读'
@@ -146,7 +103,21 @@ export function validLedger(cx:Context,value:unknown):value is LedgerState{
   const s=value as LedgerState
   if(!s||s.batch!==cx.selection||!Array.isArray(s.tasks))return false
   const expected=initialLedger(cx)
-  return expected.tasks.length===s.tasks.length&&expected.tasks.every((task,i)=>validTask(s.tasks[i],task))
+  return expected.tasks.length===s.tasks.length&&expected.tasks.every((task,i)=>validTask(s.tasks[i],task)&&
+    s.tasks[i].checks.every(c=>c.candidate===undefined||validCandidate(cx.info,c.candidate,task.cellId,c.step)))
+}
+
+export function bringCandidate(cx:Context,s:LedgerState,id:string,step:number):LedgerState{
+  if(!validLedger(cx,s))throw Error('当前台账不能通过版本校验。')
+  const candidate=candidateFor(cx.info,id,step,new Date().toISOString())
+  const task=s.tasks.find(t=>t.cellId===id),check=task?.checks.find(c=>c.step===step)
+  if(!task||!check)throw Error('该林格期次不属于本次首达补查任务。')
+  if(check.candidate)return s
+  if(!['草稿','退回'].includes(task.stage)||check.result!=='待查'||[check.scene,check.date,check.coverage,check.quality,check.reason].some(Boolean))
+    throw Error('已有人工记录或已提交复核，候选不能覆盖。请在台账核对后登记。')
+  return reviseTask(s,{...task,source:task.source||'Earth Search sentinel-2-l2a；候选待判；版本 '+cx.info.spec.version,
+    checks:task.checks.map(c=>c===check?{...c,candidate,scene:candidate.scene,date:candidate.date,
+      coverage:candidate.coverage,quality:candidate.mask+'；'+candidate.resolution}:c)},'保存')
 }
 
 export function ledgerReady(s:LedgerState){

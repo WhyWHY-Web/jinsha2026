@@ -12,6 +12,13 @@ type Draft={task:LedgerTask;reviewer:string;opinion:string}
 function SceneFields({check,edit}:{check:SceneCheck;edit:(patch:Partial<SceneCheck>)=>void}){
   const c=check
   return <div className="rl-fields">
+    {c.candidate&&<div className="rl-wide rl-candidate"><strong>原始候选 · {c.result==='待查'?'待判':c.result==='查无可用资料'?'人工登记无可用资料':c.scene===c.candidate.scene?'人工登记采用':'人工登记另景替换'}</strong>
+      <p>{c.candidate.scene} · {c.candidate.date} · {c.candidate.valid}/{c.candidate.total} 像元（{c.candidate.coverage}%）</p>
+      <details><summary>冻结来源与版本</summary><p>{c.candidate.mask}；{c.candidate.resolution}</p>
+        <p>运行 {c.candidate.runId} · 源版本 {c.candidate.sourceVersion} · 带入 {c.candidate.importedAt}</p>
+        <a href={c.candidate.url} rel="noreferrer" target="_blank">原景目录</a></details>
+      <small>下方是人工处理记录。采用、换景或查无资料均需写明理由；原候选保留，原始 MODIS 缺测不变。</small>
+    </div>}
     <label>第 {c.step} 期检索结果
       <select value={c.result} onChange={e=>edit({result:e.target.value as SceneCheck['result']})}>
         <option>待查</option><option>查无可用资料</option><option>有可用资料</option>

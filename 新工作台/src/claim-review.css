@@ -32,6 +32,10 @@
 .claim-review :is(.claim-refs,.claim-parts) button{text-align:left;height:auto}
 .claim-review :is(.claim-refs,.claim-parts) span{display:block}
 .claim-refs button span{font-size:.92em}
+.claim-save{position:sticky;bottom:0;background:var(--ui-paper);display:grid;gap:6px;padding-block:10px;border-top:1px solid var(--ui-line);z-index:1}
+.claim-send{max-height:300px;overflow:auto;padding:8px;border:1px solid var(--ui-line)}
+.claim-send summary{cursor:pointer}
+.claim-counter{padding:10px;border:1px solid var(--ui-edge)}
 @media(max-width:960px){
   .claim-grid{grid-template-columns:minmax(0,1fr)}
   .claim-grid .claim-facts{grid-column:auto}

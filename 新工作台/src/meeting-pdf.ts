@@ -2,8 +2,10 @@ import {qaNames,selectCells,statusNames,summarize} from '../server/recovery-comm
 import type {ResultCell} from '../server/recovery-types.ts'
 import type {Context} from './recovery-data.ts'
 import {followUp} from './review-ledger.ts'
+import {outcomeText} from '../server/brief-facts.ts'
+import {wrapBrief} from './brief-wrap.ts'
 
-type Brief={revision:number;text:string;signer:string;issued:string;recipient:string}
+type Brief={revision:number;text:string;signer:string;issued:string;recipient:string;review?:{done:number;total:number;adopted:number;calls:number;fallbacks:number;counter:string}}
 
 function observations(cx:Context,c:ResultCell){
   const rows=followUp(cx,c)
@@ -49,14 +51,7 @@ export async function meetingPdf(cx:Context,args:Brief):Promise<Uint8Array>{
   }
   function lines(value:string,size:number,width:number){
     ctx.font=font(size)
-    const rows:string[]=[]
-    let line=''
-    for(const char of value.trim().replace(/\s+/g,' ')){
-      if(ctx.measureText(line+char).width>width){rows.push(line);line=''}
-      line+=char
-    }
-    if(line)rows.push(line)
-    return rows
+    return wrapBrief(value,width,s=>ctx.measureText(s).width)
   }
   function groupLabel(c:ResultCell){
     return c.confirm===null?statusNames[c.status]:'第 '+c.confirm+' 期首达'
@@ -78,14 +73,15 @@ export async function meetingPdf(cx:Context,args:Brief):Promise<Uint8Array>{
     write(label,108+i*215,326,24,false,dim)
     write(n+' 格',108+i*215,387,40,true,i===4?amber:i===3?teal:ink)
   })
-  const other=batch.included-batch.confirmed-batch.statuses.unknown
-  write('会审意见'+(other?'     ·     另有 '+other+' 格其他结局，详见台账':''),80,477,29,true)
+  write('会审意见',80,467,29,true)
+  write(outcomeText(cells),80,500,20,false,dim)
   const fallback=batch.included?'本次仅判读持续降绿林格。首次达线只描述绿度观测，后续仍可能波动。随访缺测时保留未定，不能据此认定持续退化、实际灾损或因果关系。':'本事件未检出持续降绿林格，无法评估首次达线时间。'
   const body=lines(args.text||fallback,25,1076)
   // Do not clip a qualification or a negation from a reviewed statement.
-  const shown=body.length<=3?body:lines('审稿全文见同版本交接附件。'+fallback,25,1076)
-  shown.forEach((line,i)=>write(line,80,527+i*39,25))
-  rule(638)
+  const shown=body.length<=2?body:lines('摘要：首次达线不代表完全恢复，缺测不能判为退化。审稿全文见同版 meeting.json 与审稿记录.csv。',25,1076)
+  shown.slice(0,3).forEach((line,i)=>write(line,80,540+i*32,25))
+  if(args.review)write('已审 '+args.review.done+'/'+args.review.total+'；待审 '+(args.review.total-args.review.done)+'；AI 采用 '+args.review.adopted+' 句；请求 '+args.review.calls+' 次；回退 '+args.review.fallbacks+' 次。',80,642,21,false,dim)
+  rule(657)
   write('本次会审分组',80,699,29,true)
   write('判据组',80,748,22,true,dim)
   write('林格编号',385,748,22,true,dim)
@@ -118,6 +114,7 @@ export async function meetingPdf(cx:Context,args:Brief):Promise<Uint8Array>{
     lines(observations(cx,c),24,863).forEach((line,j)=>write(line,293,y+j*37,24))
   }
   rule(1275)
+  if(args.review?.counter)write('反证：'+args.review.counter+'（全文和日期/掩膜见同版审稿记录）',80,1255,20,false,teal)
   write('判据与适用范围',80,1334,29,true)
   write('同季偏差连续两期 ≤ −'+spec.drop+' 计持续降绿，随访连续两期 ≥ −'+spec.tolerance+' 计首次达线。缺测打断连续计数。',80,1383,23)
   write('本批涉及 '+batch.rain+' 个雨格和 '+batch.soils+' 个土点。相邻格可能相关，结论仅限本样区与事件，林格不能直接对应经营小班。',80,1424,23)

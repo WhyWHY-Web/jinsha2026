@@ -6,8 +6,10 @@ import {meetingView,patrolRun} from './recovery-view.ts'
 import {studyWindow,windowLabel} from '../server/study-window.ts'
 import {download,exportCells} from './RecoveryTable'
 import MeetingEvidence,{outcome} from './MeetingEvidence'
-import {taskLabel} from './review-ledger.ts'
-import {canReplace,readBatch,scoped,startMeeting,storeBatch,validateState,type MeetingState} from './meeting-state.ts'
+import {taskLabel} from './ledger-state.ts'
+import {outcomeText} from '../server/brief-facts.ts'
+import {useCacheStatus} from './agent-session.ts'
+import {canReplace,readBatch,scoped,startMeeting,storeBatch,type MeetingState} from './meeting-storage.ts'
 import './meeting.css'
 const ReviewLedger=lazy(()=>import('./ReviewLedger'))
 const ClaimReview=lazy(()=>import('./ClaimReview'))
@@ -21,9 +23,12 @@ function useMeeting(batch:Context){
   const stopped=useRef(false)
   useEffect(()=>{
     let active=true
-    readBatch(key).then(saved=>{
+    stopped.current=false
+    set(undefined)
+    readBatch(key).then(async saved=>{
       if(!active)return
-      if(saved)validateState(batch,saved.state)
+      if(saved)(await import('./meeting-state.ts')).validateState(batch,saved.state,true)
+      if(!active)return
       queue.current=Promise.resolve(saved?.token)
       set(saved?.state??startMeeting(batch))
     }).catch(()=>{
@@ -84,6 +89,9 @@ export default function Meeting({cx,navigation,onUnsaved}:{cx:Context;navigation
   const [visited,visit]=useState({claims:panel==='claims',ledger:panel==='ledger',delivery:panel==='delivery'})
   const [pendingCell,setPendingCell]=useState<string>()
   const [pendingClaim,setPendingClaim]=useState('')
+  const [candidateNotice,setCandidateNotice]=useState('')
+  const cache=useCacheStatus(catalog.mode==='snapshot')
+  const offlineReady=cache?.ready&&cache.runId===info.runId
   const pending=pendingCell?pendingCell+' 的任务尚未保存':pendingClaim
   const unsaved=pending||(notice?'本页的会审记录未同步':'')
   useEffect(()=>{
@@ -111,6 +119,7 @@ export default function Meeting({cx,navigation,onUnsaved}:{cx:Context;navigation
     else change(patch)
   }}
   const cited={...batch,choose:(cell:string)=>focus(cell),change:(patch:Partial<typeof view>)=>{
+    if(patch.patrol){change({patrol:patch.patrol});return}
     if(patch.cell)focus(patch.cell,patch.frame)
     open('evidence')
   }}
@@ -169,11 +178,17 @@ export default function Meeting({cx,navigation,onUnsaved}:{cx:Context;navigation
       <dl className="mt-stats">
         <div><dt>可判林格</dt><dd>{total.judged}<small> / {total.included}</small></dd></div>
         <div><dt>持续下降</dt><dd>{t.included}</dd></div>
-        <div><dt>首次达线</dt><dd>{t.confirmed}</dd></div>
+        <div><dt>{info.frames.filter(f=>f.phase==='after').length} 期内曾首达</dt><dd>{t.confirmed}<small> / {t.included}</small></dd></div>
         <div><dt>缺测未定</dt><dd>{t.statuses.unknown}</dd></div>
       </dl>
       {navigation}
     </header>
+    {t.included>0&&<div className="mt-summary"><div><strong>AI 简报复核</strong><p>整批结局：{outcomeText(batch.visible)}。</p>
+      <small>{catalog.mode==='snapshot'?(offlineReady?'本次离线复核已就绪 · 含原始证据、四景影像和交接工具':cache?.error||'离线材料准备中；请在完成后断网'):'本机资料可离线复核'} · 联网可主动启用智谱</small></div>
+      {catalog.mode==='snapshot'&&!offlineReady&&info.runId===patrolRun&&<button type="button" onClick={()=>{
+        navigator.serviceWorker?.ready.then(r=>r.active?.postMessage('jinsha-warm'))
+      }}>准备本次离线复核</button>}
+      <button onClick={()=>{if(view.patrol)change({patrol:undefined});open('claims')}}>核对一句简报</button></div>}
     {t.included>0&&<div className="mt-toolbar">
       <nav className="mt-stages" aria-label="会审环节">
         <select id="mt-stage-select" aria-label="切换会审环节" value={panel} onChange={e=>selectStage(e.target.value as typeof panel,e.currentTarget)}>
@@ -210,12 +225,24 @@ export default function Meeting({cx,navigation,onUnsaved}:{cx:Context;navigation
         <button type="button" onClick={()=>change({patrol:undefined})}>收起样区</button>
       </div>
       <Suspense fallback={<p role="status">正在打开四景影像与核查单…</p>}>
-        <Patrol cx={batch} locate={(cell,frame)=>{
+        <Patrol cx={batch} disabled={!!state?.issued||!!pending||saving||!!notice} bring={async(id,step)=>{
+          if(!state||state.issued||pending||notice)return
+          try{
+            const {bringCandidate}=await import('./review-ledger.ts')
+            const ledger=bringCandidate(batch,state.ledger,id,step)
+            if(ledger===state.ledger){setCandidateNotice('该候选已带入，未重复添加或覆盖记录。');return}
+            if(!await update({...state,ledger})){setCandidateNotice('候选尚未保存，请先下载副本并核对浏览器记录。');return}
+            const frame=info.frames.findIndex(f=>f.phase==='after'&&f.step===step)
+            change({patrol:undefined,cell:id,frame,filter:{status:'drop'}})
+            open('ledger');setCandidateNotice(id+' 第 '+step+' 期已带入，仍为候选待判。')
+          }catch(e){setCandidateNotice(e instanceof Error?e.message:'候选未能带入，请核对版本。')}
+        }} locate={(cell,frame)=>{
           change({patrol:undefined,cell,frame,filter:{status:'drop'}})
           open('evidence')
         }}/>
       </Suspense>
     </section>}
+    {candidateNotice&&<p role="status" className="mt-alert">{candidateNotice}</p>}
     {notice&&<p className="mt-alert" role="alert">{notice}</p>}
     {!t.included?<section className="rg-empty rg-surface">
       <h3>{total.judged?'本次事件未检出持续下降林格':'本次事件缺少可判断持续下降的林格'}</h3>
@@ -262,7 +289,7 @@ export default function Meeting({cx,navigation,onUnsaved}:{cx:Context;navigation
       </div>
       <div hidden={panel!=='delivery'}>
         {visited.delivery&&<Suspense fallback={<p>正在核对审稿记录…</p>}>
-          <Delivery cx={batch} state={state} locked={saving||!!notice||!!pending} pending={pending} resume={resume} update={async(s,archive)=>{
+          <Delivery cx={batch} state={state} viewingFilter={view.filter} locked={saving||!!notice||!!pending} pending={pending} resume={resume} update={async(s,archive)=>{
             const ok=await update(s,archive)
             if(ok&&archive)reset(n=>n+1)
             return ok

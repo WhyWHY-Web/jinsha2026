@@ -2,7 +2,7 @@
 export const claimKinds=['unit','extent','causal','complete','degrading','rebound','gap','decline','scope','other'] as const
 export type ClaimKind=typeof claimKinds[number]
 export type Hint={index:number;quote:string;kind:ClaimKind}
-export const claimPromptVersion='claims-1'
+export const claimPromptVersion='claims-2'
 export const claimModel='glm-4-flash-250414'
 export type ClaimAnalysis={
   hints:Hint[];model:string|null;calls:number;tokens:number|null;costCny:number|null;elapsedMs:number;notice:string

@@ -2,12 +2,15 @@ import {useEffect,useState} from 'react'
 import {Download,FileText} from 'lucide-react'
 import type {Context} from './recovery-data.ts'
 import {canIssue,initialClaims,reviewedText} from './claim-review.ts'
+import {claimPromptVersion} from '../server/claim-analysis.ts'
+import type {Filter} from '../server/recovery-types.ts'
 import {ledgerReady} from './review-ledger.ts'
 import {archives,canReplace,ready,startMeeting,verifyHandoff,type MeetingState} from './meeting-state.ts'
 
-export default function Delivery({cx,state,update,locked,pending,resume}:{
+export default function Delivery({cx,state,update,locked,pending,resume,viewingFilter}:{
   cx:Context;state:MeetingState;update:(s:MeetingState,archive?:boolean)=>Promise<boolean>
   locked:boolean;pending:string;resume:()=>void
+  viewingFilter?:Filter
 }){
   const [feedback,note]=useState(''),[busy,wait]=useState(false)
   const [previewed,preview]=useState<{incoming:MeetingState;original:MeetingState}>()
@@ -20,11 +23,12 @@ export default function Delivery({cx,state,update,locked,pending,resume}:{
   },[previewed,state])
   const [history,list]=useState<MeetingState[]>([])
   const {claims,ledger,issued,signer,recipient}=state
+  const legacy=claims.promptVersion!==claimPromptVersion
   async function save(zip:boolean,version=state){
     note('');wait(true)
     try{
       const {exportMeeting}=await import('./meeting-export')
-      await exportMeeting(cx,version,zip)
+      await exportMeeting(cx,version,zip,viewingFilter)
       note('已生成 V'+version.revision+(version.issued?' 签发版':' 待审稿')+' · '+cx.visible.length+' 格。请核对文件及脱敏情况。')
     }catch(e){note(e instanceof Error?e.message:'生成失败，请重试。')}
     finally{wait(false)}
@@ -50,15 +54,16 @@ export default function Delivery({cx,state,update,locked,pending,resume}:{
     <div className="mt-row">
       <label>负责人 <input disabled={!!issued} value={signer} maxLength={50} onChange={e=>update({...state,signer:e.target.value})}/></label>
       <label>接收人 <input disabled={!!issued} value={recipient} maxLength={50} onChange={e=>update({...state,recipient:e.target.value})}/></label>
-      {!issued?<button disabled={busy||locked||!ready(cx,state)} onClick={()=>{
+      {!issued&&!legacy?<button disabled={busy||locked||!ready(cx,state)} onClick={()=>{
         if(window.confirm('确认已由第二人核查范围、措辞、证据及脱敏情况？签发后冻结本版。'))update({...state,issued:new Date().toISOString()})
       }}>确认签发</button>:<button disabled={locked||busy} onClick={()=>{
-        if(!window.confirm('保留原签发版归档，新建一版并重新核对全部任务与原文？'))return
+        if(!window.confirm('保留原版归档，新建一版并重新核对全部任务与原文？'))return
         const next=startMeeting(cx)
-        update({...next,revision:state.revision+1,recipient,claims:{...initialClaims(cx),draft:reviewedText(claims).slice(0,600)},
+        update({...next,revision:state.revision+1,recipient,claims:{...initialClaims(cx),draft:(reviewedText(claims)||claims.draft).slice(0,600)},
           ledger:{...ledger,tasks:ledger.tasks.map(t=>({...t,stage:'草稿' as const,revision:0,decisions:[],updatedAt:''}))}},true)
       }}>另起修订版</button>}
     </div>
+    {legacy&&<p>历史意见按旧规则验证并保留；另起修订版后才能按当前规则新签发。</p>}
     <small>{ledgerReady(ledger)?'任务已通过':'待完成任务和独立复核'} · {canIssue(cx,claims)?'人工逐句意见齐全':'尚有待审或需补证的原句'}。本机保存，签发记录不能替代本人签字。</small>
     <div className="mt-row">
       <button disabled={busy||!!pending} onClick={()=>void save(false)}><FileText/>一页简报 PDF</button>
@@ -68,6 +73,11 @@ export default function Delivery({cx,state,update,locked,pending,resume}:{
       }}/></label>
     </div>
     <small>交接包含整批简报、台账、17 列空模板、判据、复算数据、审稿与试用表。请先保存任务，导入时选择解压后的 meeting.json。</small>
+    <details><summary>导出前核对共享范围与脱敏</summary>
+      <p>交接始终包含整批 {cx.visible.length} 格，当前清单筛选 {JSON.stringify(viewingFilter??cx.view.filter)} 不会删减。包含复核人/负责人/接收人代号、理由、候选影像和模型请求记录；请逐项确认获准共享，不含真实个人身份、联系方式或敏感位置。</p>
+      <p>负责人 {signer||'未填'}；接收人 {recipient||'未填'}；已审 {claims.rows.filter(r=>r.decidedAt).length}/{claims.rows.length} 片段；本版模型请求 {claims.attempts?.length??0} 次。</p>
+      {ledger.tasks.filter(t=>t.note||t.owner).map(t=><p key={t.key}>{t.cellId} · {t.owner||'未领取'} · {t.note||'无整格说明'}</p>)}
+    </details>
     <div className="mt-row">
       <button disabled={busy} onClick={async()=>{
         try{const old=await archives(cx.selection);list(old);note('已归档 '+old.length+' 份。')}

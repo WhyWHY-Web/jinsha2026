@@ -54,6 +54,34 @@ export function verifyScope(info:RunInfo,cells:ResultCell[]){
     data.grid.every(id=>cells.some(c=>c.id===id&&c.rainId===20&&c.decline!==null&&
       (data.gaps.includes(id)?c.status==='unknown':c.status==='confirmed')))
 }
+export function priorEvidence(info:RunInfo){
+  if(info.runId!==patrolRun||info.spec.version!==data.version)return []
+  return [{id:'prior/R16C10',text:'R16C10 北部在本次偏干前已有亮带迹象。'+
+    '2019-03-29 与 2021-03-28 两景共同有效 '+data.pre.valid+' 个像元，NDVI ≤ 0.30 的低值像元从 '+data.pre.low[0]+' 个增至 '+data.pre.low[1]+' 个。'+
+    '四景固定位置为 '+data.sectors[0].valid+'/'+data.sectors[0].total+'，2019、2021、2022、2025 年低值像元分别为 '+data.sectors[0].low.join('、')+' 个。'+
+    '两景与四景掩膜不同，不能把 44 与 25 当作同口径变化。现有影像不足以认定原因或损失。'}]
+}
+export type SceneCandidate={runId:string;sourceVersion:string;cellId:string;step:number;start:string;end:string;
+  scene:string;date:string;valid:number;total:number;coverage:string;mask:string;resolution:string;url:string;importedAt:string}
+export function candidateFor(info:RunInfo,id:string,step:number,importedAt:string):SceneCandidate{
+  if(info.runId!==patrolRun||info.spec.version!==data.version)throw Error('候选资料不属于当前运行或资料版本。')
+  const p=gaps.find(g=>g.id===id)?.periods.find(p=>p.step===step)
+  const frame=info.frames.find(f=>f.phase==='after'&&f.step===step)
+  if(!p||frame?.start!==p.start||frame.end!==p.end)throw Error('候选资料的林格或时间窗不符。')
+  const scene=p.scenes.reduce((a,b)=>a.counts[id as Gap]>=b.counts[id as Gap]?a:b)
+  return {runId:info.runId,sourceVersion:info.spec.version,cellId:id,step,start:p.start,end:p.end,
+    scene:scene.id,date:scene.date,valid:p.valid,total:p.total,coverage:p.percent.slice(0,-1),
+    mask:'SCL 4 植被、5 非植被；单景最大有效陆地覆盖；未拼接',resolution:'20 m；B04/B08 10 m 按 2×2 平均',
+    url:sceneUrl(scene.id),importedAt}
+}
+export function validCandidate(info:RunInfo,value:SceneCandidate,id:string,step:number){
+  try{
+    if(!value||!Number.isFinite(Date.parse(value.importedAt))||new Date(value.importedAt).toISOString()!==value.importedAt)return false
+    const expected=candidateFor(info,id,step,value.importedAt)
+    return Object.keys(value).length===Object.keys(expected).length&&
+      (Object.keys(expected) as (keyof SceneCandidate)[]).every(k=>expected[k]===value[k])
+  }catch{return false}
+}
 export function gridGeoJSON(cells:ResultCell[]){
   const rings:Record<string,number[][]>=data.rings
   return {type:'FeatureCollection',features:cells.map(c=>({

@@ -98,7 +98,7 @@ function answerError(reason:unknown){
 
 export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnType<typeof useEcology>;onAction:(action:AgentAction)=>void;canAmend:boolean;view?:AgentMapContext}) {
   const [prompt,setPrompt]=useState(()=>{const draft=read(draftKey);return typeof draft==='string'&&!secretPattern.test(draft)?draft:''})
-  const [cloud,setCloud]=useState(aiConfigured)
+  const [cloud,setCloud]=useState(false)
   const [online,setOnline]=useState(navigator.onLine)
   const publicMode=document.documentElement.dataset.jinshaMode==='public'
   const [showStart,start]=useState(false)

@@ -4,6 +4,7 @@ import {classify} from './recovery-engine.ts'
 import type {Topic,Context,Point,CellTrace,ForestBrief} from './agent-forest-types.ts'
 import type {Evidence,Filter,ResultCell,Run,RunInfo,Status} from './recovery-types.ts'
 import {referenceLabel} from './study-window.ts'
+import {outcomeText} from './brief-facts.ts'
 
 type Fields=Record<string,unknown>
 type Intent={topic:Topic;ids:string[];step?:number;steps?:number[];date?:string;line?:number;error?:string}
@@ -226,8 +227,7 @@ function batchBrief(topic:Topic,info:RunInfo,s:ReturnType<typeof subset>,wholeMe
     const intro=wholeMeeting?'本次事件纳入 '+info.totals.included+' 个林格，'+info.totals.judged+' 格可判。':
       '当前筛选纳入 '+t.included+' 个林格，'+t.judged+' 格可判。'
     return {title:unit+' · 答辩稿',detail:info.name+'在 '+info.event.start+' 至 '+info.event.end+' 出现相对偏干时段。'+intro+
-      '其中 '+t.declined+' 格持续下降，'+t.confirmed+' 格在随访中连续两期达到 '+info.spec.index+' 回升线，'+unresolved+'。'+
-      (others.length?others.join('，')+'。':'')+caution+shared,next,limit:'本段为研究草稿，引用时保留时段、筛选和资料版本。'}
+      '其中 '+t.declined+' 格持续下降；'+outcomeText(s.cells.filter(c=>c.decline!==null))+'。'+caution+shared,next,limit:'本段为研究草稿，引用时保留时段、筛选和资料版本。'}
   }
   if(topic==='gaps')return {title:unit+'有 '+unknown+' 格需补查随访缺口',
     detail:(unknown?s.cells.filter(c=>c.status==='unknown').slice(0,12).map(c=>c.id).join('、')+(unknown>12?' 等':'')+'尚不能确定是否达线。':'没有随访缺测未定的林格。')+

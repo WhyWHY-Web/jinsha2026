@@ -53,3 +53,4 @@
   .review-ledger :is(.rl-wide,.rl-half) {grid-column:auto}
   .review-ledger .rl-list :is(td,th) {padding:4px 6px}
 }
+.rl-candidate{padding:10px;border:1px solid var(--ui-edge);overflow-wrap:anywhere}

@@ -296,7 +296,7 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,onComp
         <label className="monitor-search"><Search size={17}/><input aria-label="搜索监测站点" value={search} onChange={event=>setSearch(event.target.value)} placeholder="搜索站名、站号或分区"/>{search && <button type="button" aria-label="清除站点搜索" onClick={()=>setSearch('')}><X size={14}/></button>}</label>
         {project&&<div className="station-order">
           {picked.length?<button type="button" onClick={()=>setPicked([])}>清空已选 · {picked.length} 站</button>:
-            jump?.delta?<button type="button" onClick={()=>{choose(jump.station);setListOpen(false)}}>变化最大 · {jump.station.name}</button>:<span>{validRows.length} 站有效</span>}
+            jump?.delta?<button type="button" onClick={()=>{choose(jump.station);setListOpen(false)}}>变化最大 · {jump.station.name}</button>:<span>{project&&layerBusy?'正在核对站点':project&&layerError?'读取失败，请重试':validRows.length+' 站有效'}</span>}
           {base&&<select value={order} aria-label="站点排序" onChange={e=>setOrder(e.target.value as typeof order)}>
             <option value="map">沿江顺序</option><option value="drop">差值从小到大</option><option value="rise">差值从大到小</option>
           </select>}
@@ -369,7 +369,7 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,onComp
         {tab==='comparison' && <><div className="monitor-comparison-caption"><b>{network==='project'?(meta.kind==='固定背景'?'固定背景':year+' 年')+' · '+metric:'NOAA 同日观测'}</b>
           {network==='noaa' && <label>对比日期<select aria-label="NOAA 对比日期" value={compareAt} onChange={event=>setComparisonDate(event.target.value)}>
             {dates.map(date=><option key={date} value={date}>{date} · {observationsOnDate.get(date)}/{rows.length} 站</option>)}{!dates.length && <option value="">暂无共同日期</option>}
-          </select></label>}<span>{activeIds.length?'已选 ':''}{comparisonValues.length}/{compareRows.length} 站有效 · {unit}</span></div>
+        </select></label>}<span>{project&&(layerBusy||referenceBusy)?'正在核对两期资料':project&&(layerError||referenceError)?'读取失败，请重试':(activeIds.length?'已选 ':'')+comparisonValues.length+'/'+compareRows.length+' 站有效 · '+unit}</span></div>
           {network==='noaa' && !compareAt?<p className="monitor-empty">当前范围没有符合条件的同日记录。可查看单站观测，或调整站点筛选。</p>:
             <div className="monitor-comparison-grid">{rankedComparison.map(row=><button type="button" key={row.id} onClick={()=>choose(row.station)} aria-pressed={selected?.id===row.id}>
               <span>{row.station.name}</span><b>{row.value===null?'缺测':fmt(row.value,digits)}</b>

@@ -8,7 +8,7 @@ import Task from './Task'
 import './patrol.css'
 
 type Locate=(cell:string,frame:number)=>void
-function GapTable({cx,locate}:{cx:Context;locate:Locate}){
+function GapTable({cx,locate,bring,disabled}:{cx:Context;locate:Locate;bring?:(id:string,step:number)=>void;disabled?:boolean}){
   const [pick,select]=useState([0,0])
   const {id,periods}=gaps[pick[0]],p=periods[pick[1]]
   const frame=cx.info.frames.findIndex(f=>f.step===p.step)
@@ -44,6 +44,8 @@ function GapTable({cx,locate}:{cx:Context;locate:Locate}){
         </table>
         <p>{qualityReason(id,p.step)}</p>
         <button className="rg-primary" onClick={()=>locate(id,frame)}>回到会审核对这期</button>
+        {bring&&<button disabled={disabled} onClick={()=>bring(id,p.step)}>带入台账 · 候选待判</button>}
+        {bring&&<small>带入景号、时间窗、掩膜与单景覆盖，不填补原始缺测；须由判读员写理由并交另一人复核。</small>}
       </div>
     </div>
     <details><summary>未定的含义与检索边界</summary>
@@ -53,7 +55,7 @@ function GapTable({cx,locate}:{cx:Context;locate:Locate}){
   </>
 }
 
-export default function Patrol({cx,locate}:{cx:Context;locate:Locate}){
+export default function Patrol({cx,locate,bring,disabled}:{cx:Context;locate:Locate;bring?:(id:string,step:number)=>void;disabled?:boolean}){
   const [busy,wait]=useState(false),[error,report]=useState('')
   if(!verifyScope(cx.info,cx.visible))return <p role="alert">样区版本与九格清单不符。请刷新后重开石鼓南侧主试验。</p>
   async function getPack(){
@@ -71,7 +73,7 @@ export default function Patrol({cx,locate}:{cx:Context;locate:Locate}){
       <button className="rg-primary" disabled={busy} onClick={getPack}><Download/>{busy?'准备中…':'下载核查包'}</button>
     </div>
     {error&&<p role="alert">{error}</p>}
-    {cx.view.patrol==='site'?<Site cells={cx.visible} locate={locate}/>:cx.view.patrol==='gaps'?<GapTable cx={cx} locate={locate}/>:<Task/>}
+    {cx.view.patrol==='site'?<Site cells={cx.visible} locate={locate}/>:cx.view.patrol==='gaps'?<GapTable cx={cx} locate={locate} bring={bring} disabled={disabled}/>:<Task/>}
     <div className="pt-basis">
       <div><strong>{ticket} · 拟供巡林前讨论</strong>　按
         <a href={sources.yunnan} target="_blank" rel="noreferrer">《云南省林长巡林工作制度（试行）》第六条</a>

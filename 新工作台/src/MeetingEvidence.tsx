@@ -1,10 +1,11 @@
 import {useState} from 'react'
 import {CircleCheck,Clock3,FilePenLine,Maximize2,Search,X} from 'lucide-react'
 import {statusNames} from '../server/recovery-common.ts'
+import {periodCounts} from '../server/brief-facts.ts'
 import type {ResultCell} from '../server/recovery-types.ts'
 import {deltaLabel,dateLabel,type Context} from './recovery-data.ts'
 import RecoveryMap from './RecoveryMap'
-import {taskLabel,type LedgerState} from './review-ledger.ts'
+import {taskLabel,type LedgerState} from './ledger-state.ts'
 
 export function outcome(cx:Context,c:ResultCell){
   if(c.confirm!==null)return '第 '+c.confirm+' 期首次达线'
@@ -87,6 +88,7 @@ export default function MeetingEvidence({cx,batch,ledger,edit,mobileMap}:{mobile
   </div>
   const cells=[c,...extra.flatMap(id=>visible.filter(t=>t.id===id&&id!==c.id))].slice(0,4)
   const f=info.frames[frame]
+  const counts=periodCounts(batch.visible,info.frames,frame)
   const firstHit=info.frames.findIndex(p=>p.step===c.confirm&&c.confirm!==null)
   return <div className="mt-body" data-mobile-map={mobileMap}>
     {queue}
@@ -101,6 +103,7 @@ export default function MeetingEvidence({cx,batch,ledger,edit,mobileMap}:{mobile
           <button className="mt-first-hit" title="查看首次达线的读数" onClick={()=>change({frame:firstHit})}>{outcome(cx,c)}</button>}</strong>
       </header>
       <div className="mt-owner"><span>{taskLabel(ledger,c.id)} · 雨格 {c.rainId}</span> <span>{f.step?`第 ${f.step} 期 · `:''}{dateLabel(f)}</span></div>
+      {counts&&<p className="mt-period-summary" aria-live="polite">第 {counts.step} 期新增 {counts.new} 格、累计 {counts.cumulative} 格首次达线；当期有效 {counts.valid}/{counts.total} 格。</p>}
       <div className="mt-metric">
         <h3>{info.spec.index} 同季偏差</h3>
         <select value="" disabled={cells.length>=4||visible.length<=cells.length} aria-label="添加对比林格"

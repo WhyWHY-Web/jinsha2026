@@ -6,6 +6,7 @@ import type {AgentReply} from './ecology-types.ts'
 const url=import.meta.env.VITE_AI_PROXY_URL?.trim()||''
 const model=import.meta.env.VITE_AI_MODEL?.trim()
 export const aiConfigured=!!url
+export const reviewModel=model||services[1]
 export const unavailable='AI 辅助不可用，已回退规则核查'
 
 async function generate(input:AIRequest,signal:AbortSignal){
@@ -17,7 +18,7 @@ async function generate(input:AIRequest,signal:AbortSignal){
   const stop=AbortSignal.any([signal,AbortSignal.timeout(timeoutMs)])
   const response=await fetch(url,{method:'POST',body:JSON.stringify(input),signal:stop,
     headers:{'Content-Type':'application/json'},credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'})
-  if(!response.ok)throw Error()
+  if(!response.ok)throw Error('HTTP '+response.status)
   const data:unknown=await response.json()
   stop.throwIfAborted()
   const version=input.task==='review-sentence'?reviewVersion:answerVersion
@@ -27,7 +28,7 @@ async function generate(input:AIRequest,signal:AbortSignal){
 }
 
 export async function reviewSentence(sentence:string,evidence:EvidenceText[],signal:AbortSignal){
-  const name=model||services[1]
+  const name=reviewModel
   const {result}=await generate({task:'review-sentence',model:name,sentence,evidence},signal)
   const finding=validFinding(result,evidence)?result:undefined
   return {finding,ai:{model:name,promptVersion:reviewVersion,evidenceIds:finding?.evidenceIds??[],accepted:false}}

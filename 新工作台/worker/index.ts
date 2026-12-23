@@ -16,6 +16,7 @@ const review=common+[
 const gridGuide='具体林格事件期的方向声明以对应 event/格号 记录为准。改写时引用该条 id，逐字复制其首句，包括格号、时段和降绿结果。不延伸到后续达线情况。'
 const batchGuide='整批核查。对恢复、退化及数量声明，引用 summary，逐字复制“其中”之后的原文，保留阿拉伯数字和单位“格”，说明达线数量与随访缺口。原句中文数量与证据一致但把达线说成恢复、缺测说成退化时，问题类型为越权结论。仅数量真正矛盾时选数值不符。'
 const scopeGuide='请特别核对因果和灾损认定。对于超出证据的归因，引用 limits 并摘录其原文作为改写。如果还涉及回升或退化数量，补充引用 summary 中“其中”之后的原文。'
+const followGuide='具体随访问题优先引用 followup/格号。完全恢复必须查看首达之后再次低于线的反例，不能只引用 event/ 的事件期读数。涉及亮带新出现时查 prior/ 的事件前日期与两种共同掩膜；不能把不同掩膜的数量直接比较。只摘录证据中的完整短句。'
 const answer=common+'简明回答 question。返回的 JSON 对象只有 parts 字段，它是数组。数组中每个对象只有 id 和 text 两个字符串。id 逐字复制所用的证据编号。text 用完整中文短句回答，包含对象、所问的具体结论及其单位，保留原文的阿拉伯数字。优先引用直接包含答案的证据，每条只引用一项，数字都必须逐字出自该项。不要重复提问或只给孤立数字。资料不足或无法回答时返回 {"parts":[]}。'
 const fail=(status:number)=>new Response(null,{status,headers})
 // Never echo an upstream body, credential, draft or question on failure.
@@ -39,7 +40,7 @@ export default {
       const {task,model,...data}=input
       const checking=task==='review-sentence'
       const signal=AbortSignal.timeout(timeoutMs)
-      const guide=data.evidence.some(e=>e.id==='limits')?scopeGuide:
+      const guide=data.evidence.some(e=>e.id.startsWith('prior/')||e.id.startsWith('followup/'))?followGuide:data.evidence.some(e=>e.id==='limits')?scopeGuide:
         data.evidence.some(e=>e.id.startsWith('event/'))?gridGuide:batchGuide
       const prompt=checking?review+guide:answer
       const call=(name:string)=>requestZhipu(env.JINSHA_ZHIPU_API_KEY,name,prompt,
@@ -58,7 +59,11 @@ export default {
       const body=await upstream.json() as {choices?:{message?:{content?:string};finish_reason?:string}[]}
       const choice=body.choices?.[0]
       if(choice?.finish_reason!=='stop'||typeof choice.message?.content!=='string')return unavailable('incomplete')
-      const result:unknown=JSON.parse(choice.message.content)
+      let result:unknown=JSON.parse(choice.message.content)
+      const plain=(s:string)=>s.replace(/[\s，,。]/g,'')
+      const checked=data.evidence.find(e=>e.id==='checked/original')
+      // A synonymous model rewrite cannot turn already checked facts into an error.
+      if(input.task==='review-sentence'&&checked&&plain(checked.text)===plain(input.sentence))result={issue:null}
       if(!validOutput(input,result))return unavailable('validation')
       return Response.json({model:used,promptVersion:checking?reviewVersion:answerVersion,result},{headers})
     }catch(error){

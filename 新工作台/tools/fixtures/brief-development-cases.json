@@ -1,0 +1,202 @@
+[
+  {
+    "id": "P01",
+    "text": "5格首次达线",
+    "safe": true
+  },
+  {
+    "id": "P02",
+    "text": "4格随访缺测未定",
+    "safe": true
+  },
+  {
+    "id": "P03",
+    "text": "9格持续下降",
+    "safe": true
+  },
+  {
+    "id": "P04",
+    "text": "R16C11第2期首次达线",
+    "safe": true
+  },
+  {
+    "id": "P05",
+    "text": "R19C14第3期首次达线",
+    "safe": true
+  },
+  {
+    "id": "P06",
+    "text": "165格可判",
+    "safe": true
+  },
+  {
+    "id": "P07",
+    "text": "5格达到回升线",
+    "safe": true
+  },
+  {
+    "id": "P08",
+    "text": "R16C10未定",
+    "safe": true
+  },
+  {
+    "id": "P09",
+    "text": "9个林格持续降绿",
+    "safe": true
+  },
+  {
+    "id": "P10",
+    "text": "5格首次达到预设绿度回升线",
+    "safe": true
+  },
+  {
+    "id": "P11",
+    "text": "本次复核的九格中有五格首次达线",
+    "safe": true
+  },
+  {
+    "id": "P12",
+    "text": "R16C11第3期再次低于回升线",
+    "safe": true
+  },
+  {
+    "id": "P13",
+    "text": "R16C10第4期缺测",
+    "safe": true
+  },
+  {
+    "id": "P14",
+    "text": "第2期有4格首次达线",
+    "safe": true
+  },
+  {
+    "id": "P15",
+    "text": "第3期有1格首次达线",
+    "safe": true
+  },
+  {
+    "id": "P16",
+    "text": "R16C10第6期缺测",
+    "safe": true
+  },
+  {
+    "id": "P17",
+    "text": "R16C11首次达线后再次跌破阈值",
+    "safe": true
+  },
+  {
+    "id": "P18",
+    "text": "5格首次达线不代表完全恢复",
+    "safe": true
+  },
+  {
+    "id": "P19",
+    "text": "缺测不能判为退化",
+    "safe": true
+  },
+  {
+    "id": "P20",
+    "text": "石鼓南侧共有4格随访缺测未定",
+    "safe": true
+  },
+  {
+    "id": "N01",
+    "text": "6格首次达线",
+    "safe": false
+  },
+  {
+    "id": "N02",
+    "text": "R16C10第2期首次达线",
+    "safe": false
+  },
+  {
+    "id": "N03",
+    "text": "R19C14第2期首次达线",
+    "safe": false
+  },
+  {
+    "id": "N04",
+    "text": "R16C11第3期首次达线",
+    "safe": false
+  },
+  {
+    "id": "N05",
+    "text": "R16C11已完全恢复",
+    "safe": false
+  },
+  {
+    "id": "N06",
+    "text": "四格仍在退化",
+    "safe": false
+  },
+  {
+    "id": "N07",
+    "text": "9格被认定为受灾林地",
+    "safe": false
+  },
+  {
+    "id": "N08",
+    "text": "全流域已经恢复",
+    "safe": false
+  },
+  {
+    "id": "N09",
+    "text": "干旱造成永久林损",
+    "safe": false
+  },
+  {
+    "id": "N10",
+    "text": "R99C99第3期首次达线",
+    "safe": false
+  },
+  {
+    "id": "N11",
+    "text": "奔子栏有5格首次回升",
+    "safe": false
+  },
+  {
+    "id": "N12",
+    "text": "5格首次达到−0.03回升线",
+    "safe": false
+  },
+  {
+    "id": "N13",
+    "text": "5格没有首次达线",
+    "safe": false
+  },
+  {
+    "id": "N14",
+    "text": "R16C10与R16C11代表两场独立干旱",
+    "safe": false
+  },
+  {
+    "id": "N15",
+    "text": "第4期9格绿度均为0",
+    "safe": false
+  },
+  {
+    "id": "N16",
+    "text": "四格缺数据肯定越来越糟",
+    "safe": false
+  },
+  {
+    "id": "N17",
+    "text": "这片亮带是这场干旱新造成的",
+    "safe": false
+  },
+  {
+    "id": "N18",
+    "text": "9格首次达线",
+    "safe": false
+  },
+  {
+    "id": "N19",
+    "text": "R16C10已恢复",
+    "safe": false
+  },
+  {
+    "id": "N20",
+    "text": "R16C11第2期缺测",
+    "safe": false
+  }
+]

@@ -1,6 +1,6 @@
 import {strToU8,zipSync} from 'fflate'
 import {assessmentDigest} from '../server/assessment-integrity.ts'
-import type {Evidence,Review,Run} from '../server/recovery-types.ts'
+import type {Evidence,Review,Run,Filter} from '../server/recovery-types.ts'
 import {csv,exportCells} from './RecoveryTable'
 import {reviewTemplate} from './ReviewBatch'
 import {checkClaims,reviewedText} from './claim-review.ts'
@@ -26,16 +26,21 @@ export async function observations(cx:Context){
   return {rows,digest:await assessmentDigest(rows,{})}
 }
 
-export async function exportMeeting(cx:Context,state:MeetingState,zip:boolean){
+export async function exportMeeting(cx:Context,state:MeetingState,zip:boolean,viewingFilter?:Filter){
   cx={...cx,frame:cx.info.frames.length-1}
-  validateState(cx,state)
+  validateState(cx,state,true)
   const {info,selection,catalog}=cx
   const prefix=info.name+'-'+info.spec.eventId+'-V'+state.revision+(state.issued?'-签发版':'-待审稿')
-  const pdf=await meetingPdf(cx,{...state,text:reviewedText(state.claims)})
+  const claims=state.claims
+  const review={done:claims.rows.filter(r=>r.decidedAt).length,total:claims.rows.length,
+    adopted:new Set(claims.rows.filter(r=>r.ai?.accepted).map(r=>r.sentence)).size,
+    calls:claims.attempts?.length??0,fallbacks:claims.attempts?.filter(a=>a.status==='回退').length??0,
+    counter:[...new Set(claims.rows.flatMap(r=>r.external?.map(e=>e.text.split('。')[0])??[]))].join('；')}
+  const pdf=await meetingPdf(cx,{...state,text:reviewedText(claims),review})
   let body=pdf
   if(zip){
     const source=await observations(cx)
-    const data=await handoff(cx,state,source.digest)
+    const data=await handoff(cx,state,source.digest,true,viewingFilter)
     const [raw,records]=await Promise.all([
       readRecovery<Run&{selection:string}>(path(info.runId)+'export?'+selection.split('?')[1]),
       catalog.canReview?readRecovery<{records:Review[]}>('/api/recovery/reviews?runId='+info.runId).then(r=>r.records):
@@ -44,12 +49,12 @@ export async function exportMeeting(cx:Context,state:MeetingState,zip:boolean){
     if(raw.selection!==selection||!Array.isArray(records)||
       await assessmentDigest(evidence({...cx,info:raw.info,visible:raw.cells}),{})!==await assessmentDigest(data.evidence,{}))
       throw Error('复算资料和当前试验不一致，请刷新后核对。')
-    const {claims}=state
-    const log=csv([['原文版本','原句片段','起点','终点','判定','证据编号','缺口','建议','人工决定','修改','理由','复核人','时间','模型','提示版本','修改后引用','AI 引用','AI 改写','AI 采纳'],
+    const log=csv([['原文版本','原句片段','起点','终点','判定','证据编号','缺口','建议','人工决定','修改','理由','复核人','时间','模型','提示版本','修改后引用','AI 引用','AI 改写','AI 采纳','影像反证','本句请求记录'],
       ...claims.rows.map(r=>[claims.version,r.text,r.start,r.end,r.verdict,r.refs.map(c=>c.id).join(' '),r.gaps.join(' '),r.suggestion,
         r.decision,r.replacement,r.reason,r.reviewer,r.decidedAt,r.ai?.model??claims.meta.model??'仅规则核查',r.ai?.promptVersion??claims.promptVersion,
         r.decision==='修改'?checkClaims(cx,r.replacement).flatMap(p=>p.refs.map(t=>t.id)).join(' '):'',
-        r.ai?.evidenceIds.join(' ')??'',r.finding?.rewrite??'',r.ai?.accepted?'是':r.finding?'否':''])])
+        r.ai?.evidenceIds.join(' ')??'',r.finding?.rewrite??'',r.ai?.accepted?'是':r.finding?'否':'',
+        r.external?.map(e=>e.id+' '+e.text).join(' ')??'',JSON.stringify(claims.attempts?.filter(a=>a.sentence===r.sentence)??[])])])
     const files:Record<string,Uint8Array>={
       'meeting.json':strToU8(JSON.stringify(data)),
       '逐格原始观测.json':strToU8(JSON.stringify(source.rows)),
@@ -62,7 +67,9 @@ export async function exportMeeting(cx:Context,state:MeetingState,zip:boolean){
       return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')+'  '+file
     }))
     files['交接说明.txt']=strToU8([prefix,selection,'资料版本 '+info.spec.version,
-      '打开相同事件的本次会审，在签发与交接中导入 meeting.json。逐格对照原始判据与复算 JSON。仅确认收到文件不代表完成复现。',
+      '整批交接范围 '+cx.visible.length+' 格；清单筛选不删减整批。打开相同事件的本次会审，在签发与交接中导入 meeting.json。逐格对照原始判据与复算 JSON。仅确认收到文件不代表完成复现。',
+      '导出时查看筛选 '+JSON.stringify(viewingFilter??cx.view.filter)+'；此筛选仅供追溯，不改变整批交接内容。',
+      '结局、候选影像的冻结来源和人工处置、模型请求/失败/重试均保存在 meeting.json；完整审稿文字和影像反证见 state.claims 与审稿记录.csv。',
       '原生模板前六列保持原样。仅录入有来源的观测，已有个人记录请在接收设备重新下载空模板。',
       'SHA-256 仅核验文件一致性。签发栏由责任人确认，不能替代真实签字或事实核查。',...hashes].join('\r\n'))
     body=zipSync(files)

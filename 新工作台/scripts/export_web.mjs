@@ -208,6 +208,7 @@ for (const name of ['public-api.js','recovery-reader.js','snapshot-io.js','displ
 const browserIo = [['node:fs/promises','./snapshot-io.js'],['node:path','./snapshot-io.js']]
 await browserModule('study-window',[])
 await browserModule('recovery-common',[])
+await browserModule('brief-facts',[['./recovery-common.ts','./recovery-common.js']])
 await browserModule('recovery-routes',[['./recovery-common.ts','./recovery-common.js']])
 await browserModule('assessment-integrity',[])
 await browserModule('workflow-core',[])
@@ -225,7 +226,7 @@ await browserModule('annual-study',[])
 await browserModule('year-types',[])
 await browserModule('period-assessment',[['./year-types.ts','./year-types.js']])
 await browserModule('recovery-engine',[['./recovery-common.ts','./recovery-common.js']])
-await browserModule('agent-forest',[['./recovery-common.ts','./recovery-common.js'],['./recovery-routes.ts','./recovery-routes.js'],['./recovery-engine.ts','./recovery-engine.js']])
+await browserModule('agent-forest',[['./brief-facts.ts','./brief-facts.js'],['./recovery-common.ts','./recovery-common.js'],['./recovery-routes.ts','./recovery-routes.js'],['./recovery-engine.ts','./recovery-engine.js']])
 await browserModule('agent-study',[['./agent-forest.ts','./agent-forest.js'],['./annual-study.ts','./annual-study.js'],['./recovery-common.ts','./recovery-common.js'],['./period-assessment.ts','./period-assessment.js']])
 await browserModule('agent-analysis',[])
 await browserModule('agent',[
@@ -243,6 +244,8 @@ sourceFiles.push('server/assessment-review.ts','server/rain-reference.ts','publi
 sourceFiles.push('server/assessment-history.ts','server/period-assessment.ts','server/year-types.ts',...(await readdir(join(workbench,'public','nearby','v1'))).map(file=>'public/nearby/v1/'+file))
 sourceFiles.push('scripts/release_audit.mjs','scripts/site_cache.mjs','server/operations.ts','data/engineering/types.ts','index.html','vite.config.ts')
 sourceFiles.push('server/agent-forest.ts')
+sourceFiles.push('server/brief-facts.ts','server/ai-evidence.ts','server/ai-request.ts','server/claim-analysis.ts',
+  'worker/index.ts','worker/wrangler.toml','src/patrol/Patrol.tsx','src/patrol/study.ts','src/patrol/observations.json')
 const sourceHashes=Object.fromEntries(await Promise.all(sourceFiles.map(async file=>[file,createHash('sha256').update(await readFile(join(workbench,file))).digest('hex')])))
 const commit=spawnSync('git',['rev-parse','HEAD'],{cwd:workbench,encoding:'utf8'})
 const recovery=await exportRecovery(data,saveJson,commit.status===0?commit.stdout.trim():null)

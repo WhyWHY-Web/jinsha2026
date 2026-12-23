@@ -65,8 +65,9 @@ export function ledgerXlsx(cx:Context,state:LedgerState){
   const {info}=cx
   const tasks:Sheet={name:'会审台账',widths:[12,12,20,16,14,16,12,24,12,15,38,42,14,42,28,10,28,24,42,65],
     rows:[['任务号','林格','原始判据','岗位','领取人','期限','处置','补证状态','雨格','首达期','来源及索引','判读与局限','复核人','复核意见','审批时间 UTC','版本','更新时间 UTC','对照候选','运行号','任务唯一键']]}
-  const checks:Sheet={name:'按期补查',widths:[12,12,12,16,16,20,38,32,16,38,16,42,14,14,42],
-    rows:[['任务号','林格','随访期','起日','止日','查证结果','检索来源与范围','影像或档案 ID','有效日期','质量掩膜与判读范围','有效覆盖 %','判读依据或排除原因','检索人','复核人','运行号']]}
+  const checks:Sheet={name:'按期补查',widths:[12,12,12,16,16,20,38,32,16,38,16,42,14,14,42,18,35,16,18,42,30,16,45,42,28,55],
+    rows:[['任务号','林格','随访期','起日','止日','查证结果','检索来源与范围','影像或档案 ID','有效日期','质量掩膜与判读范围','有效覆盖 %','判读依据或排除原因','检索人','复核人','运行号',
+      '候选状态','原候选景号','原候选日期','有效像元/总数','冻结掩膜','原分辨率','候选覆盖 %','源版本','候选运行号','带入时间 UTC','原景目录']]}
   const periods:Sheet={name:'逐期依据',widths:[12,12,12,16,16,18,16,19,23,60],
     rows:[['任务号','林格','随访期','起日','止日',info.spec.index+' 同季偏差','有效子格数','累计首次达线','地类或质量变化月','偏差索引']]}
   const reviews:Sheet={name:'复核记录',widths:[12,12,10,15,16,60,28],
@@ -88,6 +89,8 @@ export function ledgerXlsx(cx:Context,state:LedgerState){
   }
   const windows=state.tasks.flatMap(t=>t.checks.map(c=>({t,c}))).sort((a,b)=>a.c.step-b.c.step)
   for(const {t,c} of windows)checks.rows.push([t.number,t.cellId,c.step,c.start,c.end,c.result,t.source,c.scene,c.date,c.quality,
-    c.coverage?Number(c.coverage):null,c.reason,t.owner,t.stage==='通过'||t.stage==='退回'?t.decisions.at(-1)?.reviewer??'':'',info.runId])
+    c.coverage?Number(c.coverage):null,c.reason,t.owner,t.stage==='通过'||t.stage==='退回'?t.decisions.at(-1)?.reviewer??'':'',info.runId,
+    c.candidate?c.result==='待查'?'候选待判':c.result:'',c.candidate?.scene??'',c.candidate?.date??'',c.candidate?c.candidate.valid+'/'+c.candidate.total:'',
+    c.candidate?.mask??'',c.candidate?.resolution??'',c.candidate?.coverage??'',c.candidate?.sourceVersion??'',c.candidate?.runId??'',c.candidate?.importedAt??'',c.candidate?.url??''])
   return workbook([tasks,checks,periods,reviews,meta])
 }

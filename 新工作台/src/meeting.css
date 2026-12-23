@@ -288,3 +288,10 @@
   .mt-queue header{gap:3px}
   .rg-shell .mt-toolbar :is(button,select){font-size:12px;padding-left:4px}
 }
+.mt-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 16px;border-block-end:1px solid var(--ui-line)}
+.mt-summary p{margin:0;flex:1 1 380px}
+.mt-summary>div{flex:1 1 380px}
+.mt-summary strong{color:var(--ui-accent)}
+.mt-summary small{color:var(--ui-muted)}
+.mt-summary button{min-height:40px}
+.mt-period-summary{font-size:14px;line-height:1.5;margin:8px 0;padding:8px;border:1px solid var(--ui-line);font-variant-numeric:tabular-nums}

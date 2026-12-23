@@ -251,6 +251,7 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
         {selected&&<button type="button" className="desk-primary" disabled={busy||!verified} onClick={()=>void pack(selected)}><Download size={16}/>下载证据包</button>}
       </div>}
     </header>
+    {mode==='results'&&<p className="research-notice">这里保存研究结果归档。会审版本、任务和逐句意见请在 <a href="?board=study&mode=recovery&pane=meeting">本次会审 → 签发交接</a> 导入 meeting.json。</p>}
     {message && <p className="research-notice" role="status">{message}</p>}
     {mode==='methods'?<>
       {!collapsedLayout&&<nav className="management-tabs" aria-label="数据管理内容">
