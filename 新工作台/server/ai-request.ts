@@ -6,7 +6,9 @@ function clean(value:unknown,limit:number):value is string{
     !privatePattern.test(value)&&!localOnly.test(value)&&!/[<>\u0000-\u0008\u202a-\u202e\u2066-\u2069]/u.test(value)
 }
 export function validRequest(value:unknown):value is AIRequest{
-  if(!exact(value,['task','model','sentence','evidence'])&&!exact(value,['task','model','question','evidence']))return false
+  if(!exact(value,['task','model','sentence','evidence'])&&!exact(value,['task','model','question','evidence'])&&
+    !(exact(value,['task','model','sentence','evidence','includeUsage'])&&value.includeUsage===true)&&
+    !(exact(value,['task','model','question','evidence','includeUsage'])&&value.includeUsage===true))return false
   if(value.task!=='review-sentence'&&value.task!=='assistant-answer')return false
   const field=value.task==='review-sentence'?'sentence':'question'
   if(!clean(value[field],600)||

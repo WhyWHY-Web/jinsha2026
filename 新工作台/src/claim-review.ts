@@ -263,7 +263,7 @@ export function sentenceEvidence(cx:Context,parts:ClaimRow[],legacy=false):Evide
       (legacy?visible.filter(c=>c.status==='confirmed').length+' 格首次达线，'+visible.filter(c=>c.status==='unknown').length+' 格随访缺测未定':outcomeText(visible))+'。'+
       (legacy?'':outcomeText(visible).replaceAll('，','。')+'。'+visible.filter(c=>c.status==='unknown').length+' 格随访缺测未定。')},
     {id:'criteria',text:spec.index+' 同季偏差连续两期 ≤ -'+spec.drop+' 为持续降绿，连续两期 ≥ -'+spec.tolerance+
-      ' 为首次回升。首次达线不代表完全恢复，缺测不能判为退化。'},
+      (legacy?' 为首次回升。':' 为首次达线。')+'首次达线不代表完全恢复，缺测不能判为退化。'},
   ]
   if(!legacy){
     for(const entry of parts.flatMap(p=>p.external??[]))if(!items.some(e=>e.id===entry.id))items.push(entry)
@@ -327,7 +327,7 @@ export function validClaims(cx:Context,value:unknown):boolean{
     !a||!Number.isSafeInteger(a.sentence)||a.sentence<1||!Number.isSafeInteger(a.start)||!Number.isSafeInteger(a.end)||a.start<0||a.end>a.start+600||a.end<=a.start||
     (a.draftVersion===undefined?a.end>draft.length:!Number.isSafeInteger(a.draftVersion)||a.draftVersion<1||a.draftVersion>version||!sized(a.quote!,600)||a.quote!.length!==a.end-a.start||a.draftVersion===version&&a.quote!==draft.slice(a.start,a.end))||
     !Number.isFinite(Date.parse(a.at))||!Number.isFinite(a.elapsedMs)||a.elapsedMs<0||!services.includes(a.model as typeof services[number])||
-    a.promptVersion!==(state.promptVersion==='claims-1'?'sentence-1':reviewVersion)||!['未完成','收到','回退','取消'].includes(a.status)||!sized(a.error,100)||a.tokens!==null||a.costCny!==null)))return false
+    a.promptVersion!==(state.promptVersion==='claims-1'?'sentence-1':reviewVersion)||!['未完成','收到','回退','取消'].includes(a.status)||!sized(a.error,100)||a.tokens!==null&&(!Number.isSafeInteger(a.tokens)||a.tokens<0)||a.costCny!==null)))return false
   for(const key of ['runId','selection','sourceVersion','eventId','cells'] as const){
     if(JSON.stringify(scope[key])!==JSON.stringify(state[key]))return false
   }

@@ -14,12 +14,15 @@ function GapTable({cx,locate,bring,disabled}:{cx:Context;locate:Locate;bring?:(i
   const frame=cx.info.frames.findIndex(f=>f.step===p.step)
   const distinct=new Set(p.scenes.map(s=>s.date))
   const entries=gaps.flatMap(g=>g.periods)
+  const after=cx.info.frames.flatMap((f,i)=>f.phase==='after'?[i]:[])
+  const missing=cx.visible.reduce((n,c)=>n+after.filter(i=>c.delta[i]===null).length,0)
   const number=(tier:string)=>entries.filter(t=>t.tier===tier).length
   return <>
     <div className="pt-split">
       <div>
         <h3>16 个缺口，哪些还有影像可看？</h3>
         <p>单景覆盖至少 80% 的有 {number('可补看')} 个，局部可见 {number('局部')} 个，无有效覆盖 {number('无有效覆盖')} 个。点百分比查看检索结果。</p>
+        <p>整批 {cx.visible.length} 格共 {cx.visible.length*after.length} 个随访位置，{missing} 个缺少可判偏差。本表只追未定格的 {entries.length} 项首达补查；已首达格另有 {missing-entries.length} 个持续性观察缺口，两种口径不重复相加。</p>
         <table className="pt-gaps">
           <caption className="pt-sr">各林格各随访期最大单景陆地覆盖率</caption>
           <thead><tr><th>未定格</th>{windows.map(w=><th key={w.step}>第{w.step}期</th>)}</tr></thead>
@@ -68,7 +71,7 @@ export default function Patrol({cx,locate,bring,disabled}:{cx:Context;locate:Loc
     <div className="pt-menu">
       <div className="pt-options" role="group" aria-label="样区核查步骤">
         {patrolTabs.map((tab,i)=><button key={tab} aria-pressed={cx.view.patrol===tab}
-          onClick={()=>cx.change({patrol:tab})}>{['样区对照','影像补查','四人任务单'][i]}</button>)}
+          onClick={()=>cx.change({patrol:tab})}>{['样区对照','影像补查','岗位任务单'][i]}</button>)}
       </div>
       <button className="rg-primary" disabled={busy} onClick={getPack}><Download/>{busy?'准备中…':'下载核查包'}</button>
     </div>

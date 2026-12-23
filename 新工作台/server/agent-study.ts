@@ -1,7 +1,8 @@
 import {studyWindow,inStudyYear,windowLabel} from './study-window.ts'
 import {forestAnswer,forestIntent} from './agent-forest.ts'
 import type {Catalog,Filter} from './recovery-types.ts'
-import {compareSupport,eventSetNames,eventSets,eventSummary,faces,filterQuery,limitations,parseFilter,selectCells,subset,statusNames,summarize} from './recovery-common.ts'
+import {compareSupport,eventSetNames,eventSets,eventSummary,faces,filterQuery,limitations,parseFilter,selectCells,subset,summarize} from './recovery-common.ts'
+import {briefStatusNames as statusNames} from './brief-facts.ts'
 import {plans,screenStations,shortlist} from './annual-study.ts'
 import type {Plan,StudyClimate} from './annual-study.ts'
 import type {RecoveryReader} from './recovery-routes.ts'
@@ -104,7 +105,7 @@ function acrossEvents(prompt:string,catalog:Catalog,selection:unknown){
     links.push({label:r.name+' '+r.start+' 至 '+r.end,detail:statusNames[status]+' '+r.statuses[status]+' 格，持续下降 '+r.declined+' 格。运行 '+r.runId,url:studyURL(q)})
   }
   return answer(eventSetNames[set]+'，共 '+s.areas+' 个样区、'+s.rows.length+' 个组合。纳入 '+s.included+' 格次，可判 '+s.judged+
-    '，持续下降 '+s.declined+'，已确认回升 '+s.confirmed+'，随访缺测未定 '+s.unknown+'。其中 '+matches.length+' 个组合有“'+statusNames[status]+
+    '，持续下降 '+s.declined+'，首次达线 '+s.confirmed+'，随访缺测未定 '+s.unknown+'。其中 '+matches.length+' 个组合有“'+statusNames[status]+
     '”记录。同一林格可跨时段重复出现，缺测和再旱会影响判定，暂不排列恢复速度。',links,
     {tool:'primary-events',eventSet:set,unit:'格次',algorithm:catalog.algorithm,...s})
 }

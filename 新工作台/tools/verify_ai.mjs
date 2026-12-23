@@ -72,6 +72,11 @@ for(const patch of [{max_tokens:10000},{task:'free-chat'},{model:'other'},{messa
 }
 const original=globalThis.fetch
 try{
+  const safe=review('5格首次达线，4格缺测未定。')
+  globalThis.fetch=async()=>Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(finding)}}],usage:{total_tokens:317}})
+  const counted=await invoke({...safe,includeUsage:true})
+  assert.deepEqual((await counted.json()),{model:safe.model,promptVersion:reviewVersion,result:{issue:null},usage:{tokens:317}})
+  assert.equal((await invoke({...safe,includeUsage:false})).status,400)
   for(const input of [...cases,assistant]){
     const output=input.sentence?finding:answer
     let sent

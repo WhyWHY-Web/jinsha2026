@@ -23,6 +23,30 @@ async function visit(target=page){
 }
 try{
   await visit()
+  assert.equal(await page.title(),(await page.locator('h1').textContent()).trim())
+  for(const [width,height] of [[360,844],[390,844],[768,1024],[1280,720],[1366,768],[1920,1080]]){
+    await page.setViewportSize({width,height})
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+    const readings=await page.locator('.mt-plot svg').evaluate(svg=>{
+      const bounds=svg.getBoundingClientRect()
+      return [...svg.querySelectorAll('text')].map(t=>{
+        const box=t.getBoundingClientRect(),matrix=t.getScreenCTM()
+        return {text:t.textContent,fontPx:parseFloat(getComputedStyle(t).fontSize)*Math.hypot(matrix.a,matrix.b),
+          inside:box.left>=bounds.left-1&&box.right<=bounds.right+1&&box.top>=bounds.top-1&&box.bottom<=bounds.bottom+1}
+      })
+    })
+    assert.ok(readings.length&&readings.every(t=>t.fontPx>=14&&t.inside),JSON.stringify({width,readings}))
+    const marker=await page.locator('.app-aigc').boundingBox()
+    assert.ok(marker&&marker.x>=0&&marker.x+marker.width<=width,'AI 标识被裁切 '+width)
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0)
+    await page.screenshot({path:join(output,'evidence-'+width+'.png'),animations:'disabled'})
+    report.viewports.push({width,height,screen:'evidence',axis:readings})
+  }
+  await page.setViewportSize({width:1280,height:720})
+  await page.locator('.mt-periods button').first().focus()
+  await page.keyboard.press('ArrowRight')
+  assert.equal(await page.locator('.mt-periods button').nth(1).getAttribute('aria-pressed'),'true')
+  report.checks.push('标题与 H1、六档首屏、实际轴字号至少14px、标识与键盘期次')
   assert.match(await page.locator('.mt-period-summary').textContent(),/新增 4.*累计 4.*有效 9\/9/)
   await page.locator('.mt-periods button').nth(3).click()
   assert.match(await page.locator('.mt-period-summary').textContent(),/新增 0.*累计 5.*有效 0\/9/)
@@ -44,7 +68,7 @@ try{
       if(failed){failed=false;return route.fulfill({status:502,body:''})}
       result={type:'无依据',evidenceIds:['summary'],rewrite:'4 格随访缺测未定。',confidence:.8}
     }
-    await route.fulfill({json:{model:input.model,promptVersion:reviewVersion,result}})
+    await route.fulfill({json:{model:input.model,promptVersion:reviewVersion,result,usage:{tokens:317}}})
   })
   await consent.check()
   await page.locator('.claim-send summary').click()
@@ -85,6 +109,17 @@ try{
   await page.getByRole('button',{name:'收起样区',exact:true}).click()
   await button('签发交接').click()
   assert.equal(await button('确认签发').isEnabled(),false)
+  await page.getByText('独立试用与接手工具',{exact:true}).click()
+  const trialDownload=page.waitForEvent('download')
+  await button('下载真实试用空白工具').click()
+  const trialPath=join(output,'真实试用空白工具.zip')
+  await (await trialDownload).saveAs(trialPath)
+  const trialFiles=unzipSync(new Uint8Array(await readFile(trialPath)))
+  assert.equal(Object.keys(trialFiles).length,7)
+  assert.equal(strFromU8(trialFiles['01 试用轮次.csv']).trim().split(/\r?\n/).length,19)
+  assert.equal(strFromU8(trialFiles['02 逐句观察.csv']).trim().split(/\r?\n/).length,181)
+  assert.equal(strFromU8(trialFiles['03 判定依据.csv']).trim().split(/\r?\n/).length,31)
+  report.checks.push('独立试用空白手册、排班、逐句和判据表可下载')
   const download=page.waitForEvent('download')
   await button('下载待审稿交接包').click()
   const pack=await download,zipPath=join(output,'待审稿交接包.zip')
@@ -94,6 +129,7 @@ try{
   const json=strFromU8(files['meeting.json']),data=JSON.parse(json)
   assert.equal(data.evidence.cells.length,9)
   assert.equal(data.state.claims.attempts.length,4)
+  assert.equal(data.state.claims.attempts.filter(a=>a.status==='收到').reduce((sum,a)=>sum+a.tokens,0),951)
   assert.ok(data.state.claims.rows[0].decidedAt)
   assert.equal(data.state.ledger.tasks.flatMap(t=>t.checks).filter(c=>c.candidate).length,1)
   assert.equal(data.state.ledger.tasks.flatMap(t=>t.checks).length,16)

@@ -227,7 +227,7 @@ await browserModule('year-types',[])
 await browserModule('period-assessment',[['./year-types.ts','./year-types.js']])
 await browserModule('recovery-engine',[['./recovery-common.ts','./recovery-common.js']])
 await browserModule('agent-forest',[['./brief-facts.ts','./brief-facts.js'],['./recovery-common.ts','./recovery-common.js'],['./recovery-routes.ts','./recovery-routes.js'],['./recovery-engine.ts','./recovery-engine.js']])
-await browserModule('agent-study',[['./agent-forest.ts','./agent-forest.js'],['./annual-study.ts','./annual-study.js'],['./recovery-common.ts','./recovery-common.js'],['./period-assessment.ts','./period-assessment.js']])
+await browserModule('agent-study',[['./brief-facts.ts','./brief-facts.js'],['./agent-forest.ts','./agent-forest.js'],['./annual-study.ts','./annual-study.js'],['./recovery-common.ts','./recovery-common.js'],['./period-assessment.ts','./period-assessment.js']])
 await browserModule('agent-analysis',[])
 await browserModule('agent',[
   ['./agent-analysis.ts','./agent-analysis.js'],
@@ -245,7 +245,8 @@ sourceFiles.push('server/assessment-history.ts','server/period-assessment.ts','s
 sourceFiles.push('scripts/release_audit.mjs','scripts/site_cache.mjs','server/operations.ts','data/engineering/types.ts','index.html','vite.config.ts')
 sourceFiles.push('server/agent-forest.ts')
 sourceFiles.push('server/brief-facts.ts','server/ai-evidence.ts','server/ai-request.ts','server/claim-analysis.ts',
-  'worker/index.ts','worker/wrangler.toml','src/patrol/Patrol.tsx','src/patrol/study.ts','src/patrol/observations.json')
+  'worker/index.ts','worker/wrangler.toml','src/patrol/Patrol.tsx','src/patrol/study.ts','src/patrol/observations.json',
+  ...(await readdir(join(workbench,'public','trial'))).map(file=>'public/trial/'+file))
 const sourceHashes=Object.fromEntries(await Promise.all(sourceFiles.map(async file=>[file,createHash('sha256').update(await readFile(join(workbench,file))).digest('hex')])))
 const commit=spawnSync('git',['rev-parse','HEAD'],{cwd:workbench,encoding:'utf8'})
 const recovery=await exportRecovery(data,saveJson,commit.status===0?commit.stdout.trim():null)
@@ -260,6 +261,7 @@ await save(join(output,'RELEASE.json'),JSON.stringify({product:'金沙江生态�
   mode:'browser-workspace',audit,siteCache,builtAt:new Date().toISOString(),gitCommit:commit.status===0?commit.stdout.trim():null,
   sourceDirty:status.status===0?Boolean(status.stdout.trim()):null,sourceHashes},null,2))
 await save(join(output,'SOURCES.txt'),['Satellite base: NASA EOSDIS GIBS, BlueMarble_ShadedRelief_Bathymetry (Visible Earth).',
+  'AI assistance disclosure: interface and code developed with OpenAI Codex assistance; runtime Zhipu suggestions require human review. Original observations retain their stated data sources.',
   'Coverage: 97.6 E to 105.4 E; 25.9 N to 32.5 N. WMS Web Mercator subset; feathered edges.',
   'Relief: USGS SRTM / Mapzen Terrain Tiles, plus the project published Terrarium DEM.',
   'Soil: ISRIC SoilGrids v2.0, CC BY 4.0; land cover: ESA WorldCover v200, CC BY 4.0.',

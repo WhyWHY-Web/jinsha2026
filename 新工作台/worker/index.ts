@@ -37,7 +37,7 @@ export default {
       if(!success)return fail(429)
       const input=await request.json().catch(()=>null)
       if(!validRequest(input))return fail(400)
-      const {task,model,...data}=input
+      const {task,model,includeUsage,...data}=input
       const checking=task==='review-sentence'
       const signal=AbortSignal.timeout(timeoutMs)
       const guide=data.evidence.some(e=>e.id.startsWith('prior/')||e.id.startsWith('followup/'))?followGuide:data.evidence.some(e=>e.id==='limits')?scopeGuide:
@@ -56,7 +56,7 @@ export default {
         const body=await upstream.json().catch(()=>null) as {error?:{code?:string}}|null
         return unavailable('upstream',upstream.status,body?.error?.code)
       }
-      const body=await upstream.json() as {choices?:{message?:{content?:string};finish_reason?:string}[]}
+      const body=await upstream.json() as {choices?:{message?:{content?:string};finish_reason?:string}[];usage?:{total_tokens?:number}}
       const choice=body.choices?.[0]
       if(choice?.finish_reason!=='stop'||typeof choice.message?.content!=='string')return unavailable('incomplete')
       let result:unknown=JSON.parse(choice.message.content)
@@ -65,7 +65,8 @@ export default {
       // A synonymous model rewrite cannot turn already checked facts into an error.
       if(input.task==='review-sentence'&&checked&&plain(checked.text)===plain(input.sentence))result={issue:null}
       if(!validOutput(input,result))return unavailable('validation')
-      return Response.json({model:used,promptVersion:checking?reviewVersion:answerVersion,result},{headers})
+      const tokens=Number.isSafeInteger(body.usage?.total_tokens)&&body.usage!.total_tokens!>=0?body.usage!.total_tokens!:null
+      return Response.json({model:used,promptVersion:checking?reviewVersion:answerVersion,result,...(includeUsage?{usage:{tokens}}:{})},{headers})
     }catch(error){
       if(error instanceof Error&&/Timeout|Abort/.test(error.name))return fail(504)
       return unavailable(error instanceof SyntaxError?'invalid-json':'connection')

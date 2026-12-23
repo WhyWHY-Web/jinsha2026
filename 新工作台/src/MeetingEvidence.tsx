@@ -1,6 +1,6 @@
 import {useState} from 'react'
 import {CircleCheck,Clock3,FilePenLine,Maximize2,Search,X} from 'lucide-react'
-import {statusNames} from '../server/recovery-common.ts'
+import {briefStatusNames as statusNames} from '../server/brief-facts.ts'
 import {periodCounts} from '../server/brief-facts.ts'
 import type {ResultCell} from '../server/recovery-types.ts'
 import {deltaLabel,dateLabel,type Context} from './recovery-data.ts'
@@ -23,8 +23,8 @@ function Compare({cx,cells}:{cx:Context;cells:ResultCell[]}){
   const y=(v:number)=>18+174*(high-v)/(high-low)
   const line=-info.spec.tolerance
   return <div className="mt-plot">
-    <svg viewBox="0 0 560 208" role="img" aria-label={info.spec.index+' 随访同季偏差，间断表示缺测，虚线为回升线'}>
-      {[high,0,low].filter(n=>Math.abs(y(n)-y(line))>18).map(n=><g key={n}><path d={'M54 '+y(n)+'H550'} stroke="currentColor" opacity=".2"/>
+    <svg viewBox="-50 -12 610 220" role="img" aria-label={info.spec.index+' 随访同季偏差，间断表示缺测，虚线为回升线'}>
+      {[high,0,low].filter(n=>Math.abs(y(n)-y(line))>34).map(n=><g key={n}><path d={'M54 '+y(n)+'H550'} stroke="currentColor" opacity=".2"/>
         <text x="46" y={y(n)+5} textAnchor="end">{n.toFixed(2)}</text></g>)}
       <path d={'M54 '+y(line)+'H550'} stroke="#f1d8a3" strokeDasharray="6 5"/>
       <text x="46" y={y(line)+5} textAnchor="end" style={{fill:'#f1d8a3'}}>{line}</text>

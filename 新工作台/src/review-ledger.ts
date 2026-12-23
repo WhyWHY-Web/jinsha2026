@@ -55,7 +55,9 @@ export function reviseTask(s:LedgerState,draft:LedgerTask,action:Action,reviewer
   if(!last||draft.revision!==last.revision)
     throw Error(draft.cellId+' 版本冲突。草稿 v'+draft.revision+'，当前 '+(last?'v'+last.revision+' · '+last.updatedAt:'无此任务')+'。请先核对最新记录。')
   const updatedAt=new Date().toISOString(),revision=last.revision+1
-  let next:LedgerTask={...last,updatedAt,revision}
+  if((last.history?.length??0)>=50)throw Error('本格修订记录已达 50 版，请先导出并另起会审修订；旧版会归档。')
+  const {history,...before}=last
+  let next:LedgerTask={...last,updatedAt,revision,history:[...(history??[]),structuredClone(before)]}
   if(action==='通过'||action==='退回'){
     if(last.stage!=='待复核')throw Error('请先提交判读或检索记录。')
     const error=reviewIssue(last,reviewer,opinion)
@@ -77,7 +79,7 @@ export function reviseTask(s:LedgerState,draft:LedgerTask,action:Action,reviewer
 function textField(v:unknown,max:number){
   return typeof v==='string'&&v.length<=max&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(v)
 }
-function validTask(t:LedgerTask,expected:LedgerTask){
+function validTask(t:LedgerTask,expected:LedgerTask,snapshot=false):boolean{
   if(!t||t.key!==expected.key||t.number!==expected.number||t.cellId!==expected.cellId||t.job!==expected.job||
     !Number.isSafeInteger(t.revision)||t.revision<0||!['草稿','待复核','退回','通过'].includes(t.stage)||
     !textField(t.owner,40)||!textField(t.source,300)||!textField(t.due,10)||!textField(t.note,800)||
@@ -87,6 +89,11 @@ function validTask(t:LedgerTask,expected:LedgerTask){
     return c&&p.step===c.step&&p.start===c.start&&p.end===c.end&&['待查','查无可用资料','有可用资料'].includes(c.result)&&
       textField(c.scene,200)&&textField(c.date,10)&&textField(c.quality,200)&&textField(c.coverage,12)&&textField(c.reason,500)
   }))return false
+  if(t.history!==undefined){
+    if(snapshot||!Array.isArray(t.history)||t.history.length>50||!t.history.every((h,i)=>
+      h&&h.revision<t.revision&&(i===0||h.revision===t.history![i-1].revision+1)&&validTask(h,expected,true))||
+      t.history.length&&t.history.at(-1)!.revision!==t.revision-1)return false
+  }
   // A new report may copy prior evidence, never its approvals.
   if(!t.revision)return t.stage==='草稿'&&t.updatedAt===''&&!t.decisions.length&&!issue(t,false)
   if(!stamp(t.updatedAt)||issue(t,t.stage!=='草稿'))return false
@@ -104,7 +111,7 @@ export function validLedger(cx:Context,value:unknown):value is LedgerState{
   if(!s||s.batch!==cx.selection||!Array.isArray(s.tasks))return false
   const expected=initialLedger(cx)
   return expected.tasks.length===s.tasks.length&&expected.tasks.every((task,i)=>validTask(s.tasks[i],task)&&
-    s.tasks[i].checks.every(c=>c.candidate===undefined||validCandidate(cx.info,c.candidate,task.cellId,c.step)))
+    [s.tasks[i],...(s.tasks[i].history??[])].every(version=>version.checks.every(c=>c.candidate===undefined||validCandidate(cx.info,c.candidate,task.cellId,c.step))))
 }
 
 export function bringCandidate(cx:Context,s:LedgerState,id:string,step:number):LedgerState{

@@ -16,3 +16,21 @@ export function trialCsv():string{
   }))
   return '\uFEFF'+[columns,...rows].map(row=>row.join(',')).join('\r\n')+'\r\n'
 }
+
+// These are blank instruments, never trial results or proof of adoption.
+export async function downloadTrialKit(){
+  const names=['00 试用执行手册.md','01 试用轮次.csv','02 逐句观察.csv','03 判定依据.csv','04 访谈与接手记录.csv','trialstats.py']
+  const root=new URL(import.meta.env.BASE_URL,location.href)
+  const files=Object.fromEntries(await Promise.all(names.map(async name=>{
+    const response=await fetch(new URL('trial/'+encodeURIComponent(name),root))
+    if(!response.ok)throw Error('试用工具读取失败，请联网后重试。')
+    return [name,new Uint8Array(await response.arrayBuffer())] as const
+  })))
+  const {strToU8,zipSync}=await import('fflate')
+  files['来源与执行状态.txt']=strToU8('本包取自用户提供的双方案配套 05 真实试用与效果评价手册。\r\n仅含待执行设计、匿名排班及空白原表，未记录真实参与者、节时、准确率或费用。\r\n先阅读 00 手册。三包材料各 10 句且同人不重复；6 名真实参与者、18 轮、180 次判读，主比较 C 对 B。\r\nPython 3.9+ 在解压目录运行 python trialstats.py；未开展与未取得值保持空白。\r\n请另存经授权的真实原表，勿向公开仓库或模型发送个人信息和未经许可的资料。\r\n工具说明与部分代码由 Codex 辅助生成，不能代替真实使用、独立判读或团队声明。\r\n')
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([new Uint8Array(zipSync(files))],{type:'application/zip'}))
+  link.download='金沙江-真实试用执行工具-空白.zip'
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+}

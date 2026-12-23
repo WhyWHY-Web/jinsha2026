@@ -1,8 +1,9 @@
 import {statusNames} from './recovery-common.ts'
 import type {Frame,ResultCell} from './recovery-types.ts'
+export const briefStatusNames={...statusNames,confirmed:'首次达线',unknown:'缺测未定'}
 
 export function outcomeText(cells:ResultCell[]){
-  const labels={...statusNames,confirmed:'首次达线',unknown:'缺测未定'}
+  const labels=briefStatusNames
   return (Object.keys(labels) as (keyof typeof labels)[]).flatMap(status=>{
     const count=cells.filter(c=>c.status===status).length
     return count?[count+' 格'+labels[status]]:[]
@@ -35,6 +36,8 @@ export function normalizeCounts(text:string){
 export function sourceClauses(text:string){
   const normalized=(s:string)=>s.replace(/\s+/g,'').replace(/^其中|^锁定|^本次复核|^随访期内/,'')
     .replace(/首次达到(?:预设)?(?:绿度)?回升线/g,'首次达线')
+    .replace(/已确认回升/g,'首次达线')
+    .replace(/首次回升/g,'首次达线')
     .replace(/因?随访缺测(?:暂无法判定|未定)/g,'缺测未定')
   const pieces=text.split(/[。！？；;\n]/)
   return pieces.map(normalized).filter(Boolean)

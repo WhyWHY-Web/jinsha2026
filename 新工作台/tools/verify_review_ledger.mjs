@@ -52,7 +52,7 @@ assert.equal(validLedger(cx,JSON.parse(JSON.stringify(all))),true)
 assert.equal(all.tasks[0].decisions.length,2)
 assert.equal(evidenceLabel(all.tasks[0]),'证据不足')
 assert.equal(ledgerReady(reviseTask(all,all.tasks[0],'重新编辑')),false)
-const restart={...all,tasks:all.tasks.map(t=>({...t,stage:'草稿',revision:0,decisions:[],updatedAt:''}))}
+const restart={...all,tasks:all.tasks.map(t=>({...t,stage:'草稿',revision:0,decisions:[],updatedAt:'',history:undefined}))}
 assert.equal(validLedger(cx,restart),true)
 assert.equal(ledgerReady(restart),false)
 assert.equal(validLedger(cx,{...restart,tasks:restart.tasks.map(t=>({...t,stage:'通过'}))}),false)
@@ -69,7 +69,14 @@ for(const tamper of [
 }
 const files=unzipSync(ledgerXlsx(cx,all))
 const sheet=i=>strFromU8(files['xl/worksheets/sheet'+i+'.xml'])
-assert.deepEqual([1,2,3,4].map(i=>sheet(i).match(/<row /g).length),[10,17,73,11])
+assert.deepEqual([1,2,3,4].map(i=>sheet(i).match(/<row /g).length),[10,17,73,32])
+const editable=reviseTask(all,all.tasks[0],'重新编辑')
+const revised=reviseTask(editable,{...editable.tasks[0],owner:'Test3',note:'新经办人的理由',
+  checks:editable.tasks[0].checks.map(c=>({...c,reason:'新检索理由'}))},'保存')
+assert.ok(validLedger(cx,JSON.parse(JSON.stringify(revised))))
+assert.ok(revised.tasks[0].history.some(h=>h.owner==='Test1'&&h.checks.some(c=>c.reason==='测试用排除记录')))
+assert.equal(revised.tasks[0].owner,'Test3')
+assert.equal(revised.tasks[0].checks[0].reason,'新检索理由')
 assert.ok(sheet(1).includes('=测试 &lt;目录&gt; &amp; 检索范围')&&!sheet(1).includes('<f>'))
 assert.ok(sheet(2).indexOf('R20C14')<sheet(2).lastIndexOf('R16C10'))
 for(const {runId} of store.catalog.primary){

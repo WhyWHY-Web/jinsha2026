@@ -1,5 +1,5 @@
 import {strToU8,zipSync} from 'fflate'
-import {statusNames} from '../server/recovery-common.ts'
+import {briefStatusNames as statusNames} from '../server/brief-facts.ts'
 import {matchingControls} from '../server/recovery-review.ts'
 import type {Context} from './recovery-data.ts'
 import {evidenceLabel,followUp,validLedger,type LedgerState} from './review-ledger.ts'
@@ -70,8 +70,8 @@ export function ledgerXlsx(cx:Context,state:LedgerState){
       '候选状态','原候选景号','原候选日期','有效像元/总数','冻结掩膜','原分辨率','候选覆盖 %','源版本','候选运行号','带入时间 UTC','原景目录']]}
   const periods:Sheet={name:'逐期依据',widths:[12,12,12,16,16,18,16,19,23,60],
     rows:[['任务号','林格','随访期','起日','止日',info.spec.index+' 同季偏差','有效子格数','累计首次达线','地类或质量变化月','偏差索引']]}
-  const reviews:Sheet={name:'复核记录',widths:[12,12,10,15,16,60,28],
-    rows:[['任务号','林格','版本','处置','复核人','具体意见','审批时间 UTC']]}
+  const reviews:Sheet={name:'复核记录',widths:[12,12,10,15,16,60,28,18,18,42,60,90],
+    rows:[['任务号','林格','版本','处置','复核人','具体意见','审批时间 UTC','记录类型','经办人','来源','经办说明','逐期检索与理由']]}
   const meta:Sheet={name:'使用说明',widths:[23,90],
     rows:[['项目','内容'],['样区',info.name],['偏干事件',info.event.start+' 至 '+info.event.end],['批次',state.batch],['运行号',info.runId],
       ['资料版本',info.spec.version],['试验判据',JSON.stringify(info.spec)],['时间窗','按 MOD13Q1 随访期逐格登记，空白偏差代表缺测。'],
@@ -85,7 +85,10 @@ export function ledgerXlsx(cx:Context,state:LedgerState){
     tasks.rows.push([t.number,c.id,statusNames[c.status],t.job,t.owner,t.due,t.stage,evidenceLabel(t),c.rainId,c.confirm,
       t.source,t.note,d?.reviewer??'',d?.opinion??'',d?.at??'',t.revision,t.updatedAt,control?.id??'暂无匹配',info.runId,t.key])
     for(const p of followUp(cx,c))periods.rows.push([t.number,c.id,p.step,p.start,p.end,p.delta,p.valid,c.confirm!==null&&p.step>=c.confirm?'已首达':'未确认',c.change,p.ref])
-    for(const review of t.decisions)reviews.rows.push([t.number,c.id,review.revision,review.verdict,review.reviewer,review.opinion,review.at])
+    for(const review of t.decisions)reviews.rows.push([t.number,c.id,review.revision,review.verdict,review.reviewer,review.opinion,review.at,'独立复核',
+      t.history?.find(h=>h.revision===review.revision)?.owner??t.owner,'','',''])
+    for(const h of t.history??[])reviews.rows.push([t.number,c.id,h.revision,h.stage,'','',h.updatedAt,'修订快照',h.owner,h.source,h.note,
+      h.checks.map(c=>'第 '+c.step+' 期 '+c.result+'；'+c.scene+'；'+c.reason).join('\n')])
   }
   const windows=state.tasks.flatMap(t=>t.checks.map(c=>({t,c}))).sort((a,b)=>a.c.step-b.c.step)
   for(const {t,c} of windows)checks.rows.push([t.number,t.cellId,c.step,c.start,c.end,c.result,t.source,c.scene,c.date,c.quality,

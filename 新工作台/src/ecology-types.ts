@@ -57,6 +57,7 @@ export interface AgentMetricResult extends AgentFacts {stationId:string;station:
 
 export interface AgentReply {
   answerModel?:string
+  answerTokens?:number|null
   aiNotice?:string
   forest?:import('../server/agent-forest-types.ts').ForestBrief
   study?:{tool:string;runId?:string;selection?:string}

@@ -295,3 +295,9 @@
 .mt-summary small{color:var(--ui-muted)}
 .mt-summary button{min-height:40px}
 .mt-period-summary{font-size:14px;line-height:1.5;margin:8px 0;padding:8px;border:1px solid var(--ui-line);font-variant-numeric:tabular-nums}
+.rg-shell .mt-plot text{font-size:32px}
+.rg-shell .mt-periods{margin-left:17%}
+.rg-shell .mt-periods button{font-size:14px;min-height:44px}
+.rg-shell .rg-foot{flex-wrap:wrap}
+@media(max-width:920px){.rg-shell .rg-foot .rg-scope{display:none}}
+@media(max-width:620px){.rg-shell .rg-foot :is(.rg-period,.rg-source-mode){display:none}}

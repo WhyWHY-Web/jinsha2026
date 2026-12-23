@@ -1,6 +1,7 @@
 import {lazy,Suspense,useEffect,useRef,useState,type ReactNode} from 'react'
 import {ArrowUpRight,BookOpenCheck,ChevronLeft,ChevronRight,ClipboardPlus,FileSearch,RefreshCw,X} from 'lucide-react'
-import {forestNames,statusNames} from '../server/recovery-common.ts'
+import {forestNames} from '../server/recovery-common.ts'
+import {briefStatusNames as statusNames} from '../server/brief-facts.ts'
 import {referenceYears,studyYears} from '../server/study-window.ts'
 import type {Evidence,ResultCell} from '../server/recovery-types.ts'
 import {dateLabel,deltaLabel,display,path,phaseName,useRecovery,type Context,type JobError} from './recovery-data.ts'

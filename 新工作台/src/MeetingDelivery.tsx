@@ -60,7 +60,7 @@ export default function Delivery({cx,state,update,locked,pending,resume,viewingF
         if(!window.confirm('保留原版归档，新建一版并重新核对全部任务与原文？'))return
         const next=startMeeting(cx)
         update({...next,revision:state.revision+1,recipient,claims:{...initialClaims(cx),draft:(reviewedText(claims)||claims.draft).slice(0,600)},
-          ledger:{...ledger,tasks:ledger.tasks.map(t=>({...t,stage:'草稿' as const,revision:0,decisions:[],updatedAt:''}))}},true)
+          ledger:{...ledger,tasks:ledger.tasks.map(t=>({...t,stage:'草稿' as const,revision:0,decisions:[],updatedAt:'',history:undefined}))}},true)
       }}>另起修订版</button>}
     </div>
     {legacy&&<p>历史意见按旧规则验证并保留；另起修订版后才能按当前规则新签发。</p>}
@@ -73,6 +73,17 @@ export default function Delivery({cx,state,update,locked,pending,resume,viewingF
       }}/></label>
     </div>
     <small>交接包含整批简报、台账、17 列空模板、判据、复算数据、审稿与试用表。请先保存任务，导入时选择解压后的 meeting.json。</small>
+    <details><summary>独立试用与接手工具</summary>
+      <p><a href={import.meta.env.BASE_URL+'trial/recompute.py'} download>下载石鼓九格复算脚本</a>。用 Python 3.9+ 运行 <code>python recompute.py 交接包.zip</code>，按包内的质控标记和基线重算主例九格。</p>
+      <p>先用获准的原稿核实需求，再开展真实对照。工具含访谈和接手记录、6 人 18 轮排班、180 次逐句观察、30 句独立判据空表及 Python 复算。主比较为规则加 AI（C）对规则（B），另比纯人工（A）。没有取得的观察与账单留空。</p>
+      <p>这是一套待执行工具，不代表已经开展试用。开发诊断集与演示句不能当作正式盲测；交接包中的空表也不构成应用证明。</p>
+      <button disabled={busy} onClick={async()=>{
+        wait(true);note('')
+        try{await (await import('./meeting-trial.ts')).downloadTrialKit();note('已生成空白执行工具，请先读手册。')}
+        catch(e){note(e instanceof Error?e.message:'试用工具生成失败。')}
+        finally{wait(false)}
+      }}>下载真实试用空白工具</button>
+    </details>
     <details><summary>导出前核对共享范围与脱敏</summary>
       <p>交接始终包含整批 {cx.visible.length} 格，当前清单筛选 {JSON.stringify(viewingFilter??cx.view.filter)} 不会删减。包含复核人/负责人/接收人代号、理由、候选影像和模型请求记录；请逐项确认获准共享，不含真实个人身份、联系方式或敏感位置。</p>
       <p>负责人 {signer||'未填'}；接收人 {recipient||'未填'}；已审 {claims.rows.filter(r=>r.decidedAt).length}/{claims.rows.length} 片段；本版模型请求 {claims.attempts?.length??0} 次。</p>

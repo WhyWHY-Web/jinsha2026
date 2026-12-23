@@ -6,7 +6,7 @@ export const reviewVersion='sentence-2'
 export const answerVersion='answer-2'
 export const timeoutMs=12_000
 export type EvidenceText={id:string;text:string}
-export type AIRequest={model:string;evidence:EvidenceText[]}&(
+export type AIRequest={model:string;evidence:EvidenceText[];includeUsage?:true}&(
   {task:'review-sentence';sentence:string}|{task:'assistant-answer';question:string})
 const categories=['越权结论','无依据','数值不符','表述不当'] as const
 export type Finding={type:typeof categories[number];evidenceIds:string[];rewrite:string;confidence:number}

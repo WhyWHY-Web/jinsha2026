@@ -1,11 +1,12 @@
-import {qaNames,selectCells,statusNames,summarize} from '../server/recovery-common.ts'
+import {qaNames,selectCells,summarize} from '../server/recovery-common.ts'
+import {briefStatusNames as statusNames} from '../server/brief-facts.ts'
 import type {ResultCell} from '../server/recovery-types.ts'
 import type {Context} from './recovery-data.ts'
 import {followUp} from './review-ledger.ts'
 import {outcomeText} from '../server/brief-facts.ts'
 import {wrapBrief} from './brief-wrap.ts'
 
-type Brief={revision:number;text:string;signer:string;issued:string;recipient:string;review?:{done:number;total:number;adopted:number;calls:number;fallbacks:number;counter:string}}
+type Brief={revision:number;text:string;signer:string;issued:string;recipient:string;review?:{done:number;total:number;pending:number;needsEvidence:number;adopted:number;calls:number;fallbacks:number;counter:string}}
 
 function observations(cx:Context,c:ResultCell){
   const rows=followUp(cx,c)
@@ -62,6 +63,9 @@ export async function meetingPdf(cx:Context,args:Brief):Promise<Uint8Array>{
   ctx.fillStyle='#fff'
   ctx.fillRect(0,0,1240,1754)
   write('金沙江流域森林生态智能评估系统    /    历史事件会审',80,84,23,true,teal)
+  ctx.font='17px SimSun,"Songti SC",serif'
+  ctx.fillStyle=dim
+  ctx.fillText('部分 AI 生成 · '+(args.review?.adopted?'含模型建议与人工裁决':'规则模板与人工记录'),80,108)
   write((args.issued?'签发记录':'待审稿')+'    v'+args.revision,950,84,25,true,args.issued?teal:amber,210)
   rule(111)
   write(heading,80,189,48,true)
@@ -80,7 +84,7 @@ export async function meetingPdf(cx:Context,args:Brief):Promise<Uint8Array>{
   // Do not clip a qualification or a negation from a reviewed statement.
   const shown=body.length<=2?body:lines('摘要：首次达线不代表完全恢复，缺测不能判为退化。审稿全文见同版 meeting.json 与审稿记录.csv。',25,1076)
   shown.slice(0,3).forEach((line,i)=>write(line,80,540+i*32,25))
-  if(args.review)write('已审 '+args.review.done+'/'+args.review.total+'；待审 '+(args.review.total-args.review.done)+'；AI 采用 '+args.review.adopted+' 句；请求 '+args.review.calls+' 次；回退 '+args.review.fallbacks+' 次。',80,642,21,false,dim)
+  if(args.review)write('已记录 '+args.review.done+'/'+args.review.total+'；待审 '+args.review.pending+'；需补证 '+args.review.needsEvidence+'；AI 采用 '+args.review.adopted+' 句；请求 '+args.review.calls+' 次；回退 '+args.review.fallbacks+' 次。',80,642,20,false,dim)
   rule(657)
   write('本次会审分组',80,699,29,true)
   write('判据组',80,748,22,true,dim)
@@ -118,6 +122,8 @@ export async function meetingPdf(cx:Context,args:Brief):Promise<Uint8Array>{
   write('判据与适用范围',80,1334,29,true)
   write('同季偏差连续两期 ≤ −'+spec.drop+' 计持续降绿，随访连续两期 ≥ −'+spec.tolerance+' 计首次达线。缺测打断连续计数。',80,1383,23)
   write('本批涉及 '+batch.rain+' 个雨格和 '+batch.soils+' 个土点。相邻格可能相关，结论仅限本样区与事件，林格不能直接对应经营小班。',80,1424,23)
+  const archived=info.provenance.batches.map(b=>b.savedAt).filter(t=>Number.isFinite(Date.parse(t))).sort().at(-1)
+  write('资料版本 '+spec.version.slice(0,16)+'；归档时间 '+(archived??'未登记')+'（非观测时间）；质控排除原因见逐格原始观测.json。',80,1453,18,false,dim)
   rule(1467)
   const issued=args.issued?args.issued.slice(0,10):'待人工复核'
   write('负责人    '+(args.issued?args.signer:'____________'),80,1526,24,true,ink,338)

@@ -34,8 +34,8 @@ export function exportTurn(turn:Turn){
   if(turn.historical)return {prompt:turn.prompt,historical:true,reply:{mode:turn.reply.mode,answer:turn.reply.answer,evidence:[]}}
   const evidence=turn.reply.evidence.map(item=>({...item,url:sourceURL(item.url)||undefined}))
   if(turn.reply.forest){
-    const {forest,answer,notice,answerModel,aiNotice}=turn.reply
-    return {prompt:turn.prompt,review:'待人工复核',conditions:forest.context,reply:{answer,notice,answerModel,aiNotice,evidence,forest}}
+    const {forest,answer,notice,answerModel,answerTokens,aiNotice}=turn.reply
+    return {prompt:turn.prompt,review:'待人工复核',conditions:forest.context,reply:{answer,notice,answerModel,answerTokens,aiNotice,evidence,forest}}
   }
   return {...turn,reply:{...turn.reply,evidence},input:conditions(turn.input),task:turn.task?{...turn.task,input:conditions(turn.task.input)}:undefined}
 }

@@ -15,6 +15,7 @@ export type LedgerTask={
   key:string; number:string; cellId:string; job:'资料核查员'|'遥感判读员'
   owner:string; due:string; source:string; note:string; checks:SceneCheck[]
   stage:Stage; revision:number; updatedAt:string; decisions:Decision[]
+  history?:Omit<LedgerTask,'history'>[]
 }
 export type LedgerState={batch:string; tasks:LedgerTask[]}
 

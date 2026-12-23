@@ -793,7 +793,7 @@ export default function App() {
       <path fill="url(#ice)" d="M1 29 16 7l5 6L28 2l19 28-14-12 1 6L23 14l-5 9-1-7Z"/>
       <path fill="url(#ice)" d="M25 20c-7 6-21 7-20 12 2 4 28 0 18 10 22-13-13-9-9-12 2-2 10-5 11-10Z"/>
       <path fill="#86f6d3" d="M22 27q14-2 22 6-12-5-18-2Z"/>
-    </svg><div><h1>金沙江<span>流域森林生态智能评估</span></h1>{!desk && <small>JINSHA · ECOLOGICAL INTELLIGENCE</small>}</div></div>
+    </svg><div><h1>金沙江<span>流域森林生态智能评估</span></h1><small className="app-aigc" title="界面与部分代码使用 Codex 辅助开发；观测值按来源保留，模型建议须人工复核。">部分 AI 生成</small></div></div>
       <nav className={desk?'desk-nav':'scene-nav primary-navigation'} aria-label="主导航">{navScenes.map(({id,name,purpose,icon:Icon},index)=><button type="button" key={id} data-scene-target={id}
       aria-keyshortcuts={String(index+1)} aria-current={sceneGroup(scene)===name?'page':undefined} aria-pressed={sceneGroup(scene)===name} onClick={e=>{openPrimary(id);explain(e.currentTarget,name,purpose)}}><Icon size={19} aria-hidden="true"/><span>{name}</span>{!desk && <kbd>{index+1}</kbd>}</button>)}</nav>
       <div className={desk?'desk-utilities':'mast-right'}>

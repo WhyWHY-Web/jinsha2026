@@ -36,6 +36,9 @@
 .claim-send{max-height:300px;overflow:auto;padding:8px;border:1px solid var(--ui-line)}
 .claim-send summary{cursor:pointer}
 .claim-counter{padding:10px;border:1px solid var(--ui-edge)}
+.claim-diff{padding:10px;border-left:3px solid var(--ui-edge)}
+.claim-diff del{color:#ffcfb3;text-decoration-thickness:2px}
+.claim-diff ins{color:#9af3d5;text-decoration-thickness:2px;text-underline-offset:3px}
 @media(max-width:960px){
   .claim-grid{grid-template-columns:minmax(0,1fr)}
   .claim-grid .claim-facts{grid-column:auto}

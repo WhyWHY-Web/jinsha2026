@@ -1,6 +1,7 @@
 import {useState} from 'react'
 import {ChartNoAxesCombined,Database,Download,FileCheck2,History} from 'lucide-react'
-import {limitations,qaNames,rainRules,statusNames} from '../server/recovery-common.ts'
+import {limitations,qaNames,rainRules} from '../server/recovery-common.ts'
+import {briefStatusNames as statusNames} from '../server/brief-facts.ts'
 import type {RunInfo,Totals} from '../server/recovery-types.ts'
 import {display,eventText,message,stageNote,type Context} from './recovery-data.ts'
 import {verifyRecovery} from '../server/evidence.ts'

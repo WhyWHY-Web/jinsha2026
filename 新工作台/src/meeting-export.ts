@@ -33,6 +33,7 @@ export async function exportMeeting(cx:Context,state:MeetingState,zip:boolean,vi
   const prefix=info.name+'-'+info.spec.eventId+'-V'+state.revision+(state.issued?'-签发版':'-待审稿')
   const claims=state.claims
   const review={done:claims.rows.filter(r=>r.decidedAt).length,total:claims.rows.length,
+    pending:claims.rows.filter(r=>r.decision==='待审').length,needsEvidence:claims.rows.filter(r=>r.decision==='要求补证').length,
     adopted:new Set(claims.rows.filter(r=>r.ai?.accepted).map(r=>r.sentence)).size,
     calls:claims.attempts?.length??0,fallbacks:claims.attempts?.filter(a=>a.status==='回退').length??0,
     counter:[...new Set(claims.rows.flatMap(r=>r.external?.map(e=>e.text.split('。')[0])??[]))].join('；')}

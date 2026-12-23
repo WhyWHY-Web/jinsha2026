@@ -277,6 +277,7 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
       {historical?<p className="eco-note">历史回答 · 条件已解锁，依据已清除（历史条件）</p>:!forest&&reply.study?.runId&&
         <p className="eco-note">林格证据 · 运行 {reply.study.runId.slice(0,10)}{reply.study.selection!==recovery?.selection?' · 历史条件':''}</p>}
       {(!forest||reply.answerModel)&&<p className="agent-response">{reply.answer}</p>}
+      {reply.answerModel&&<small>服务返回用量：{reply.answerTokens??'未知'} tokens · 实付费用待对账</small>}
       {forest&&<Report className={reply.answerModel?'eco-details':'agent-response'} role="group" aria-label="林格核查结果">
         {reply.answerModel&&<summary>核对本地林格报告与逐期读数</summary>}
         <ForestResult report={forest} view={locked||!latest?undefined:activeGrid} onAction={action=>{

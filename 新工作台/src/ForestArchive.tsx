@@ -1,6 +1,6 @@
 import type {Catalog} from '../server/recovery-types.ts'
 import {windowLabel} from '../server/study-window.ts'
-import {statusNames} from '../server/recovery-common.ts'
+import {briefStatusNames as statusNames} from '../server/brief-facts.ts'
 import {filterLabel,stageNote,useRecovery} from './recovery-data'
 import {newStudy,writeStudyView,type StudyView} from './recovery-view'
 import type {SavedRecovery} from './saved-runs'

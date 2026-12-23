@@ -1,9 +1,11 @@
 import {ArrowLeft,ArrowUpRight,Download} from 'lucide-react'
-import {eventSetNames,eventSets,eventSummary,statusNames} from '../server/recovery-common.ts'
+import {eventSetNames as sourceEventNames,eventSets,eventSummary} from '../server/recovery-common.ts'
+import {briefStatusNames as statusNames} from '../server/brief-facts.ts'
 import type {Filter,PrimaryEvent} from '../server/recovery-types.ts'
 import type {Context} from './recovery-data.ts'
 import {eventText} from './recovery-data.ts'
 import {csv,download} from './RecoveryTable'
+const eventSetNames={...sourceEventNames,confirmed:'有首次达线'}
 
 function exportEvents(cx:Context,rows:PrimaryEvent[]){
   const statusKeys=Object.keys(statusNames) as Array<keyof typeof statusNames>
@@ -41,18 +43,18 @@ export default function RecoveryEvents({cx}:{cx:Context}){
         {eventSetNames[key]} · {eventSummary(catalog.primary,key).rows.length}</button>)}
     </div>
     <div className="rg-explain" role="status">{summary.areas} 个样区 · {summary.rows.length} 个组合，共纳入 {summary.included} 格次。
-      可判 {summary.judged}，持续下降 {summary.declined}，<b>已确认回升 {summary.confirmed}</b>，随访缺测未定 {summary.unknown}。
+      可判 {summary.judged}，持续下降 {summary.declined}，<b>首次达线 {summary.confirmed}</b>，随访缺测未定 {summary.unknown}。
       <p>筛选保留整个时段。点时段看全部林格，点带下划线的数字看对应林格。</p>
     </div>
     {!!summary.rows.length&&<div className="rg-scroll" tabIndex={0} key={current}>
       <table aria-label="各样区偏干时段主试验"><thead><tr>
-        {['样区与时段','雨格','纳入','可判','持续下降','已确认回升','随访缺测未定','完整随访未达'].map(k=><th key={k}>{k}</th>)}
+        {['样区与时段','雨格','纳入','可判','持续下降','首次达线','随访缺测未定','完整随访未达'].map(k=><th key={k}>{k}</th>)}
       </tr></thead><tbody>{summary.rows.map(r=><tr key={r.runId} data-selected={r.runId===cx.info.runId}>
         <th scope="row"><button data-return={r.runId+'-all'} onClick={()=>open(r)}>
           <span>{r.name}<small>{eventText(r)}</small></span><ArrowUpRight/></button></th>
         <td>{r.rain}</td><td>{r.included}</td>
         <td>{count(r,'judged',r.judged,'可判')}</td><td>{count(r,'drop',r.declined,'持续下降')}</td>
-        <td>{count(r,'confirmed',r.confirmed,'已确认回升')}</td>
+        <td>{count(r,'confirmed',r.confirmed,'首次达线')}</td>
         <td>{count(r,'unknown',r.statuses.unknown,'随访缺测未定')}</td>
         <td>{count(r,'censored',r.statuses.censored,'完整随访未达')}</td>
       </tr>)}</tbody></table>

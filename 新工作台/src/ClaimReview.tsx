@@ -4,13 +4,26 @@ import {reviewVersion} from '../server/ai-evidence.ts'
 import {claimPromptVersion} from '../server/claim-analysis.ts'
 import {outcomeText} from '../server/brief-facts.ts'
 import {localOnly,privatePattern} from '../server/agent-analysis.ts'
-import {statusNames} from '../server/recovery-common.ts'
+import {briefStatusNames as statusNames} from '../server/brief-facts.ts'
 import type {Context} from './recovery-data.ts'
 import {checkClaims,canIssue,claimInputError,decisions,demoDraft,initialClaims,reviewedText,rulesOnly,sentenceEvidence,validClaims,
   type ClaimRow,type ClaimState,type Decision,type ReviewAttempt} from './claim-review.ts'
 import './claim-review.css'
 
 type Props={cx:Context;state:ClaimState;onChange:(state:ClaimState)=>void;onPending?:(message:string)=>void}
+
+function SuggestionDiff({original,suggested}:{original:string;suggested:string}){
+  const before=Array.from(original),after=Array.from(suggested)
+  let start=0,end=0
+  while(start<Math.min(before.length,after.length)&&before[start]===after[start])start++
+  while(end<Math.min(before.length,after.length)-start&&before[before.length-1-end]===after[after.length-1-end])end++
+  const prefix=before.slice(0,start).join(''),suffix=end?before.slice(-end).join(''):''
+  return <div className="claim-diff" aria-label="原文与建议差异">
+    <p>原文：{prefix}<del>{before.slice(start,before.length-end).join('')}</del>{suffix}</p>
+    <p>建议：{prefix}<ins>{after.slice(start,after.length-end).join('')}</ins>{suffix}</p>
+    <small>删除线表示删改，下划线表示新增；差异标记不代表建议已获人工认可。</small>
+  </div>
+}
 
 function EvidenceList({cx,row,revised=false}:{cx:Context;row:ClaimRow;revised?:boolean}){
   const {spec,frames,totals}=cx.info
@@ -20,7 +33,7 @@ function EvidenceList({cx,row,revised=false}:{cx:Context;row:ClaimRow;revised?:b
     <h4>{revised?'修订依据 · '+row.verdict:'逐期证据'} · {row.refs.length} 条</h4>
     {revised?<p>{row.text}</p>:<>
       <p>事件纳入 {totals.included} 格，{totals.judged} 格可判。本次 {cells.size} 格涉及 {new Set(cx.visible.map(c=>c.rainId)).size} 个雨格。</p>
-      <p>{spec.index} 同季偏差连续两期 ≤ −{spec.drop} 为持续降绿，连续两期 ≥ −{spec.tolerance} 为首次回升。后续观测单列。</p>
+      <p>{spec.index} 同季偏差连续两期 ≤ −{spec.drop} 为持续降绿，连续两期 ≥ −{spec.tolerance} 为首次达线。后续观测单列。</p>
     </>}
     {!row.refs.length?<p>没有可用引用，请先核对范围。</p>:<>
       <small>选择一条记录可定位到对应林格和日期。</small>
@@ -46,7 +59,7 @@ function EvidenceList({cx,row,revised=false}:{cx:Context;row:ClaimRow;revised?:b
   </section>
 }
 
-function RulingForm({cx,row,parts,reviewer,save,edit,discard}:{cx:Context;row:ClaimRow;parts:ClaimRow[];reviewer:string;save:(row:ClaimRow)=>void;edit:()=>void;discard?:()=>void}){
+function RulingForm({cx,row,parts,sentence,reviewer,save,edit,discard}:{cx:Context;row:ClaimRow;parts:ClaimRow[];sentence:string;reviewer:string;save:(row:ClaimRow)=>void;edit:()=>void;discard?:()=>void}){
   const [name,setName]=useState(row.reviewer||reviewer)
   const [decision,setDecision]=useState<Decision>(row.decision)
   const [reason,setReason]=useState(row.reason)
@@ -65,11 +78,13 @@ function RulingForm({cx,row,parts,reviewer,save,edit,discard}:{cx:Context;row:Cl
     <p>规则核对：{row.verdict}</p>
     <p className="claim-issue">{row.gaps.join(' ')||'所核数量与本次记录相符，请确认句意及范围。'}</p>
     <p>{row.suggestion?'规则建议「'+row.suggestion+'」':'规则未给出替换稿。'}</p>
+    {row.suggestion&&row.suggestion!==row.text&&<SuggestionDiff original={row.text} suggested={row.suggestion}/>}
     {ai&&<div aria-live="polite">
       <strong>模型意见 · {parts.every(p=>p.verdict==='支持')?'原句事实核对通过，仅供措辞参考':'待人工确认'}</strong>
       <p><small>{ai.model}{finding&&!parts.every(p=>p.verdict==='支持')?' · '+finding.type:finding?' · 措辞参考':' · 未发现其他问题'}</small></p>
       {finding&&<>
         <p>整句改写「{finding.rewrite}」</p>
+        <SuggestionDiff original={sentence} suggested={finding.rewrite}/>
         <details><summary>引用依据 · {ai.evidenceIds.join('、')}</summary>
           {sentenceEvidence(cx,parts).filter(e=>ai.evidenceIds.includes(e.id)).map(e=><p key={e.id}><b>{e.id}</b> {e.text}</p>)}
         </details>
@@ -157,7 +172,7 @@ export default function ClaimReview({cx,state,onChange,onPending}:Props){
       const start=performance.now(),entry=started.find(a=>a.sentence===sentence)!
       return reviewSentence(draft.slice(parts[0].start,parts.at(-1)!.end),sentenceEvidence(cx,parts),controller.signal).then(result=>{
         attempts.push({...entry,elapsedMs:Math.round(performance.now()-start),model:result.ai.model,
-          promptVersion:reviewVersion,status:'收到',error:'',tokens:null,costCny:null})
+          promptVersion:reviewVersion,status:'收到',error:'',tokens:result.tokens,costCny:null})
         return result
       },error=>{
         attempts.push({...entry,elapsedMs:Math.round(performance.now()-start),model:reviewModel,
@@ -175,7 +190,7 @@ export default function ClaimReview({cx,state,onChange,onPending}:Props){
     const reviewed=current.rows.map(row=>{
       const result=results[groups.indexOf(row.sentence)]
       const protectedSentence=current.rows.some(p=>p.sentence===row.sentence&&p.decidedAt)
-      return !protectedSentence&&result?.status==='fulfilled'?{...row,...result.value}:row
+      return !protectedSentence&&result?.status==='fulfilled'?{...row,ai:result.value.ai,finding:result.value.finding}:row
     })
     const failed=results.some(r=>r.status==='rejected')
     latest.current.onChange({...current,rows:reviewed,attempts:(current.attempts??[]).map(a=>
@@ -224,20 +239,22 @@ export default function ClaimReview({cx,state,onChange,onPending}:Props){
         {!!meta.calls&&<small>{meta.model} · {meta.calls} 次 · {meta.elapsedMs} ms · {meta.tokens??'未知'} tokens · 实付待对账</small>}
         {!!state.attempts?.length&&<details><summary>请求记录 · {state.attempts.length} 次（含失败和重试）</summary>
           {state.attempts.map((a,i)=><p key={i}>原文 V{a.draftVersion??state.version} · 第 {a.sentence} 句 · {a.status} · {a.elapsedMs} ms · {a.model} · {a.promptVersion} · {a.error||'已收到'}<br/>
-            <small>{a.at} · tokens 未知 · 实付待对账</small></p>)}</details>}
+            <small>{a.at} · tokens {a.tokens??'未知'} · 实付待对账</small></p>)}</details>}
         <div className="claim-parts">
-          {rows.map((row,i)=><button type="button" key={row.start} disabled={dirty&&selected!==row} aria-pressed={selected===row} onClick={()=>{
+          {rows.map((row,i)=>{const attempt=state.attempts?.slice().reverse().find(a=>a.sentence===row.sentence&&(a.draftVersion??state.version)===state.version);return <button type="button" key={row.start} disabled={dirty&&selected!==row} aria-pressed={selected===row} onClick={()=>{
             setIndex(i)
             if(window.innerWidth<960)requestAnimationFrame(()=>document.querySelector('[aria-label="审稿证据"]')?.scrollIntoView({block:'start'}))
           }}>
             <span>第 {row.sentence} 句 · 规则 {row.verdict} · {row.decision}</span>{row.text}
-            <small>模型：{pending&&!row.ai?'请求中':row.ai?'收到':state.attempts?.some(a=>a.sentence===row.sentence)?'回退':'未发送'}</small>
-          </button>)}
+            <small>模型：{pending&&!row.ai?'请求中':row.ai?'收到':attempt?.status==='收到'?'收到（未覆盖人工意见）':attempt?.status??'未发送'}</small>
+          </button>})}
         </div>
       </section>
       {selected?<><EvidenceList key={state.version+'-'+selected.start} cx={cx} row={selected}/>
         <fieldset><RulingForm key={state.version+'-'+selected.start+'-'+selected.decidedAt+'-'+revision}
-          cx={cx} row={selected} parts={rows.filter(r=>r.sentence===selected.sentence)} reviewer={state.reviewer} save={save} edit={()=>setDirty(true)}
+          cx={cx} row={selected} parts={rows.filter(r=>r.sentence===selected.sentence)}
+          sentence={draft.slice(rows.find(r=>r.sentence===selected.sentence)!.start,rows.filter(r=>r.sentence===selected.sentence).at(-1)!.end)}
+          reviewer={state.reviewer} save={save} edit={()=>setDirty(true)}
           discard={dirty?()=>{setDirty(false);reset(v=>v+1)}:undefined}/></fieldset></>
         :<section className="claim-facts">
           <h4>核查范围</h4>

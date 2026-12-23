@@ -67,7 +67,7 @@ export default function Task(){
   return <>
     <div className="pt-assign">
       <h3>一组人，一次同行，三个观察范围</h3>
-      <p>岗位代号用于拟分工。以项目组启动日为第 1 天。B02 与 C03 只在获准的安全位置观察，不以格心导航，不进施工区。换人时导出内部记录，由下一岗在授权设备上导入。</p>
+      <p>四类岗位仅为拟议使用分工，可由同一人兼任；不代表四名参赛成员、实际入场或机构采纳。以项目组启动日为第 1 天。B02 与 C03 只在获准的安全位置观察，不以格心导航，不进施工区。换人时导出内部记录，由下一岗在授权设备上导入。</p>
       <dl>{roles.map(([code,name,day,job])=><div key={code}><dt>{code} · {name}</dt><dd>{day}</dd><dd>{job}</dd></div>)}</dl>
     </div>
     <div className="pt-progress" role="status">{progress(draft,today)}<small>{warning||'仅存本浏览器。原始坐标、照片和姓名请另存授权档案。'}</small></div>

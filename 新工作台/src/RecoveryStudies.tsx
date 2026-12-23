@@ -1,5 +1,6 @@
 import {ArrowRight,ChartNoAxesCombined,ChevronDown,Layers,MapPinned,Pin,X} from 'lucide-react'
-import {compareSupport,faces,filterQuery,limitations,parseFilter,rainRules,selectCells,statusNames,summarize} from '../server/recovery-common.ts'
+import {compareSupport,faces,filterQuery,limitations,parseFilter,rainRules,selectCells,summarize} from '../server/recovery-common.ts'
+import {briefStatusNames as statusNames} from '../server/brief-facts.ts'
 import type {BlockRange,EventBook,HoldoutReport,Filter,TrialChecks,Totals} from '../server/recovery-types.ts'
 import {studyYears} from '../server/study-window.ts'
 import {deltaLabel,display,filterLabel as desc,eventLabel,eventText,path,soilLabel,useRecovery,type Context} from './recovery-data.ts'

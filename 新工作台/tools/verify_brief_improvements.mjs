@@ -24,6 +24,7 @@ for(const text of ['本次复核的八格中有五格首次达线','第3期有5�
 }
 const evidence=[{id:'summary',text:'5 格首次达线，4 格随访缺测未定。首次达线不代表完全恢复，缺测不能判为退化。'}]
 assert.ok(grounded('5 格首次达线，4 格随访缺测未定。',evidence))
+assert.ok(grounded('5 格已确认回升，4 格随访缺测未定。',evidence),'保留同版旧展示术语的已存意见')
 for(const text of ['。','，','4 格首次达线，5 格随访缺测未定。','本次干旱造成了林损。','完全恢复。','缺测可以判为退化。'])
   assert.ok(!grounded(text,evidence),text)
 assert.ok(!grounded('NDVI 低值像元从 0 个增至 44 个。',[
@@ -75,6 +76,12 @@ assert.ok(validClaims(cx,{...historical,attempts:[{sentence:1,start:0,end:7,at:n
   promptVersion:'sentence-1',status:'收到',error:'',tokens:null,costCny:null}]}))
 const safe={...initialClaims(cx),draft,checkedAt:now,rows:checkClaims(cx,draft).map(r=>({...r,decision:'保留原句',reviewer:'测试',reason:'按原始观测',decidedAt:now}))}
 assert.ok(canIssue(cx,safe))
+const oldFinding={type:'越权结论',evidenceIds:['summary'],rewrite:'5 格已确认回升，4 格随访缺测未定。',confidence:.9}
+const displayCompatDraft='五处已经完全恢复，四处仍在退化。'
+const displayCompat={...initialClaims(cx),draft:displayCompatDraft,checkedAt:now,
+  rows:checkClaims(cx,displayCompatDraft).map(r=>({...r,decision:'接受建议',reviewer:'旧版测试代号',reason:'旧展示词兼容',decidedAt:now,
+    ai:{model:'glm-4-flash-250414',promptVersion:'sentence-2',evidenceIds:['summary'],accepted:true},finding:oldFinding}))}
+assert.ok(validClaims(cx,displayCompat));assert.ok(canIssue(cx,displayCompat))
 const extra=structuredClone(safe);extra.rows[0].external=[{id:'made-up',text:'伪造'}];assert.ok(!validClaims(cx,extra))
 const prior=checkClaims(cx,'这片亮带是这次干旱新造成的')[0]
 assert.equal(prior.verdict,'矛盾');assert.match(prior.external[0].text,/241.*44.*170\/254.*25/s)

@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {Download} from 'lucide-react'
 import {matchingControls} from '../server/recovery-review.ts'
-import {statusNames} from '../server/recovery-common.ts'
+import {briefStatusNames as statusNames} from '../server/brief-facts.ts'
 import type {Context} from './recovery-data.ts'
 import {checkIssue,evidenceLabel,followUp,reviseTask,type LedgerState,type LedgerTask,type SceneCheck} from './review-ledger.ts'
 import './review-ledger.css'
@@ -164,6 +164,15 @@ export default function ReviewLedger({cx,state,onChange,onPending,disabled=false
     </fieldset>
     <p>对照候选 {comparison?.id??'暂无匹配'} · 同事件、同雨格、同林型、同坡向和黏粒组中未持续下降的林格。{c.change&&'地类或质量变化自 '+c.change+'。'}</p>
     {latest&&<p className="rl-opinion">v{latest.revision} · {latest.reviewer} 于 {new Date(latest.at).toLocaleString('zh-CN')} {latest.verdict} · {latest.opinion}</p>}
+    {!!t.history?.length&&<details><summary>经办与复核修订历史 · {t.history.length} 版</summary>
+      {t.history.map(h=><div key={h.revision} className="rl-candidate">
+        <strong>v{h.revision} · {h.owner||'未领取'} · {h.stage}</strong><p>{h.source||'尚无来源'} · {h.note||'尚无整格说明'}</p>
+        {h.checks.map(c=><p key={c.step}>第 {c.step} 期 · {c.result} · {c.scene||'尚无景号'} · {c.reason||'尚未填写理由'}</p>)}
+        {h.decisions.at(-1)&&<p>{h.decisions.at(-1)!.reviewer} · {h.decisions.at(-1)!.verdict} · {h.decisions.at(-1)!.opinion}</p>}
+        <small>{h.updatedAt||'任务初始版'}</small>
+      </div>)}
+      <small>保存新经办人的说明不会改写旧版。更早版本未记录的内容不补造。</small>
+    </details>}
     {t.stage==='待复核'&&!disabled&&<div className="rl-fields">
       <label>独立复核人
         <input value={draft.reviewer} maxLength={40} placeholder="须与领取人不同" onChange={e=>edit({reviewer:e.target.value})}/>

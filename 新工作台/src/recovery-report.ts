@@ -1,5 +1,6 @@
 import type {Sensitivity,Totals} from '../server/recovery-types.ts'
-import {parseFilter,filterQuery,limitations,qaNames,rainRules,statusNames,summarize,selectCells,faces} from '../server/recovery-common.ts'
+import {parseFilter,filterQuery,limitations,qaNames,rainRules,summarize,selectCells,faces} from '../server/recovery-common.ts'
+import {briefStatusNames as statusNames} from '../server/brief-facts.ts'
 import {referenceLabel,windowLabel} from '../server/study-window.ts'
 import {eventText,display,deltaLabel,filterLabel,stageNote,path,readRecovery,type Context} from './recovery-data.ts'
 import {writeStudyView} from './recovery-view.ts'

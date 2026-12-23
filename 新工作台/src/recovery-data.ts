@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react'
-import {forestNames,statusNames} from '../server/recovery-common.ts'
+import {forestNames} from '../server/recovery-common.ts'
+import {briefStatusNames as statusNames} from '../server/brief-facts.ts'
 import type {Catalog,Filter,ResultCell,RunInfo,Totals} from '../server/recovery-types.ts'
 import type {ChangeView,StudyView} from './recovery-view.ts'
 

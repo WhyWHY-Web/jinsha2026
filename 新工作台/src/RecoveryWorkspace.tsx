@@ -1,6 +1,7 @@
 import {Component,lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react'
 import {BookOpen,CalendarRange,ChartNoAxesCombined,Check,ChevronDown,ChevronRight,CircleHelp,ClipboardCheck,Download,GripVertical,Layers,MapPin,MapPinned,PanelTop,RotateCcw,Settings2,SlidersHorizontal,Sparkles,Trees,X} from 'lucide-react'
-import {faces,filterQuery,forestNames,qaNames,rainRules,selectCells,statusNames,summarize} from '../server/recovery-common.ts'
+import {faces,filterQuery,forestNames,qaNames,rainRules,selectCells,summarize} from '../server/recovery-common.ts'
+import {briefStatusNames as statusNames} from '../server/brief-facts.ts'
 import {defaultMeeting,evidenceFrame,firstEvidenceCell} from './recovery-entry.ts'
 import {windowLabel} from '../server/study-window.ts'
 import type {Catalog,Filter,RunInfo,StudySpec} from '../server/recovery-types.ts'
@@ -280,8 +281,8 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
       </>}
     </div>
     <footer className="rg-foot">
-      <span><Check/>{windowLabel} 年</span><span>{catalog?.mode==='snapshot'?'公开只读快照':catalog?.canReview?'本机研究服务':'只读研究服务'}</span>
-      {across?<span>跨区对照 · P20 · NDVI 主试验</span>:meta&&<span>{meta.name} · {meta.periods} 期 · {meta.months} 个月</span>}
+      <span className="rg-period"><Check/>{windowLabel} 年</span><span className="rg-source-mode">{catalog?.mode==='snapshot'?'公开只读快照':catalog?.canReview?'本机研究服务':'只读研究服务'}</span>
+      {across?<span className="rg-scope">跨区对照 · P20 · NDVI 主试验</span>:meta&&<span className="rg-scope">{meta.name} · {meta.periods} 期 · {meta.months} 个月</span>}
       {returnToMeeting&&<button className="rg-resume" onClick={()=>window.history.back()}>返回会审{view.cell&&' · '+view.cell}</button>}
       {!across&&info&&<button onClick={()=>jump('report')} title={info.runId}><Download/>运行 {info.runId.slice(0,10)}</button>}
       <button onClick={onAssistant}><Sparkles/>核对证据</button>

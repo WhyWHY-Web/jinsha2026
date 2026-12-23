@@ -1,7 +1,7 @@
 import {useEffect,useState,type FormEvent} from 'react'
 import {ArrowLeft,Check,Download,FilePlus2,Save} from 'lucide-react'
 import {studyWindow} from '../server/study-window.ts'
-import {statusNames} from '../server/recovery-common.ts'
+import {briefStatusNames as statusNames} from '../server/brief-facts.ts'
 import {matchingControls,pairedVisits,reviewRole as role,validateReview} from '../server/recovery-review.ts'
 import type {Evidence,ResultCell,Review} from '../server/recovery-types.ts'
 import {display,message,path,readRecovery,useRecovery,type Context} from './recovery-data.ts'
