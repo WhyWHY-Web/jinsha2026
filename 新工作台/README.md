@@ -21,7 +21,7 @@
 
 ### 逐句复核和证据助手的代理
 
-公开站的两个入口仅读取 `VITE_AI_PROXY_URL` 和 `VITE_AI_MODEL`。留空地址即可离线使用。填写地址后，两个入口仍默认使用本地模式，由用户主动勾选智谱辅助。审稿发送前可展开脱敏原句与完整证据预览。模型留空时审稿用 `glm-4-flash-250414`，助手用 `glm-4.7-flash`，也可选其中一个统一使用。助手的首选模型被限流时，在同一超时内尝试原有备用模型 `glm-4-flash-250414`，面板显示实际答复的模型。旧 Node 服务的 `JINSHA_AGENT_MODEL=off` 只控制本机服务。静态页面不会读取本机密钥。
+公开站的两个入口仅读取 `VITE_AI_PROXY_URL` 和 `VITE_AI_MODEL`。留空地址即可离线使用。填写地址后，两个入口仍默认使用本地模式，由用户主动勾选智谱辅助。审稿发送前可展开脱敏原句与完整证据预览。模型留空时两个入口均使用现有的 `glm-4-flash-250414`。证据助手配置为 `glm-4.7-flash` 且遇到限流时，会在同一超时内尝试原有备用模型，面板显示实际答复的模型。旧 Node 服务的 `JINSHA_AGENT_MODEL=off` 只控制本机服务。静态页面不会读取本机密钥。
 
 在 `新工作台/` 运行以下三条命令。首次设置 Secret 时若提示创建 Worker，选择创建。只在隐藏提示中输入新的智谱标准 API 密钥。PowerShell 如拦截 npx.ps1，可将 npx 换成 npx.cmd。
 
@@ -31,7 +31,7 @@ npx wrangler@4 secret put JINSHA_ZHIPU_API_KEY --config worker/wrangler.toml
 npx wrangler@4 deploy --config worker/wrangler.toml
 ```
 
-将部署输出的 HTTPS 根地址填入 GitHub 仓库 Settings → Secrets and variables → Actions → Variables 中的 `VITE_AI_PROXY_URL`，按需设置 `VITE_AI_MODEL`。手动重新运行 Publish Jinsha workbench 工作流，变量在导出时生效。不要将任何密钥放入 Vite 变量或 URL。Worker 只允许来自 `https://whywhy-web.github.io` 的浏览器请求。每个 IP 在单个 Cloudflare 节点每分钟约限 36 次，建议同时设置智谱账户用量限额。审稿和助手分别最多输出 400 和 600 tokens，请求超时 12 秒。
+将部署输出的 HTTPS 根地址填入 GitHub 仓库 Settings → Secrets and variables → Actions → Variables 中的 `VITE_AI_PROXY_URL`，按需设置 `VITE_AI_MODEL`。手动重新运行 Publish Jinsha workbench 工作流，变量在导出时生效。不要将任何密钥放入 Vite 变量或 URL。Worker 接受公开站来源 `https://whywhy-web.github.io` 及桌面启动器使用的 HTTP 回环地址 `127.0.0.1`、`localhost`（8732–8761 端口）。每个 IP 在单个 Cloudflare 节点每分钟约限 36 次，建议同时设置智谱账户用量限额。审稿和助手分别最多输出 400 和 600 tokens，请求超时 12 秒。
 
 本地联调时复制 `.env.example` 为 `.env.local`，将地址设为 `/__jinsha_ai`。将 `JINSHA_ZHIPU_API_KEY` 仅配置在本机的 `worker/.dev.vars`。分别启动 `npm start`、`npx wrangler@4 dev --config worker/wrangler.toml --port 8787` 和 `npm run dev`。Vite 只将该开发路径转到本机 Worker，无需扩大线上跨域白名单。
 
@@ -69,7 +69,7 @@ GitHub Pages 网页直接支持气候修正、预览、确认、撤销、现场�
 
 Windows 10 / 11 x64 上将 ZIP 完整解压，再双击 `金沙江生态评估工作台.exe`。包内带有 Node.js、Sentinel-2 处理环境和研究档案，接收者无需安装 Node.js 或 Python。深色桌面面板提供一键启动、真实服务状态，以及监测检索、生态评估、数据管理和成果中心的直接入口。点击启动后，通过首页、脚本、样式和数据检查，才在默认浏览器打开工作台。运行时关闭面板收起到托盘，重复启动会唤回同一个面板；停止服务或退出不会删除成果。端口 8732 被占时自动尝试 8733–8761。
 
-源码使用者完成构建后，可安装桌面快捷方式。安装脚本使用 Windows 自带的 .NET Framework 编译器，程序放在当前用户的 `%LOCALAPPDATA%\JinshaWorkbench\Launcher`，桌面生成「金沙江研究启动台」图标，不需要管理员权限。入口连接当前 `新工作台/` 及安装时找到的 Node.js；移动项目或 Node.js 后重新执行脚本。
+安装桌面快捷方式时，脚本先构建当前源码，再用 Windows 自带的 .NET Framework 编译器更新当前用户的启动器和「金沙江研究启动台」图标。Git 工作区的构建标识显示在桌面面板中，也可在本机服务的 `/RELEASE.json` 复核。入口连接当前 `新工作台/` 及安装时找到的 Node.js；移动项目或 Node.js 后重新执行脚本。
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/install_desktop.ps1
@@ -373,3 +373,5 @@ npm.cmd run build
 模型请求通过可选 `includeUsage: true` 返回服务报告的 tokens；老请求仍得到原有三个响应字段，缺失用量为未知，实付费用须与账单核对。失败、重试和人工裁决随交接文件保留。“签发交接 → 独立试用与接手工具”可下载原配套手册、42 列排班表、逐句观察表、独立判据、访谈空表及 Python 计算工具，主比较为 C 对 B，另比 A；工具和匿名排班均不代表真实试用。用户已确认真实验证尚未开展，不能报告节时、准确率、机构采用或实付成本结果。全局界面和生成简报均说明部分内容由 AI 辅助生成，团队仍须按真实贡献核实正式声明。
 
 原文已有人工意见时，选择“归档并另起审稿修订”后再修改。上一版的审稿与模型请求可在“签发交接 → 查看历史归档”查看或下载。导出前可核对当前和历史版的原文、人工记录、任务来源、旧经办意见和请求原句。石鼓固定九格可通过同页的独立复算脚本从交接 ZIP 核对。
+
+桌面和本机服务可下载同一套试用、复算工具。桌面逐句审稿和证据助手主动启用云端辅助时，沿用公开站的证据 Worker 和校验规则。密钥留在 Worker，桌面继续使用本机数据服务和现有资料目录。云端不可达时仍可核查本地证据、保存人工裁决和导出待审稿。

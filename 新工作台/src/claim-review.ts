@@ -263,7 +263,8 @@ export function sentenceEvidence(cx:Context,parts:ClaimRow[],legacy=false):Evide
       (legacy?visible.filter(c=>c.status==='confirmed').length+' 格首次达线，'+visible.filter(c=>c.status==='unknown').length+' 格随访缺测未定':outcomeText(visible))+'。'+
       (legacy?'':outcomeText(visible).replaceAll('，','。')+'。'+visible.filter(c=>c.status==='unknown').length+' 格随访缺测未定。')},
     {id:'criteria',text:spec.index+' 同季偏差连续两期 ≤ -'+spec.drop+' 为持续降绿，连续两期 ≥ -'+spec.tolerance+
-      (legacy?' 为首次回升。':' 为首次达线。')+'首次达线不代表完全恢复，缺测不能判为退化。'},
+      (legacy?' 为首次回升。':' 为首次达线。')+'首次达线不代表完全恢复，缺测不能判为退化。'+
+      (legacy?'':'缺测不能判为退化。')},
   ]
   if(!legacy){
     for(const entry of parts.flatMap(p=>p.external??[]))if(!items.some(e=>e.id===entry.id))items.push(entry)

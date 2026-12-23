@@ -1,3 +1,5 @@
+import {trialTemplateFiles} from '../server/trial-tools.ts'
+
 // Each round uses a different set of ten claims. Only the assignment is fixed.
 export function trialCsv():string{
   const schedule=['ABC','ACB','BAC','BCA','CAB','CBA']
@@ -19,9 +21,8 @@ export function trialCsv():string{
 
 // These are blank instruments, never trial results or proof of adoption.
 export async function downloadTrialKit(){
-  const names=['00 试用执行手册.md','01 试用轮次.csv','02 逐句观察.csv','03 判定依据.csv','04 访谈与接手记录.csv','trialstats.py']
   const root=new URL(import.meta.env.BASE_URL,location.href)
-  const files=Object.fromEntries(await Promise.all(names.map(async name=>{
+  const files=Object.fromEntries(await Promise.all(trialTemplateFiles.map(async name=>{
     const response=await fetch(new URL('trial/'+encodeURIComponent(name),root))
     if(!response.ok)throw Error('试用工具读取失败，请联网后重试。')
     return [name,new Uint8Array(await response.arrayBuffer())] as const

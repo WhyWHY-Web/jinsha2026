@@ -3,7 +3,27 @@ $ErrorActionPreference = 'Stop'
 $workbenchPath = Split-Path -Parent $PSScriptRoot
 $nodePath = (Get-Command node.exe -ErrorAction Stop).Source
 if ([int](& $nodePath -p 'parseInt(process.versions.node)') -lt 24) { throw '需要 Node.js 24 或更新版本。' }
+$npmPath = (Get-Command npm.cmd -ErrorAction Stop).Source
+Push-Location $workbenchPath
+try {
+    & $npmPath run build
+    if ($LASTEXITCODE -ne 0) { throw '本机工作台构建失败，保留原启动器。' }
+} finally {
+    Pop-Location
+}
 if (-not (Test-Path -LiteralPath (Join-Path $workbenchPath 'dist\index.html'))) { throw '请先在新工作台目录执行 npm.cmd run build。' }
+$git = Get-Command git.exe -ErrorAction SilentlyContinue
+if ($git) {
+    $repo = Split-Path -Parent $workbenchPath
+    $commit = & $git.Source -C $repo rev-parse --verify HEAD 2>$null
+    if ($LASTEXITCODE -eq 0 -and $commit -match '^[0-9a-f]{40}$') {
+        $dirty = & $git.Source -C $repo status --porcelain --untracked-files=no -- '新工作台' 'deploy/write_release.mjs'
+        if ($LASTEXITCODE -ne 0) { throw '未能核对本机版本。' }
+        $sourceDirty = ([bool]$dirty).ToString().ToLowerInvariant()
+        & $nodePath (Join-Path $repo 'deploy\write_release.mjs') $commit 'desktop-local' $sourceDirty
+        if ($LASTEXITCODE -ne 0) { throw '未能写入本机构建标识。' }
+    }
+}
 $frameworkPath = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $compilerPath = Join-Path $frameworkPath 'csc.exe'
 if (-not (Test-Path -LiteralPath $compilerPath)) { throw '未找到 Windows .NET Framework 编译器。' }

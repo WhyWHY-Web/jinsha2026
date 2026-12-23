@@ -5,6 +5,11 @@ export const services=['glm-4.7-flash',claimModel] as const
 export const reviewVersion='sentence-2'
 export const answerVersion='answer-2'
 export const timeoutMs=12_000
+export const desktopEvidenceEndpoint='https://jinsha-evidence.jinsha-watershed-workbench.workers.dev/'
+export function desktopEvidenceOrigin(origin:string|null){
+  const port=Number(origin?.match(/^http:\/\/(?:127\.0\.0\.1|localhost):(\d{4})$/)?.[1])
+  return port>=8732&&port<=8761
+}
 export type EvidenceText={id:string;text:string}
 export type AIRequest={model:string;evidence:EvidenceText[];includeUsage?:true}&(
   {task:'review-sentence';sentence:string}|{task:'assistant-answer';question:string})

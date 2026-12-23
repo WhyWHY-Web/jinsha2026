@@ -1,5 +1,6 @@
 import {statusNames} from './recovery-common.ts'
 import type {Frame,ResultCell} from './recovery-types.ts'
+import type {ForestBrief} from './agent-forest-types.ts'
 export const briefStatusNames={...statusNames,confirmed:'首次达线',unknown:'缺测未定'}
 
 export function outcomeText(cells:ResultCell[]){
@@ -29,6 +30,20 @@ export function chineseNumber(n:string){
 }
 export function normalizeCounts(text:string){
   return text.replace(/\s+/g,'').replace(/[零一二两三四五六七八九十百]+(?=(?:个?林?格|处|期))/g,s=>String(chineseNumber(s)))
+}
+
+export function forestAnswerFacts(brief:ForestBrief){
+  if(brief.tests||brief.traces.length!==1||!['cell','period','limits'].includes(brief.context.topic))return []
+  const trace=brief.traces[0],point=trace.points[brief.frame]
+  const facts:string[]=[]
+  if(trace.confirm!==null)facts.push(`${trace.id} 第 ${trace.confirm} 期首次达线。`)
+  if(point?.step!=null){
+    const target=`${trace.id} 第 ${point.step} 期`
+    facts.push(point.delta===null?target+'同季偏差缺测。':target+` ${brief.index} 同季偏差为 ${point.delta}。`)
+    if(trace.confirm!==null&&point.step>trace.confirm&&point.delta!==null&&point.delta<brief.mainLine)
+      facts.push(target+'再次低于回升线。')
+  }
+  return facts
 }
 
 // Only complete source clauses survive. A substring such as “完全恢复” inside

@@ -65,6 +65,19 @@ assert.equal(blocked.status,403)
 assert.ok(!blocked.headers.has('Access-Control-Allow-Origin'))
 const preflight=await worker.fetch(new Request('https://worker.example/',{method:'OPTIONS',headers:{Origin:origin}}),env)
 assert.equal(preflight.headers.get('Access-Control-Allow-Origin'),origin)
+for(const host of ['127.0.0.1','localhost']){
+  for(const port of [8732,8761]){
+    const native='http://'+host+':'+port
+    const reply=await worker.fetch(new Request('https://worker.example/',{method:'OPTIONS',headers:{Origin:native}}),env)
+    assert.equal(reply.status,204)
+    assert.equal(reply.headers.get('Access-Control-Allow-Origin'),native)
+  }
+}
+for(const source of ['http://127.0.0.1:8731','http://localhost:8762','http://localhost.example:8732','null']){
+  const reply=await worker.fetch(new Request('https://worker.example/',{method:'OPTIONS',headers:{Origin:source}}),env)
+  assert.equal(reply.status,403)
+  assert.ok(!reply.headers.has('Access-Control-Allow-Origin'))
+}
 assert.equal((await invoke(assistant,origin,{...env,AI_LIMIT:{limit:async()=>({success:false})}})).status,429)
 for(const patch of [{max_tokens:10000},{task:'free-chat'},{model:'other'},{messages:[]},{question:'不要联网'},
   {evidence:[]},{evidence:[{...assistant.evidence[0],url:'secret'}]}]){

@@ -59,6 +59,13 @@ internal static class WindowsLauncher
                     {
                         string address = Address(service.Port);
                         VerifyWorkbench(address);
+                        string commit = Environment.GetEnvironmentVariable("JINSHA_LAUNCHER_TEST_COMMIT");
+                        if (!String.IsNullOrWhiteSpace(commit))
+                        {
+                            if (!Regex.IsMatch(commit, "^[0-9a-f]{40}$")) throw new InvalidOperationException("构建号格式不符。");
+                            Verify(address, "/RELEASE.json", "\"gitCommit\": \"" + commit + "\"");
+                            Verify(address, "/trial/recompute.py", "first_pair");
+                        }
                         LauncherWindow.VerifyLayout(Path.Combine(state, "launcher-preview.png"));
                         string summary = LauncherStatus(service.Port);
                         if (!Regex.IsMatch(summary, "\"stationCount\"\\s*:\\s*20")) throw new InvalidOperationException("启动器站点摘要无效。");

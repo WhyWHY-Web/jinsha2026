@@ -95,12 +95,16 @@ internal sealed class LauncherWindow
             }
             catch (Exception error) { Status("日志暂不可读", error.Message, Amber); }
         });
-        string metadata = Path.Combine(package, "package.json");
-        if (!File.Exists(metadata)) metadata = Path.Combine(package, "BUILD.json");
+        string metadata = Path.Combine(package, "BUILD.json");
+        if (!File.Exists(metadata)) metadata = Path.Combine(package, "dist", "RELEASE.json");
+        if (!File.Exists(metadata)) metadata = Path.Combine(package, "package.json");
         if (File.Exists(metadata))
         {
-            Match version = Regex.Match(File.ReadAllText(metadata), "\"version\"\\s*:\\s*\"([^\"]+)\"");
-            if (version.Success) Text("VersionText", "本机版  /  v" + version.Groups[1].Value);
+            string release = File.ReadAllText(metadata);
+            Match version = Regex.Match(release, "\"version\"\\s*:\\s*\"([^\"]+)\"");
+            Match commit = Regex.Match(release, "\"gitCommit\"\\s*:\\s*\"([0-9a-f]{40})\"");
+            if (version.Success) Text("VersionText", "本机版  /  v" + version.Groups[1].Value +
+                (commit.Success ? " · " + commit.Groups[1].Value.Substring(0, 8) : ""));
         }
         tray = new Forms.NotifyIcon { Text = WindowsLauncher.Title, Icon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location), Visible = true };
         var menu = new Forms.ContextMenuStrip();

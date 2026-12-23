@@ -1,9 +1,11 @@
 import {validAnswer,validOutput,validRequest} from '../server/ai-request.ts'
-import {answerVersion,exact,reviewVersion,services,timeoutMs,validFinding,
+import {answerVersion,desktopEvidenceEndpoint,desktopEvidenceOrigin,exact,reviewVersion,services,timeoutMs,validFinding,
   type AIRequest,type EvidenceText} from '../server/ai-evidence.ts'
 import type {AgentReply} from './ecology-types.ts'
+import {forestAnswerFacts} from '../server/brief-facts.ts'
 
-const url=import.meta.env.VITE_AI_PROXY_URL?.trim()||''
+const nativeService=import.meta.env.PROD&&desktopEvidenceOrigin(location.origin)&&document.documentElement.dataset.jinshaMode!=='public'
+const url=import.meta.env.VITE_AI_PROXY_URL?.trim()||(nativeService?desktopEvidenceEndpoint:'')
 const model=import.meta.env.VITE_AI_MODEL?.trim()
 export const aiConfigured=!!url
 export const reviewModel=model||services[1]
@@ -38,12 +40,17 @@ export async function reviewSentence(sentence:string,evidence:EvidenceText[],sig
 }
 
 // Only send the current query's public-facing observations, never links, actions or history.
-export function selectedEvidence(reply:AgentReply){
-  const observations=(reply.results??[]).map(r=>({label:r.station+' · '+r.label,
+type SelectedEvidence={label:string;detail:string;url?:string;modelText?:string}
+export function selectedEvidence(reply:AgentReply):SelectedEvidence[]{
+  const observations:SelectedEvidence[]=(reply.results??[]).map(r=>({label:r.station+' · '+r.label,
     detail:(r.fromYear===null?'':r.fromYear+' 年 '+(r.earlier??'缺测')+' → ')+(r.toYear??'台账')+' 年 '+
       (r.current??'缺测')+' '+r.unit+(r.delta===null?'':' · 差值 '+r.delta)}))
   const f=reply.forest
-  if(f)observations.push({label:f.site+' · '+f.title,detail:f.detail+' '+f.limit})
+  if(f){
+    const facts=forestAnswerFacts(f).join('')
+    if(facts)observations.unshift({label:'锁定林格的已核事实',detail:facts,modelText:facts})
+    observations.push({label:f.site+' · '+f.title,detail:f.detail+' '+f.limit})
+  }
   return [...observations,...reply.evidence].slice(0,32)
 }
 
@@ -56,13 +63,14 @@ export async function answerFromEvidence(question:string,reply:AgentReply,enable
     return fallback('操作指令仅在本地处理')
   const selected=selectedEvidence(reply)
   if(!selected.length)return fallback('操作指令仅在本地处理')
-  const evidence=selected.map(({label,detail},i)=>({id:'E'+(i+1),text:label+' · '+detail}))
-  const name=model||services[0]
+  const evidence=selected.map((row,i)=>({id:'E'+(i+1),text:row.modelText??row.label+' · '+row.detail}))
+  const name=model||services[1]
   try{
     const {result,used,tokens}=await generate({task:'assistant-answer',model:name,question,evidence},signal)
     if(!validAnswer(result,evidence))throw Error()
     const answer=result.parts.map(p=>p.text.trim()+'['+p.id+']').join('\n')||'资料里没有'
-    return {...reply,answer,answerModel:used,answerTokens:tokens,evidence:selected.map((e,i)=>({...e,label:'[E'+(i+1)+'] '+e.label}))}
+    return {...reply,answer,answerModel:used,answerTokens:tokens,
+      evidence:selected.map(({label,detail,url},i)=>({label:'[E'+(i+1)+'] '+label,detail,url}))}
   }catch{
     signal.throwIfAborted()
     return fallback('AI 辅助不可用')

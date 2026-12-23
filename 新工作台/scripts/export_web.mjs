@@ -244,7 +244,7 @@ sourceFiles.push('server/assessment-review.ts','server/rain-reference.ts','publi
 sourceFiles.push('server/assessment-history.ts','server/period-assessment.ts','server/year-types.ts',...(await readdir(join(workbench,'public','nearby','v1'))).map(file=>'public/nearby/v1/'+file))
 sourceFiles.push('scripts/release_audit.mjs','scripts/site_cache.mjs','server/operations.ts','data/engineering/types.ts','index.html','vite.config.ts')
 sourceFiles.push('server/agent-forest.ts')
-sourceFiles.push('server/brief-facts.ts','server/ai-evidence.ts','server/ai-request.ts','server/claim-analysis.ts',
+sourceFiles.push('server/brief-facts.ts','server/ai-evidence.ts','server/ai-request.ts','server/claim-analysis.ts','server/trial-tools.ts',
   'worker/index.ts','worker/wrangler.toml','src/patrol/Patrol.tsx','src/patrol/study.ts','src/patrol/observations.json',
   ...(await readdir(join(workbench,'public','trial'))).map(file=>'public/trial/'+file))
 const sourceHashes=Object.fromEntries(await Promise.all(sourceFiles.map(async file=>[file,createHash('sha256').update(await readFile(join(workbench,file))).digest('hex')])))

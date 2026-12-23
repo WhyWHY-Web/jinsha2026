@@ -4,6 +4,8 @@ import {runEcologyAgent} from '../server/agent.ts'
 import {recoveryService} from '../server/recovery.ts'
 import {assessmentInputs} from '../server/ecology.ts'
 import {filterQuery} from '../server/recovery-common.ts'
+import {forestAnswerFacts} from '../server/brief-facts.ts'
+import {validAnswer} from '../server/ai-request.ts'
 
 process.env.JINSHA_AGENT_MODEL='off'
 const sourceData=fileURLToPath(new URL('../../系统/data/',import.meta.url))
@@ -34,6 +36,12 @@ assert.equal(trace.points.filter(p=>p.step).length,8)
 assert.equal(trace.points.find(p=>p.step===8).delta,null)
 assert.equal(trace.points.find(p=>p.step===2).value,0.7261)
 assert.equal(trace.points.find(p=>p.step===2).base,0.73025)
+const firstSource=[{id:'E1',text:forestAnswerFacts(first.forest).join('')}]
+assert.ok(validAnswer({parts:[{id:'E1',text:'R16C11 第 2 期首次达线。'}]},firstSource))
+assert.ok(!validAnswer({parts:[{id:'E1',text:'R16C10 第 2 期首次达线。'}]},firstSource))
+const third=await ask('R16C11 第 3 期偏差是多少？')
+assert.ok(validAnswer({parts:[{id:'E1',text:'R16C11 第 3 期 NDVI 同季偏差为 -0.05085。'}]},
+  [{id:'E1',text:forestAnswerFacts(third.forest).join('')}]))
 assert.ok(first.evidence.some(row=>row.url?.includes('cell=R16C11')&&row.url.includes(runId)))
 assert.ok(first.evidence.every(row=>!row.url||row.url.startsWith('?scene=dashboard&board=study&')))
 const gap=await ask('为什么第六期缺测？',{}, {useCloud:true})

@@ -32,6 +32,7 @@ import { createClimateReviewStore } from './climate-review.ts';
 import { serveModelTerrain,createTerrainReader } from './model-terrain.ts';
 import { inSavedWindow,verifySaved } from './evidence.ts';
 import { createWebAccess } from './web-access.ts';
+import { recomputeFile,trialTemplateFiles } from './trial-tools.ts';
 import type { SavedRun } from '../src/saved-runs.ts';
 
 const workbenchRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -283,6 +284,7 @@ async function sendFile(request: IncomingMessage, response: ServerResponse, path
 const sourceAssets: Record<string, string> = {
   ...Object.fromEntries(['manifest.json',...['shigu','gangtuo','xiluodu'].flatMap(id=>[id+'-imagery.webp',id+'-elevation.png'])]
     .map(file=>['/nearby/v1/'+file,join(frontDist,'nearby','v1',file)])),
+  ...Object.fromEntries([...trialTemplateFiles,recomputeFile].map(file=>['/trial/'+encodeURIComponent(file),join(frontDist,'trial',file)])),
   "/assets/source/satellite-3d.jpg": join(newData, "source-assets", "satellite-3d.jpg"),
   "/assets/source/satellite-3d-hd.jpg": join(newData, "source-assets", "satellite-3d-hd.jpg"),
   "/assets/source/context-relief.webp": join(newData, "map-context", "relief.webp"),
@@ -846,7 +848,7 @@ createServer(async (request, response) => {
       reply(request, response, 405, {error:"此入口只提供查询"});
       return;
     }
-    if (path.startsWith("/assets/source/") || path.startsWith('/nearby/')) {
+    if (path.startsWith("/assets/source/") || path.startsWith('/nearby/') || path.startsWith('/trial/')) {
       const file = sourceAssets[path] || (path.startsWith('/assets/source/')?sourceTile(path):null);
       if (!file || !(await sendFile(request, response, file, 3600))) {
         reply(request, response, 404, { error: "未找到该图层资源" });

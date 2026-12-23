@@ -4,6 +4,7 @@ import type {Context} from './recovery-data.ts'
 import {canIssue,initialClaims,reviewedText} from './claim-review.ts'
 import {claimPromptVersion} from '../server/claim-analysis.ts'
 import type {Filter} from '../server/recovery-types.ts'
+import {recomputeFile} from '../server/trial-tools.ts'
 import {ledgerReady,type LedgerTask,type SceneCheck} from './review-ledger.ts'
 import {archives,canReplace,ready,startMeeting,verifyHandoff,type MeetingState} from './meeting-state.ts'
 
@@ -122,7 +123,7 @@ export default function Delivery({cx,state,update,locked,pending,resume,viewingF
     </div>
     <small>交接包含整批简报、台账、17 列空模板、判据、复算数据、审稿与试用表。请先保存任务，导入时选择解压后的 meeting.json。</small>
     <details><summary>独立试用与接手工具</summary>
-      <p><a href={import.meta.env.BASE_URL+'trial/recompute.py'} download>下载石鼓九格复算脚本</a>。用 Python 3.9+ 运行 <code>python recompute.py 交接包.zip</code>，按包内的质控标记和基线重算主例九格。</p>
+      <p><a href={import.meta.env.BASE_URL+'trial/'+recomputeFile} download>下载石鼓九格复算脚本</a>。用 Python 3.9+ 运行 <code>python recompute.py 交接包.zip</code>，按包内的质控标记和基线重算主例九格。</p>
       <p>先用获准的原稿核实需求，再开展真实对照。工具含访谈和接手记录、6 人 18 轮排班、180 次逐句观察、30 句独立判据空表及 Python 复算。主比较为规则加 AI（C）对规则（B），另比纯人工（A）。没有取得的观察与账单留空。</p>
       <p>这是一套待执行工具，不代表已经开展试用。开发诊断集与演示句不能当作正式盲测；交接包中的空表也不构成应用证明。</p>
       <button disabled={busy} onClick={async()=>{
