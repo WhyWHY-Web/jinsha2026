@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 import worker from '../worker/index.ts'
 import {createRecoveryStore} from '../server/recovery-store.ts'
-import {answerVersion,reviewVersion,services,validFinding,timeoutMs} from '../server/ai-evidence.ts'
+import {answerVersion,extractVersion,reviewVersion,services,validFinding,timeoutMs} from '../server/ai-evidence.ts'
 import {checkClaims,initialClaims,sentenceEvidence,validClaims,canIssue,reviewedText} from '../src/claim-review.ts'
 
 const store=await createRecoveryStore(fileURLToPath(new URL('../data/',import.meta.url)))
@@ -115,6 +115,15 @@ try{
   assert.deepEqual(attempts,services)
   globalThis.fetch=async()=>Response.json({choices:[{finish_reason:'stop',message:{content:'{"parts":[{"text":"999格","id":"E1"}]}'}}]})
   assert.equal((await invoke(assistant)).status,502)
+  const extractReq={task:'extract-claims',model:services[1],sentence:'五个林格首次达线'}
+  assert.ok(validRequest(extractReq))
+  const extractOut={claims:[{quote:'五个林格首次达线',scope:'declined_batch',cells:[],count:5,claim:'first_reach',negated:false,period:null}]}
+  globalThis.fetch=async()=>Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(extractOut)}}]})
+  const extractRes=await invoke(extractReq)
+  assert.equal(extractRes.status,200)
+  assert.equal((await extractRes.json()).promptVersion,extractVersion)
+  globalThis.fetch=async()=>Response.json({choices:[{finish_reason:'stop',message:{content:'{"claims":[{"quote":"不在原文","scope":"declined_batch","cells":[],"count":5,"claim":"first_reach","negated":false,"period":null}]}'}}]})
+  assert.equal((await invoke(extractReq)).status,502)
   globalThis.fetch=async()=>{throw new DOMException('','TimeoutError')}
   assert.equal((await invoke(cases[0])).status,504)
 }finally{globalThis.fetch=original}

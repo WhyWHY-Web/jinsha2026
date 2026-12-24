@@ -1,13 +1,13 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
-import {aiConfigured,reviewModel,reviewSentence,unavailable} from './ai-client.ts'
+import {aiConfigured,extractClaims,reviewModel,reviewSentence,unavailable} from './ai-client.ts'
 import {reviewVersion} from '../server/ai-evidence.ts'
-import {claimPromptVersion} from '../server/claim-analysis.ts'
+import {claimPromptVersion,structuredClaims,type StructuredClaim,type StructuredClaimType} from '../server/claim-analysis.ts'
 import {briefStatusNames as statusNames,normalizeCounts,outcomeText,periodCounts} from '../server/brief-facts.ts'
 import {localOnly,privatePattern} from '../server/agent-analysis.ts'
 import {piiHint,piiPattern} from './pii.ts'
 import {patrolRun} from './recovery-view.ts'
 import type {Context} from './recovery-data.ts'
-import {checkClaims,canIssue,claimInputError,decisions,demoDraft,initialClaims,reviewedText,rulesOnly,sentenceEvidence,validClaims,
+import {checkClaims,canIssue,claimInputError,claimTypeLabels,decisions,demoDraft,describeUnderstanding,initialClaims,reviewedText,rulesOnly,sentenceEvidence,validClaims,
   type ClaimRow,type ClaimState,type Decision,type ReviewAttempt} from './claim-review.ts'
 import './claim-review.css'
 
@@ -70,12 +70,17 @@ function EvidenceList({cx,row,revised=false}:{cx:Context;row:ClaimRow;revised?:b
   </section>
 }
 
-function RulingForm({cx,row,parts,sentence,reviewer,save,edit,discard}:{cx:Context;row:ClaimRow;parts:ClaimRow[];sentence:string;reviewer:string;save:(row:ClaimRow)=>void;edit:()=>void;discard?:()=>void}){
+function RulingForm({cx,row,parts,sentence,reviewer,save,edit,discard,canAdjust,onAdjust}:{cx:Context;row:ClaimRow;parts:ClaimRow[];sentence:string;reviewer:string;save:(row:ClaimRow)=>void;edit:()=>void;discard?:()=>void;canAdjust?:boolean;onAdjust?:(patch:Partial<StructuredClaim>)=>void}){
   const [name,setName]=useState(row.reviewer||reviewer)
   const [decision,setDecision]=useState<Decision>(row.decision)
   const [reason,setReason]=useState(row.reason)
   const [replacement,setReplacement]=useState(row.replacement||row.suggestion)
   const [useAI,chooseAI]=useState(row.ai?.accepted??false)
+  const [editingUnderstanding,setEditingUnderstanding]=useState(false)
+  const [uClaim,setUClaim]=useState<StructuredClaimType>(row.understanding.claim)
+  const [uCount,setUCount]=useState(row.understanding.count===null?'':String(row.understanding.count))
+  const [uPeriod,setUPeriod]=useState(row.understanding.period===null?'':String(row.understanding.period))
+  const [uNegated,setUNegated]=useState(row.understanding.negated)
   const {finding,ai}=row
   const saved=!!row.decidedAt
   const siblingSaved=parts.some(part=>part!==row&&part.decidedAt)
@@ -92,7 +97,34 @@ function RulingForm({cx,row,parts,sentence,reviewer,save,edit,discard}:{cx:Conte
     save({...row,...(ai?{ai:{...ai,accepted}}:{}),decision,reason:reason.trim(),reviewer:name.trim(),replacement:decision==='修改'?replacement.trim():'',decidedAt:new Date().toISOString()})
   }}>
     <h4>人工裁决 · {row.decidedAt?'已记录':'待保存'}</h4>
-    <p>规则核对：{row.verdict}</p>
+    <div className="claim-understanding">
+      <p><strong>系统理解为：</strong>{describeUnderstanding(row.understanding)}</p>
+      {canAdjust&&!saved&&onAdjust&&<>
+        <button type="button" className="claim-adjust-toggle" aria-expanded={editingUnderstanding} onClick={()=>setEditingUnderstanding(v=>!v)}>
+          {editingUnderstanding?'收起理解调整':'调整系统理解'}
+        </button>
+        {editingUnderstanding&&<div className="claim-understanding-editor">
+          <label>断言类型<select aria-label="理解断言类型" value={uClaim} onChange={e=>setUClaim(e.target.value as StructuredClaimType)}>
+            {structuredClaims.map(c=><option key={c} value={c}>{claimTypeLabels[c]}</option>)}
+          </select></label>
+          <label>数量（格，留空表示未指明）<input type="number" min={0} max={100000} value={uCount} onChange={e=>setUCount(e.target.value)}/></label>
+          <label>随访期次（1–12，留空表示整批）<input type="number" min={1} max={12} value={uPeriod} onChange={e=>setUPeriod(e.target.value)}/></label>
+          <label className="claim-consent"><input type="checkbox" checked={uNegated} onChange={e=>setUNegated(e.target.checked)}/>含否定表述</label>
+          <button type="button" onClick={()=>{
+            const countNum=uCount.trim()===''?null:Math.max(0,Math.floor(Number(uCount)))
+            const periodNum=uPeriod.trim()===''?null:Math.min(12,Math.max(1,Math.floor(Number(uPeriod))))
+            onAdjust({
+              claim:uClaim,
+              count:countNum!==null&&Number.isSafeInteger(countNum)?countNum:null,
+              period:periodNum!==null&&Number.isSafeInteger(periodNum)?periodNum:null,
+              negated:uNegated
+            })
+            setEditingUnderstanding(false)
+          }}>按修改后理解重判</button>
+        </div>}
+      </>}
+    </div>
+    <p>规则核对：<b className="claim-verdict-badge" data-verdict={row.verdict}>{row.verdict}</b></p>
     <p className="claim-issue">{row.gaps.join(' ')||'所核数量与本次记录相符，请确认句意及范围。'}</p>
     <p>{row.suggestion?'规则建议「'+row.suggestion+'」':'规则未给出替换稿。'}</p>
     {row.suggestion&&row.suggestion!==row.text&&<SuggestionDiff original={row.text} suggested={row.suggestion}/>}
@@ -198,10 +230,20 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     })
     onChange({...next,attempts:[...(next.attempts??[]),...started]})
     const attempts:ReviewAttempt[]=[]
-    const results=await Promise.allSettled(groups.map(sentence=>{
+    const extractedAll:StructuredClaim[]=[]
+    let extractCalls=0,extractTokens=0,extractModelUsed:string|null=null
+    const results=await Promise.allSettled(groups.map(async sentence=>{
       const parts=next.rows.filter(p=>p.sentence===sentence)
+      const sentenceText=draft.slice(parts[0].start,parts.at(-1)!.end)
       const start=performance.now(),entry=started.find(a=>a.sentence===sentence)!
-      return reviewSentence(draft.slice(parts[0].start,parts.at(-1)!.end),sentenceEvidence(cx,parts),controller.signal).then(result=>{
+      const ext=await extractClaims(sentenceText,controller.signal).catch(()=>null)
+      if(ext){
+        extractCalls++
+        if(ext.tokens!==null)extractTokens+=ext.tokens
+        extractModelUsed=ext.model
+        extractedAll.push(...ext.claims)
+      }
+      return reviewSentence(sentenceText,sentenceEvidence(cx,parts),controller.signal).then(result=>{
         attempts.push({...entry,elapsedMs:Math.round(performance.now()-start),model:result.ai.model,
           promptVersion:reviewVersion,status:'收到',error:'',tokens:result.tokens,costCny:null})
         return result
@@ -218,14 +260,36 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
       if(results.some(r=>r.status==='rejected'))setNotice(unavailable)
       return
     }
-    const reviewed=current.rows.map(row=>{
+    const nextMeta=extractedAll.length?{
+      ...current.meta,
+      model:extractModelUsed??current.meta.model,
+      calls:Math.max(1,current.meta.calls+extractCalls),
+      tokens:extractTokens>0?(current.meta.tokens??0)+extractTokens:current.meta.tokens,
+      extracted:extractedAll
+    }:current.meta
+    const baseRows=extractedAll.length?checkClaims(cx,draft,nextMeta):current.rows
+    const reviewed=baseRows.map((row,idx)=>{
+      const curRow=current.rows[idx]
       const result=results[groups.indexOf(row.sentence)]
       const protectedSentence=current.rows.some(p=>p.sentence===row.sentence&&p.decidedAt)
-      return !protectedSentence&&result?.status==='fulfilled'?{...row,ai:result.value.ai,finding:result.value.finding}:row
+      if(protectedSentence&&curRow)return curRow
+      return result?.status==='fulfilled'?{...row,ai:result.value.ai,finding:result.value.finding}:(curRow?{...row,ai:curRow.ai,finding:curRow.finding}:row)
     })
     const failed=results.some(r=>r.status==='rejected')
     latest.current.onChange({...current,rows:reviewed,attempts:(current.attempts??[]).map(a=>
-      attempts.find(done=>done.at===a.at&&done.sentence===a.sentence&&done.draftVersion===a.draftVersion)??a),meta:{...rulesOnly,notice:failed?unavailable:''}})
+      attempts.find(done=>done.at===a.at&&done.sentence===a.sentence&&done.draftVersion===a.draftVersion)??a),meta:{...nextMeta,notice:failed?unavailable:''}})
+  }
+  function adjustUnderstanding(partIndex:number,patch:Partial<StructuredClaim>){
+    if(hasRuling||revising||pending)return
+    const nextOverrides={...(state.meta.overrides??{}),[partIndex]:{...(state.meta.overrides?.[partIndex]??{}),...patch}}
+    const nextMeta={...state.meta,overrides:nextOverrides}
+    const updatedRows=checkClaims(cx,draft,nextMeta).map((row,idx)=>({
+      ...row,
+      ...(rows[idx]?.ai?{ai:rows[idx].ai,finding:rows[idx].finding}:{})
+    }))
+    setDirty(false)
+    onChange({...state,meta:nextMeta,rows:updatedRows})
+    setNotice('已按调整后的理解重新执行规则核查。')
   }
   function save(row:ClaimRow){
     if(selected?.decidedAt||row.ai?.accepted&&rows.some(r=>r.sentence===row.sentence&&r!==selected&&r.decidedAt))return
@@ -287,7 +351,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
           {state.attempts.map((a,i)=><p key={i}>原文 V{a.draftVersion??state.version} · 第 {a.sentence} 句 · {a.status} · {a.elapsedMs} ms · {a.model} · {a.promptVersion} · {a.error||'已收到'}<br/>
             <small>{a.at} · tokens {a.tokens??'未知'} · 实付待对账</small></p>)}</details>}
         <div className="claim-parts">
-          {rows.map((row,i)=>{const attempt=state.attempts?.slice().reverse().find(a=>a.sentence===row.sentence&&(a.draftVersion??state.version)===state.version);return <button type="button" key={row.start} disabled={dirty&&selected!==row} aria-pressed={selected===row} onClick={()=>{
+          {rows.map((row,i)=>{const attempt=state.attempts?.slice().reverse().find(a=>a.sentence===row.sentence&&(a.draftVersion??state.version)===state.version);return <button type="button" key={row.start} data-verdict={row.verdict} disabled={dirty&&selected!==row} aria-pressed={selected===row} onClick={()=>{
             setIndex(i)
             if(window.innerWidth<960)requestAnimationFrame(()=>document.querySelector('[aria-label="审稿证据"]')?.scrollIntoView({block:'start'}))
           }}>
@@ -297,10 +361,11 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
         </div>
       </section>
       {selected?<><EvidenceList key={state.version+'-'+selected.start} cx={cx} row={selected}/>
-        <fieldset disabled={revising}><RulingForm key={state.version+'-'+selected.start+'-'+selected.decidedAt+'-'+revision}
+        <fieldset disabled={revising}><RulingForm key={state.version+'-'+selected.start+'-'+selected.decidedAt+'-'+revision+'-'+JSON.stringify(selected.understanding)}
           cx={cx} row={selected} parts={rows.filter(r=>r.sentence===selected.sentence)}
           sentence={draft.slice(rows.find(r=>r.sentence===selected.sentence)!.start,rows.filter(r=>r.sentence===selected.sentence).at(-1)!.end)}
           reviewer={state.reviewer} save={save} edit={()=>setDirty(true)}
+          canAdjust={!hasRuling&&!pending&&!revising} onAdjust={patch=>adjustUnderstanding(index,patch)}
           discard={dirty?()=>{setDirty(false);reset(v=>v+1)}:undefined}/></fieldset></>
         :<section className="claim-facts">
           <h4>核查范围</h4>

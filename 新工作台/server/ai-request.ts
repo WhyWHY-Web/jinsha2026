@@ -1,4 +1,5 @@
 import {localOnly,privatePattern} from './agent-analysis.ts'
+import {validExtractedClaims} from './claim-analysis.ts'
 import {exact,grounded,services,validFinding,type AIRequest,type Answer,type EvidenceText} from './ai-evidence.ts'
 
 function clean(value:unknown,limit:number):value is string{
@@ -6,6 +7,12 @@ function clean(value:unknown,limit:number):value is string{
     !privatePattern.test(value)&&!localOnly.test(value)&&!/[<>\u0000-\u0008\u202a-\u202e\u2066-\u2069]/u.test(value)
 }
 export function validRequest(value:unknown):value is AIRequest{
+  if(!value||typeof value!=='object'||Array.isArray(value))return false
+  const task=(value as Record<string,unknown>).task
+  if(task==='extract-claims'){
+    if(!exact(value,['task','model','sentence'])&&!(exact(value,['task','model','sentence','includeUsage'])&&value.includeUsage===true))return false
+    return clean(value.sentence,600)&&services.some(m=>m===value.model)
+  }
   if(!exact(value,['task','model','sentence','evidence'])&&!exact(value,['task','model','question','evidence'])&&
     !(exact(value,['task','model','sentence','evidence','includeUsage'])&&value.includeUsage===true)&&
     !(exact(value,['task','model','question','evidence','includeUsage'])&&value.includeUsage===true))return false
@@ -28,6 +35,9 @@ export function validAnswer(value:unknown,evidence:EvidenceText[]):value is Answ
   })
 }
 export function validOutput(input:AIRequest,result:unknown){
+  if(input.task==='extract-claims'){
+    return exact(result,['claims'])&&!!validExtractedClaims(result.claims,input.sentence)
+  }
   if(input.task==='assistant-answer')return validAnswer(result,input.evidence)
   if(exact(result,['issue'])&&result.issue===null)return true
   if(!validFinding(result,input.evidence))return false

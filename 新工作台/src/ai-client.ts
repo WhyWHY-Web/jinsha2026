@@ -1,6 +1,7 @@
 import {validAnswer,validOutput,validRequest} from '../server/ai-request.ts'
-import {answerVersion,desktopEvidenceEndpoint,desktopEvidenceOrigin,exact,reviewVersion,services,timeoutMs,validFinding,
-  type AIRequest,type EvidenceText} from '../server/ai-evidence.ts'
+import {answerVersion,desktopEvidenceEndpoint,desktopEvidenceOrigin,exact,extractVersion,reviewVersion,services,timeoutMs,validFinding,
+  type AIRequest,type EvidenceText,type ExtractedClaims} from '../server/ai-evidence.ts'
+import {validExtractedClaims,type StructuredClaim} from '../server/claim-analysis.ts'
 import type {AgentReply} from './ecology-types.ts'
 import {forestAnswerFacts} from '../server/brief-facts.ts'
 
@@ -24,12 +25,24 @@ async function generate(input:AIRequest,signal:AbortSignal){
   if(!response.ok)throw Error('HTTP '+response.status)
   const data:unknown=await response.json()
   stop.throwIfAborted()
-  const version=input.task==='review-sentence'?reviewVersion:answerVersion
+  const version=input.task==='review-sentence'?reviewVersion:input.task==='extract-claims'?extractVersion:answerVersion
   if((!exact(data,['model','promptVersion','result'])&&!exact(data,['model','promptVersion','result','usage']))||data.promptVersion!==version||!validOutput(input,data.result))throw Error()
   const usage=data.usage
   if(usage!==undefined&&(!exact(usage,['tokens'])||usage.tokens!==null&&(!Number.isSafeInteger(usage.tokens)||Number(usage.tokens)<0)))throw Error()
   if(data.model!==input.model&&!(input.task==='assistant-answer'&&input.model===services[0]&&data.model===services[1]))throw Error()
   return {result:data.result,used:String(data.model),tokens:usage===undefined?null:(usage as {tokens:number|null}).tokens}
+}
+
+export async function extractClaims(sentence:string,signal:AbortSignal):Promise<{claims:StructuredClaim[];model:string;tokens:number|null}|null>{
+  try{
+    const name=reviewModel
+    const {result,used,tokens}=await generate({task:'extract-claims',model:name,sentence},signal)
+    const claims=validExtractedClaims((result as ExtractedClaims)?.claims,sentence)
+    return claims?{claims,model:used,tokens}:null
+  }catch{
+    signal.throwIfAborted()
+    return null
+  }
 }
 
 export async function reviewSentence(sentence:string,evidence:EvidenceText[],signal:AbortSignal){

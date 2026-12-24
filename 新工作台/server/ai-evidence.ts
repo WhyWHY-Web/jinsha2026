@@ -1,9 +1,10 @@
-import {claimModel} from './claim-analysis.ts'
+import {claimModel,type StructuredClaim} from './claim-analysis.ts'
 import {sourceClauses} from './brief-facts.ts'
 
 export const services=['glm-4.7-flash',claimModel] as const
 export const reviewVersion='sentence-2'
 export const answerVersion='answer-2'
+export const extractVersion='extract-1'
 export const timeoutMs=12_000
 export const desktopEvidenceEndpoint='https://jinsha-evidence.jinsha-watershed-workbench.workers.dev/'
 export function desktopEvidenceOrigin(origin:string|null){
@@ -11,11 +12,14 @@ export function desktopEvidenceOrigin(origin:string|null){
   return port>=8732&&port<=8761
 }
 export type EvidenceText={id:string;text:string}
-export type AIRequest={model:string;evidence:EvidenceText[];includeUsage?:true}&(
-  {task:'review-sentence';sentence:string}|{task:'assistant-answer';question:string})
+export type AIRequest={model:string;includeUsage?:true}&(
+  {task:'review-sentence';sentence:string;evidence:EvidenceText[]}|
+  {task:'assistant-answer';question:string;evidence:EvidenceText[]}|
+  {task:'extract-claims';sentence:string})
 const categories=['越权结论','无依据','数值不符','表述不当'] as const
 export type Finding={type:typeof categories[number];evidenceIds:string[];rewrite:string;confidence:number}
 export type Answer={parts:{id:string;text:string}[]}
+export type ExtractedClaims={claims:StructuredClaim[]}
 
 export function exact(value:unknown,keys:string[]):value is Record<string,unknown>{
   return !!value&&typeof value==='object'&&!Array.isArray(value)&&
