@@ -52,7 +52,7 @@ export function forestIntent(text:string,q:Fields,history:unknown,version?:strin
     return invalid('请按单个日期，或“第 2 期和第 8 期”的格式指定随访期。')
   const selected=askCell.test(text)
   const follow=/^(?:它|他|那|这两|再|还有|为什么|为啥|接着|依据|然后|怎么|原因|继续)|呢[？?]?$/.test(text)
-  const speech=/答辩|口播|解说词|讲稿|汇报稿|陈述稿|讲给评委|怎么向评委|给评委|一句话总结/.test(text)
+  const speech=/答辩|口播|解说词|讲稿|汇报稿|汇报摘要|简要摘要|陈述稿|讲给评委|怎么向评委|给评委|一句话总结/.test(text)
   const batch=batchQuestion.test(text)&&!selected&&!ids.length
   const test=/回升线|回升阈值|容差|阈值检验|阈值敏感|换个阈值|稳健性/.test(text)&&/调整|改|如果|换|检验|严格|放宽|变|敏感|稳健|试算|调到|设为|[0０][.．]\d+/.test(text)
   const compare=ids.length>1||comparison.test(text)&&(explicit||selected||/两格|两者|这俩|对比格|两块|两个林格/.test(text))

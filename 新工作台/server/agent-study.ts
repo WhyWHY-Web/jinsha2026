@@ -162,7 +162,7 @@ export async function studyAnswer(prompt:string,input:Record<string,unknown>,too
   if(/外业名单|外业清单|选站规则|哪些站.*外业|选站名单|五年新低.*(?:哪些|名单|站点|结果)|核查哪些站/u.test(prompt))
     return annual(prompt,study,input,tools)
   const query=record(study.recovery??input.recovery),requested=String(query.runId??input.runId??'')
-  const draftBrief=/(?:帮我|请)?(?:写|生成|拟|草拟|起草|整理)一?[段份篇条]?.*(?:简报|汇报|通报)|给领导看的?简报|简报草稿/u.test(prompt)&&!/核查|检查|校验|审稿|答辩/.test(prompt)
+  const draftBrief=/(?:帮我|请)?(?:写|生成|拟|草拟|起草|整理)一?[段份篇条]?.*(?:简报|汇报|通报)|给领导看的?简报|简报草稿/u.test(prompt)&&!/核查|检查|校验|审稿|答辩|汇报摘要/.test(prompt)
   const worryGrids=/让人担心|令人担心|最担心|还担心|需要担心|重点关注|最值得关注|哪些林格.*(?:担心|未定|回落|风险|问题)|哪几个林格/u.test(prompt)&&!/R\d\dC\d\d/i.test(prompt)
   const droughtOverview=/(?:这次|这场|本次|当年|石鼓)?干旱.*(?:影响|严重|恢复了吗|恢复情况|怎么样)|森林.*干旱.*(?:影响|严重)/u.test(prompt)&&!/恢复更慢|R\d\dC\d\d|坡向|海拔|黏粒|回升线/iu.test(prompt)
   if(tools.recovery&&(draftBrief||worryGrids||droughtOverview)){

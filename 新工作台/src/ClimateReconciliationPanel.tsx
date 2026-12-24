@@ -77,9 +77,7 @@ export function ClimateReconciliationPanel({origin}:{origin?:{id:string;year:num
     }catch(error){setMessage((error as Error).message)}finally{setBusy(false)}
   }
   const entryView=(entry:ClimateReviewEntry)=><li key={entry.id}><b>#{entry.id} · {climateReviewNames[entry.status]} · {entry.at}</b><p>核查署名：{entry.reviewer} · 来源：{entry.source}</p><p>{entry.reason}</p></li>
-  return <section className="climate-audit" aria-label="气候档案逐项对账">
-    <p>同站同年 {audit.summary.paired} 对 · 气温差超过 1°C：{audit.summary.tempOverOneDegree} 对 · 已解释 {count('explained')} · 待核实 {count('pending')} · 退回核查 {count('rejected')}</p>
-    <p>{audit.note}</p><p>核查标注保存人工解释与材料引用，不代表模型已经校准，不会自动选用另一份数值。</p>
+  return <>
     {audit.elevationDiagnosis&&<details open className="climate-diagnosis">
       <summary>6 站 &gt;1 °C 温差定量归因（覆盖 {audit.elevationDiagnosis.attributedPairs} / {audit.elevationDiagnosis.totalOverOneDegree} 对）</summary>
       <p>{audit.elevationDiagnosis.note}</p>
@@ -94,6 +92,9 @@ export function ClimateReconciliationPanel({origin}:{origin?:{id:string;year:num
           <td>{item.category} · {item.summary}</td>
         </tr>)}</tbody></table></div>
     </details>}
+    <section className="climate-audit" aria-label="气候档案逐项对账">
+    <p>同站同年 {audit.summary.paired} 对 · 气温差超过 1°C：{audit.summary.tempOverOneDegree} 对 · 已解释 {count('explained')} · 待核实 {count('pending')} · 退回核查 {count('rejected')}</p>
+    <p>{audit.note}</p><p>核查标注保存人工解释与材料引用，不代表模型已经校准，不会自动选用另一份数值。</p>
     <p>{audit.sources.ledger.file} · {audit.sources.ledger.source} · {audit.sources.ledger.version}；{audit.sources.annual.file} · 版本随每条年度记录登记。模型 {audit.method}</p>
     {document.documentElement.dataset.jinshaMode==='public' && <p>核查记录保存在当前浏览器，刷新后保留。可导出核查 JSON 留存全部历史与来源。</p>}
     <label>筛选气候对账站名或年份<input ref={source} value={search} onChange={event=>{setSearch(event.target.value);setPage(0)}}/></label>
@@ -124,4 +125,5 @@ export function ClimateReconciliationPanel({origin}:{origin?:{id:string;year:num
     </section>}
     {message && <p className="climate-review-message" role="status">{message}</p>}
   </section>
+  </>
 }

@@ -128,7 +128,7 @@ export function writeViewQuery(view:ViewQuery, url = new URL(window.location.hre
   } else {q.delete('lon');q.delete('lat');q.delete('zoom')}
   if(view.scope!=='basin'||((view.scene==='ecology'||view.scene==='forecast')&&view.station))q.set('scope',view.scope);else q.delete('scope')
   if(view.scenario!=='baseline')q.set('scenario',view.scenario);else q.delete('scenario')
-  if(view.analysis!=='current')q.set('analysis',view.analysis);else q.delete('analysis')
+  if(view.analysis!=='current'||view.scene==='ecology')q.set('analysis',view.analysis);else q.delete('analysis')
   if((view.scene==='ecology' || view.scene==='forecast') && view.station && !view.scope.startsWith('station:') && view.scope!=='stations')q.set('inspect','1')
   else q.delete('inspect')
   if(view.rseiMask!=='common')q.set('mask',view.rseiMask);else q.delete('mask')
