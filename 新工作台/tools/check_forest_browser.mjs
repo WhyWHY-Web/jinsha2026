@@ -132,16 +132,16 @@ export async function checkForest(browser,origin,output,setOriginOffline){
       await shot('cold')
     }
     await send('R16C11 第 8 期 <img src=x onerror=alert(1)>',/可靠性/)
-    const html=await download('下载答辩稿','single.html')
+    const html=await download('下载简要说明','single.html')
     assert.match(html,/待人工复核/)
     assert.doesNotMatch(html,/<img|235.*气温/)
     const json=JSON.parse(await download('保存研究记录','single.json'))
     assert.equal(json.reply.forest.traces[0].id,'R16C11')
     assert.ok(!JSON.stringify(json).includes('气温呢'))
     await send('这批林格回升线改为 −0.03',/6 \/ 9/)
-    await download('下载答辩稿','trial.html')
-    await send('给我一段整批答辩稿',/173.*165/s)
-    await download('下载答辩稿','meeting.html')
+    await download('下载简要说明','trial.html')
+    await send('给我一段整批汇报摘要',/173.*165/s)
+    await download('下载简要说明','meeting.html')
     // Complete old requests after the new answer, even when their signal was aborted.
     await page.evaluate(()=>{
       const request=window.fetch
@@ -183,7 +183,7 @@ export async function checkForest(browser,origin,output,setOriginOffline){
     await page.locator('select[aria-label="筛选持续下降的林格"]').selectOption('unknown')
     await page.locator('.mt-evidence').waitFor()
     await send('这批的回升率',/0 \/ 4/)
-    await download('下载答辩稿','subset.html')
+    await download('下载简要说明','subset.html')
     if(snapshot&&origin.startsWith('http:')){
       const removed=await page.evaluate(async()=>{
         const cache=await caches.open((await caches.keys()).find(k=>k.startsWith('jinsha-ui:')))

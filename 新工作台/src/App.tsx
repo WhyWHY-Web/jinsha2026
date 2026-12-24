@@ -26,6 +26,7 @@ import './styles.css'
 import './workbench.css'
 import './workspace-frame.css'
 import {AuroraSettings,useNavGuide} from './Aurora'
+import {isPublicBuild} from './public-mode'
 
 const TerrainMap = lazy(()=>import('./TerrainMap').then(module=>({default:module.TerrainMap})))
 const ArchivePane = lazy(()=>import('./ArchivePane').then(module=>({default:module.ArchivePane})))
@@ -170,8 +171,10 @@ export default function App() {
   const [flatMap,setFlatMap]=useState(initialQuery.flat)
   const [basinModel,setBasinModel]=useState(initialQuery.model)
   const [helpOpen,setHelpOpen]=useState(false)
-  const [demoOpen,setDemoOpen]=useState(()=>new URLSearchParams(window.location.search).get('demo')==='1')
+  const publicBuild=isPublicBuild()
+  const [demoOpen,setDemoOpen]=useState(()=>!publicBuild && new URLSearchParams(window.location.search).get('demo')==='1')
   function toggleDemo(next:boolean){
+    if(publicBuild)return
     setDemoOpen(next)
     const url=new URL(window.location.href)
     if(next)url.searchParams.set('demo','1');else url.searchParams.delete('demo')
@@ -179,7 +182,10 @@ export default function App() {
   }
   const [agentOpen,setAgentOpen]=useState(()=>new URLSearchParams(window.location.search).get('assistant')==='1')
   const [pendingClaimDraft,setPendingClaimDraft]=useState<{id:number;text:string}|null>(null)
-  const [managementTab,setManagementTab]=useState<AgentAction['tab']>(()=>new URLSearchParams(window.location.search).get('dataTab') as AgentAction['tab'] || 'sources')
+  const [managementTab,setManagementTab]=useState<AgentAction['tab']>(()=>{
+    const tab=new URLSearchParams(window.location.search).get('dataTab') as AgentAction['tab']
+    return !tab || (publicBuild && tab==='compliance') ? 'sources' : tab
+  })
   const [agentModule,setAgentModule]=useState<typeof import('./AgentWindow')>()
   const [agentFailed,setAgentFailed]=useState(false)
   const agentTrigger=useRef<HTMLElement|null>(null)
@@ -573,7 +579,8 @@ export default function App() {
     live.refresh()
   }
   function openData(target:AgentAction['tab']|'ledger'='sources',climate=false) {
-    const tab=target==='ledger'?'sources':target
+    const requested=target==='ledger'?'sources':target
+    const tab=publicBuild&&requested==='compliance'?'sources':requested
     if(!changeScene('methods'))return
     setManagementTab(tab)
     const url=new URL(window.location.href)
@@ -802,7 +809,7 @@ export default function App() {
   },[agentOpen,showCompanion,AgentWindow])
   const timelineCount=dashboard?boardCount:analysisWorkspace?ecology.report?.summary.eligible:data?.stations.length
   return <div className="screen-frame research-workbench">
-  {demoOpen && <Suspense fallback={null}><DemoGuide onClose={()=>toggleDemo(false)} onStep={step=>{
+  {!publicBuild && demoOpen && <Suspense fallback={null}><DemoGuide onClose={()=>toggleDemo(false)} onStep={step=>{
     if(step==='compliance'){openData('compliance');return}
     if(scene!=='dashboard'||!recoveryOpen||boardView.recovery?.page!=='meeting'||boardView.recovery?.runId!==patrolRun){
       if(!changeScene('dashboard'))return
@@ -1102,8 +1109,8 @@ export default function App() {
     <p className="research-notice">历史资料、模型预报和假设情景分别标注。当前未接入分钟级遥测；没有有效资料时不输出确定风险。</p>
     <div style={{display:'flex',flexWrap:'wrap',gap:10,alignItems:'center'}}>
       <button type="button" className="help-skip" onClick={closeHelp}>返回工作台</button>
-      <button type="button" className="help-skip" onClick={()=>{closeHelp();toggleDemo(true);if(changeScene('dashboard'))setBoardView({...boardView,view:'study',recovery:meetingView(patrolRun)})}}>开启 ≤3 分钟连续实录导引</button>
-      <button type="button" className="help-skip" onClick={()=>{closeHelp();openData('compliance')}}>合规与权威指标核对</button>
+      {!publicBuild && <><button type="button" className="help-skip" onClick={()=>{closeHelp();toggleDemo(true);if(changeScene('dashboard'))setBoardView({...boardView,view:'study',recovery:meetingView(patrolRun)})}}>开启 ≤3 分钟连续实录导引</button>
+      <button type="button" className="help-skip" onClick={()=>{closeHelp();openData('compliance')}}>合规与权威指标核对</button></>}
     </div><small>按数字键 1 至 5 可切换主导航。</small>
   </section></div>}
   </div>

@@ -109,7 +109,7 @@ async function bundleArchives() {
 
 async function compileUi() {
   const vite=join(workbench,'node_modules','vite','bin','vite.js')
-  const build=spawnSync(process.execPath,[vite,'build','--base','./','--outDir',output],{cwd:workbench,stdio:'inherit'})
+  const build=spawnSync(process.execPath,[vite,'build','--base','./','--outDir',output],{cwd:workbench,stdio:'inherit',env:{...process.env,VITE_PUBLIC_BUILD:'1'}})
   if (build.status!==0) throw new Error('Vite public build failed')
 }
 

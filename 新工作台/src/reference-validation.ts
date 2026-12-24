@@ -49,6 +49,6 @@ export async function compareReference(csv:string,report:AssessmentReport,confir
   if(summaries.some(row=>![row.bias,row.mae,row.rmse].every(Number.isFinite)))throw new Error('误差汇总超出可计算数值范围，请核对参照值')
   return {schema:'jinsha-reference-comparison-v1',assessmentHash:report.run.sha256,assessmentRun:report.run.id,year:report.year,
     reference:{csv},referenceHash:await assessmentDigest({csv}),referenceHashScope:'SHA-256，规范化 {csv} 对象',model:report.method,complete:!errors.length && !!rows.length,rows,errors,summaries,
-    note:'外部参照由用户提供并声明时空支持一致；本工具不自动证明来源独立性。误差是本次比较结果，不代表已完成 EEI 地面校准，也不改写正式输入或评分。'}
+    note:'外部参照由用户提供并声明时空支持一致；本工具不自动证明来源独立性。误差是本次比较结果，不代表已完成 EEI 地面校准，也不改写正式输入或指标。'}
 }
 export type ReferenceComparison=Awaited<ReturnType<typeof compareReference>>

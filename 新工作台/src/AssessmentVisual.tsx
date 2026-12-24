@@ -117,8 +117,8 @@ export function AssessmentVisual({task,report,selected,onSelect,metric,onMetric}
       </tr>)}
     </tbody></table></div>}
     <details className="station-eei" open={ordered.length===1||undefined}>
-    <summary>EEI 评分说明与分解 · {station?.name ?? '有效站点等权均值'}</summary>
-    <p>EEI 为项目经验分，没有固定上限。<span className="eei-bar-note">条长从 0 起算。</span>NDVI 不参与评分。</p>
+    <summary>EEI 指数说明与分解 · {station?.name ?? '有效站点等权均值'}</summary>
+    <p>EEI 为项目经验指数，没有固定上限。<span className="eei-bar-note">条长从 0 起算。</span>NDVI 不进入综合指数。</p>
     {!contributions?<p role="status">当前范围没有可分解的 EEI。</p>:<>
       <p>八项贡献合计 {number(total)} 分 · 子流域覆盖 {report.summary.sampledBasins}/{report.summary.totalBasins}</p>
       <div className="assessment-plot-scroll contribution-rows"><table aria-label="EEI 贡献瀑布"><thead><tr><th>模型分量</th><th>贡献（分）</th><th>加总进度</th></tr></thead><tbody>

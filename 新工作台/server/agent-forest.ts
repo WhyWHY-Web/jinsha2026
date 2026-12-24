@@ -227,7 +227,7 @@ function batchBrief(topic:Topic,info:RunInfo,s:ReturnType<typeof subset>,wholeMe
   if(topic==='speech'){
     const intro=wholeMeeting?'本次事件纳入 '+info.totals.included+' 个林格，'+info.totals.judged+' 格可判。':
       '当前筛选纳入 '+t.included+' 个林格，'+t.judged+' 格可判。'
-    return {title:unit+' · 答辩稿',detail:info.name+'在 '+info.event.start+' 至 '+info.event.end+' 出现相对偏干时段。'+intro+
+    return {title:unit+' · 汇报摘要',detail:info.name+'在 '+info.event.start+' 至 '+info.event.end+' 出现相对偏干时段。'+intro+
       '其中 '+t.declined+' 格持续下降；'+outcomeText(s.cells.filter(c=>c.decline!==null))+'。'+caution+shared,next,limit:'本段为研究草稿，引用时保留时段、筛选和资料版本。'}
   }
   if(topic==='gaps')return {title:unit+'有 '+unknown+' 格需补查随访缺口',
@@ -277,7 +277,7 @@ function singleBrief(intent:Intent,info:RunInfo,c:ResultCell,trace:CellTrace,fra
   if(intent.topic==='method')return {title:c.id+' · '+info.spec.index+' 同季偏差判据',
     detail:'合成期观测值减去 '+referenceLabel+' 年同一时段的中位数。每期至少 '+minimum(info)+' 个有效子格，参照至少 4 个有效年。'+periodRule,
     next,limit:'本格结论为'+trace.label+'。'+caution}
-  if(intent.topic==='speech')return {title:c.id+' · 答辩稿',detail:info.name+' '+info.event.start+' 至 '+info.event.end+
+  if(intent.topic==='speech')return {title:c.id+' · 汇报摘要',detail:info.name+' '+info.event.start+' 至 '+info.event.end+
     ' 的偏干事件中，'+c.id+' 的结论是'+trace.label+'。'+decision+caution,next,limit:'研究草稿，须由复核人核对原始依据。'}
   return {title,detail:decision+(p.delta===null||p.step!==null&&p.step!==c.confirm?cursor:''),next,limit:caution}
 }
@@ -380,11 +380,11 @@ export async function forestAnswer(intent:Intent,q:Fields,reader:RecoveryReader,
   const nextQuestions=tests?tests.map(t=>'这批林格回升线改成 '+t.line):batch?[
     ...(roster[0]?['解释 '+roster[0].id+' 的判定依据']:[]),
     intent.topic==='gaps'?'这批林格的回升率是多少？':'哪些林格要优先补证？',
-    '给我一段30秒答辩稿'
+    '给我一段简要汇报摘要'
   ]:[
     ...(traces[0].points[frame].step?['为什么 '+selected.id+' 第 '+traces[0].points[frame].step+' 期是这个结果？']:[]),
     ...(contrast?['比较 '+selected.id+' 和 '+contrast.id]:[]),
-    '哪些林格需要补证？','给我一段30秒答辩稿'
+    '哪些林格需要补证？','给我一段简要汇报摘要'
   ]
   return {mode:'local' as const,answer:[narrative.title,narrative.detail,narrative.limit,'下一步建议 '+narrative.next].join('\n'),
     evidence,forest:{...forest,contrast:contrast?.id},study:{tool:'recovery',runId:info.runId,selection:s.selection,totals:s.totals,unit:'林格',spec:info.spec},

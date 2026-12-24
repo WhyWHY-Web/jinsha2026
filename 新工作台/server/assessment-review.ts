@@ -79,7 +79,7 @@ export function reviewStation(c:StationContext){
     const t=amendment.temp??original?.temp_c,p=amendment.precip??original?.precip_mm
     const temp=validClimate('temp',t)?t:null,precip=validClimate('precip',p)?p:null
     const actual=temp!==null&&precip!==null?c.evaluate?.({temp,precip}):null
-    if(!actual)warn('incomplete',y+' 年气候或背景资料不足，保留有效观测，不计算综合评分')
+    if(!actual)warn('incomplete',y+' 年气候或背景资料不足，保留有效观测，不计算综合指数')
     const ledger=c.ledger.find(r=>Number(r[0])===y)
     const other=ledger&&actual?c.evaluate?.({temp:amendment.temp??ledger[1],precip:amendment.precip??ledger[2]}):null
     const station_id=original?.station_id??annual.find(r=>r.station_id!=null)?.station_id

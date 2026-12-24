@@ -238,8 +238,8 @@ export default function Meeting({cx,navigation,onUnsaved,pendingClaimDraft,onCon
     </div>}
     {panel==='patrol'&&<section className="mt-patrol" aria-label="玉龙县巡林预查">
       <div className="mt-row">
-        <div><h2>玉龙县巡林预查 · 先查 R16C10 北侧亮带</h2>
-          <p>亮带在偏干前已有迹象。拟对接玉龙县林长办，核界后再查两格三处。</p></div>
+        <div><h2>样区偏干前亮带核查 · 先查 R16C10 北侧亮带</h2>
+          <p>亮带在偏干前已有迹象。先核对样区边界与历史背景，再逐一复核两格三处。</p></div>
         <button type="button" onClick={()=>change({patrol:undefined})}>收起样区</button>
       </div>
       <Suspense fallback={<p role="status">正在打开四景影像与核查单…</p>}>

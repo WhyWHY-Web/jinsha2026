@@ -80,7 +80,7 @@ export default function Patrol({cx,locate,bring,disabled}:{cx:Context;locate:Loc
     <div className="pt-basis">
       <div><strong>{ticket} · 拟供巡林前讨论</strong>　按
         <a href={sources.yunnan} target="_blank" rel="noreferrer">《云南省林长巡林工作制度（试行）》第六条</a>
-        整理问题清单和跟踪台账。样区底稿仅含历史资料，未获委托，不能据此认定灾损或违规。</div>
+        整理问题清单和跟踪台账。样区底稿仅汇总公开历史观测与复核清单，不能直接据此认定灾损或违规。</div>
       <div>核查包固定含九格和空白表，不含本机填报。<a href={sources.national} target="_blank" rel="noreferrer">林长制依据</a> · <a href={sources.local} target="_blank" rel="noreferrer">玉龙县巡林背景</a></div>
     </div>
   </div>

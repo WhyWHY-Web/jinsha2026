@@ -315,7 +315,7 @@ function climateProvenance(archive:ClimateArchive|null,station:Station,annual:bo
     correctionMethod:annual ? '年度档案未登记格点高程、采用的站点高程及逐值加工公式或处理版本。'
       : archive?.note ?? '台账未附逐值加工记录。',
     adoptionReason:annual ? '沿用 v1 年度评估档案，保留既有研究数值；未以台账年度值替换。'
-      : '台账基准使用 climate.json 窗内有效年度算术均值，缺少有效年度则不评分。',
+      : '台账基准使用 climate.json 窗内有效年度算术均值，缺少有效年度则不计算指数。',
     reviewStatus:'订正过程待核实',
   }
 }

@@ -24,12 +24,12 @@ export function ReferenceValidationPanel() {
     downloadText('金沙江-外部参照比较.csv','\uFEFF'+[header,...result.rows.map(row=>[result.assessmentHash,result.referenceHash,row.stationId,row.year,row.metric,row.unit,row.reference,row.modeled,row.error,row.source,row.support,row.method])].map(row=>row.map(csvField).join(',')).join('\r\n'),'text/csv;charset=UTF-8')
   }
   return <section className="sheet-card reference-validation" aria-label="外部参照验证"><h3>外部参照验证</h3>{busy && <p role="status">正在读取资料或计算，请稍候…</p>}<fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
-    <p>用你提供的可核查资料比较 EEI、NDVI、年均气温或年降水。无参照数据时保持待验证，计算结果不进入正式评分。</p>
+    <p>用你提供的可核查资料比较 EEI、NDVI、年均气温或年降水。无参照数据时保持待验证，计算结果不进入正式指标。</p>
     <label>参照比较年度<select aria-label="参照比较年度" value={year} onChange={event=>{setYear(event.target.value);setReport(null);setResult(null);setCsv('');setConfirmed(false)}}>{years.slice().reverse().map(value=><option key={value}>{value}</option>)}</select></label><button type="button" disabled={!year || busy} onClick={()=>void readBaseline()}>读取年度基准用于验证</button>
     {report && <p>已固定 {report.year} 年基准 · 有效 {report.summary.count}/{report.summary.eligible} 站 · 运行 {report.run.id}。参照仅匹配这些站点。</p>}
     <button type="button" onClick={()=>downloadText('金沙江-外部参照模板.csv','\uFEFF'+referenceColumns.join(',')+'\r\n','text/csv;charset=UTF-8')}>下载空白参照模板</button>
     <label>读取参照 CSV<input type="file" accept=".csv,text/csv" onChange={async event=>{const file=event.target.files?.[0];event.target.value='';if(!file)return;setBusy(true);setCsv('');setResult(null);setConfirmed(false);setError('');try{if(file.size>64_000)throw new Error('参照 CSV 最多 64 KB');setCsv(await file.text())}catch(error){setError((error as Error).message)}finally{setBusy(false)}}}/></label>
-    <details><summary>参照字段与可比条件</summary><p>station_id 使用项目站代号；year 为所选年份；metric / unit / method 对应 eei / 分 / jinsha-legacy-ecology-v1、ndvi / 1 / NDVI、temperature / °C / annual_mean、precipitation / mm / annual_total。support 填 annual_station，并人工确认参考资料与站点年度的空间支持一致；source 填原始文件、机构或记录号。</p><p>瞬时现场点测与年度缓冲区遥感值不能直接混比。EEI 外部参照必须采用同一方法版本；其他标准评分不能直接套用。</p></details>
+    <details><summary>参照字段与可比条件</summary><p>station_id 使用项目站代号；year 为所选年份；metric / unit / method 对应 eei / 分 / jinsha-legacy-ecology-v1、ndvi / 1 / NDVI、temperature / °C / annual_mean、precipitation / mm / annual_total。support 填 annual_station，并人工确认参考资料与站点年度的空间支持一致；source 填原始文件、机构或记录号。</p><p>瞬时现场点测与年度缓冲区遥感值不能直接混比。EEI 外部参照必须采用同一方法版本；其他评估标准不能直接套用。</p></details>
     <label><input type="checkbox" checked={confirmed} onChange={event=>{setConfirmed(event.target.checked);setResult(null)}}/>我已核对参照来源、年度、方法与站点空间支持一致</label>
     <button type="button" disabled={!report || !csv || !confirmed || busy} onClick={()=>void compare()}>运行参照比较</button>
     {error && <p role="alert">{error}</p>}

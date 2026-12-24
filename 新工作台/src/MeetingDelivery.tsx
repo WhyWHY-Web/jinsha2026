@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react'
+import {isPublicBuild} from './public-mode'
 import {Download,FileText} from 'lucide-react'
 import type {Context} from './recovery-data.ts'
 import {canIssue,initialClaims,reviewedText} from './claim-review.ts'
@@ -135,7 +136,7 @@ export default function Delivery({cx,state,update,locked,pending,resume,viewingF
         finally{wait(false)}
       }}>下载真实试用空白工具</button>
     </details>
-    <p><small>参赛材料同源核对、AI/AIGC 声明、成本局限与第三方资产脱敏台账见 <a href="?scene=methods&dataTab=compliance">数据管理 → 合规与赛项核对</a>。</small></p>
+    {!isPublicBuild() && <p><small>参赛材料同源核对、AI/AIGC 声明、成本局限与第三方资产脱敏台账见 <a href="?scene=methods&dataTab=compliance">数据管理 → 合规与赛项核对</a>。</small></p>}
     <div className="mt-row">
       <button disabled={busy} onClick={async()=>{
         try{const old=await archives(cx.selection);list(old);note('已归档 '+old.length+' 份。')}

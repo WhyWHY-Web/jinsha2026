@@ -77,7 +77,7 @@ function ExportAnswer({turn}:{turn:Turn}){
   const forest=turn.reply.forest
   return <div className="agent-task-actions agent-exports">
     <button type="button" onClick={copy}>{status==='已复制'?<Check size={15}/>:<Clipboard size={15}/>}<span aria-live="polite">{status||'复制回答'}</span></button>
-    {forest&&!turn.historical&&<button type="button" onClick={()=>download('林格核查-'+(forest.traces[0]?.id??'会审')+'-'+forest.runId.slice(0,8)+'.html',printableBrief(turn),'text/html;charset=utf-8')}><FileText size={15}/>下载答辩稿</button>}
+    {forest&&!turn.historical&&<button type="button" onClick={()=>download('林格核查-'+(forest.traces[0]?.id??'会审')+'-'+forest.runId.slice(0,8)+'.html',printableBrief(turn),'text/html;charset=utf-8')}><FileText size={15}/>下载简要说明</button>}
     <button type="button" title="下载可复核的 JSON 记录" onClick={()=>download('研究记录-'+(turn.task?.id??forest?.runId??'问答').slice(0,8)+'.json',JSON.stringify(exportTurn(turn),null,2),'application/json')}><Download size={15}/>保存研究记录</button>
     <button type="button" onClick={()=>download('研究摘要.txt',researchSummary(turn),'text/plain;charset=utf-8')}>下载摘要</button>
   </div>
@@ -370,7 +370,7 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
           <button type="button" disabled={disabled} onClick={()=>sendQuick(recovery.compareCells?.length?'比较这两格':report?.contrast?'比较 '+recovery.cell+' 和 '+report.contrast:'比较这两格')}>对比</button>
           <button type="button" disabled={disabled} onClick={()=>sendQuick('哪些格最值得先补？')}>补证</button>
           <button type="button" disabled={disabled} onClick={()=>sendQuick('这批林格回升线试算')}>试算</button>
-          <button type="button" disabled={disabled} onClick={()=>sendQuick('给我一段答辩稿')}>答辩稿</button>
+          <button type="button" disabled={disabled} onClick={()=>sendQuick('给我一段简要汇报摘要')}>汇报摘要</button>
         </>}
         {behind&&<button type="button" onClick={jump}>回到最新</button>}
       </div>}
