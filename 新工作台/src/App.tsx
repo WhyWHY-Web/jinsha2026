@@ -47,13 +47,11 @@ const EcologicalDashboard = lazy(()=>import('./EcologicalDashboard').then(module
 const AssessmentVisual = lazy(()=>import('./AssessmentVisual').then(module=>({default:module.AssessmentVisual})))
 const DemoGuide = lazy(()=>import('./DemoGuide'))
 
-const sceneGroup = (value: Scene) => value==='dashboard'?'研究工作台':['ecology','forecast','warning'].includes(value) ? '生态评估' : ['overview','vegetation'].includes(value) ? '监测检索' : value==='results' ? '成果中心' : '数据管理'
+const sceneGroup = (value: Scene) => value==='dashboard'?'简报核查':['overview','ecology','vegetation','forecast','warning'].includes(value)?'流域变化':'数据与成果'
 const navScenes = [
-  {id:'dashboard',name:'研究工作台',purpose:'从偏干事件出发，查看森林绿度变化，找出需要复核的林格。',icon:LayoutDashboard},
-  {id:'overview',name:'监测检索',purpose:'按年份查询降水、气温或植被绿度，比较不同站点的观测值。',icon:ChartNoAxesCombined},
-  {id:'ecology',name:'生态评估',purpose:'选取两个年份，比较同一批站点的生态状况，查看哪些指标发生了变化。',icon:Leaf},
-  {id:'methods',name:'数据管理',purpose:'核对数据来源和缺测情况，在确认修正前预览改动。',icon:Database},
-  {id:'results',name:'成果中心',purpose:'打开已保存的分析结果，核对站点和年份，下载证据包交给同事复核。',icon:FolderIcon},
+  {id:'dashboard',name:'简报核查',purpose:'从偏干事件出发，查看森林小格绿度变化，核对生态简报并排查复核记录。',icon:LayoutDashboard},
+  {id:'overview',name:'流域变化',purpose:'查看 20 站历史指标演变，或切换到站点生态评估与两期对比。',icon:ChartNoAxesCombined},
+  {id:'methods',name:'数据与成果',purpose:'核对来源与气候对账，或切换到已保存成果与证据包下载。',icon:Database},
 ] as const
 const sceneCaptions: Record<Scene,string> = {
   dashboard:'生态态势大屏',overview:'监测检索与指标对比', ecology:'生态评估工作台', vegetation:'植被演变', water:'模型径流', engineering:'梯级工程',
@@ -449,7 +447,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', shortcut)
   })
 
-  function openPrimary(value:typeof navScenes[number]['id']) {
+  function openPrimary(value:Scene) {
     if(value==='overview' && (yearsOpen || eco || dashboard&&!recoveryOpen) && selected && inStudyYear(year))openMonitoring()
     else if(value==='ecology' && studyOpen && selected)assessFromDashboard(selected.id,year)
     else if(value==='ecology'&&overview){
@@ -780,6 +778,7 @@ export default function App() {
     onHistory={()=>{setAnalysis('change');changeScene('ecology')}}
     locked={Boolean(forecastBatch)} onLock={()=>{if(forecastSnapshot)setForecastBatch(forecastSnapshot.id)}} onLatest={()=>{setForecastBatch('');setForecastDay('');setForecastVersion(v=>v+1);live.refresh()}}/>
   const ecologicalTasks=<div className="ecology-tasks">
+    <button type="button" onClick={()=>openMonitoring()}>监测总览</button>
     <select aria-label="分析任务" value={future?'future':analysis} onChange={event=>{
       const task=event.target.value as typeof analysis|'future'
       if(task==='future')changeScene('forecast')
@@ -877,7 +876,7 @@ export default function App() {
         onAssess={assessFromDashboard}
         onMonitor={openMonitoring} onData={openData} onManage={()=>changeScene('methods')} onResults={()=>changeScene('results')}/></Suspense>}
       {overview && data && <Suspense fallback={<p className="stage-message">正在准备监测总览</p>}><MonitoringOverview data={data} live={live} onContext={monitorContext} onYears={openYears}
-        onAssess={annualAssessment} onCompare={(end,base,scope,indicator)=>{
+        onAssess={(stationId,targetYear,scope)=>annualAssessment(stationId,targetYear,scope)} onCompare={(end,base,scope,indicator)=>{
           annualAssessment(null,end,scope)
           ecology.setCompareYear(String(base));setAnalysis('change');setPairMetric(indicator)
         }} online={onlineImagery} onOnline={setOnlineImagery}
@@ -1102,7 +1101,7 @@ export default function App() {
   {helpOpen && <div className="help-backdrop"><section ref={setHelpElement} role="dialog" aria-modal="true" aria-labelledby="help-title" className="help-dialog">
     <button type="button" className="guide-close" aria-label="关闭功能指南" onClick={closeHelp}><X size={20}/></button>
     <span className="eyebrow">功能指南 · 按问题选择入口</span><h2 id="help-title">你想了解什么？</h2><p>查资料 → 选范围和年份 → 看结论与依据 → 保存成果。计算结果会随条件自动更新。</p>
-    <div className="feature-guide">{navScenes.map(({id,name,purpose,icon:Icon})=><button type="button" key={id} onClick={()=>{closeHelp();changeScene(id)}}><Icon size={20}/><b>{name}</b><span>{purpose}</span><small>{{dashboard:'查看偏干事件，比较林格与同季基线，检验年度选站方案。',overview:'选择指标和站网，联动查看趋势、同期比较和明细。',ecology:'选站或区域，检查年度状态、两期变化与情景。',methods:'核对来源时间，处理遥感或导入真实现场资料。',results:'保存评估后，在这里导出 JSON、CSV 和 PDF。'}[id]}</small></button>)}</div>
+    <div className="feature-guide">{navScenes.map(({id,name,purpose,icon:Icon})=><button type="button" key={id} onClick={()=>{closeHelp();changeScene(id)}}><Icon size={20}/><b>{name}</b><span>{purpose}</span><small>{{dashboard:'查看偏干事件，比较森林小格与同季基线，核对生态简报并排查复核记录。',overview:'选择指标和站网查看趋势与对比，并可进入站点生态评估与两期变化。',methods:'核对气候与来源时间、导入现场资料，并可进入成果中心下载证据包。'}[id]}</small></button>)}</div>
     <h3>也可以直接开始一个研究任务</h3>
     <div className="help-tasks"><button type="button" onClick={()=>startTask('current')}><Leaf size={25}/><b>了解当前生态状况</b><span>从石鼓站 2025 年历史研究资料开始，查看 EEI 与输入依据。</span></button>
       <button type="button" onClick={()=>startTask('change')}><ChartNoAxesCombined size={25}/><b>比较两期变化</b><span>比较 2020 与 2025 的共同样本，核对固定背景与年度输入。</span></button>
@@ -1112,7 +1111,7 @@ export default function App() {
       <button type="button" className="help-skip" onClick={closeHelp}>返回工作台</button>
       {!publicBuild && <><button type="button" className="help-skip" onClick={()=>{closeHelp();toggleDemo(true);if(changeScene('dashboard'))setBoardView({...boardView,view:'study',recovery:meetingView(patrolRun)})}}>开启 ≤3 分钟连续实录导引</button>
       <button type="button" className="help-skip" onClick={()=>{closeHelp();openData('compliance')}}>合规与权威指标核对</button></>}
-    </div><small>按数字键 1 至 5 可切换主导航。</small>
+    </div><small>按数字键 1 至 3 可切换主导航。</small>
   </section></div>}
   </div>
 }

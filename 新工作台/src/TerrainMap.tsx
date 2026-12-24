@@ -834,7 +834,26 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
   return <div className={'map-surface'+(model?' basin-model-view':'')} data-map-status={status==='ready' && model && !modelReady?'loading':status} data-model-ready={modelReady}
     data-render-status={status==='ready' && (!model || modelReady) && !tilesLoading?'ready':'loading'}
     data-raster-status={raster?rasterStatus:undefined} data-raster-url={raster?.url} data-map-view={mapView} data-terrain-source={model?modelElevationSource ?? 'none':flat?'none':'map-dem'}>
-    <div ref={ref} className="terrain" aria-label={model?'金沙江流域三维模型':flat?'金沙江二维地图':'金沙江三维地形地图'}/>
+    <div ref={ref} className="terrain" hidden={status==='error'} aria-label={model?'金沙江流域三维模型':flat?'金沙江二维地图':'金沙江三维地形地图'}/>
+    {status==='error' && (() => {
+      const [w,s,e,n] = config.bounds
+      const x = (lon:number) => 40 + 520 * (lon - w) / Math.max(0.01, e - w)
+      const y = (lat:number) => 28 + 244 * (n - lat) / Math.max(0.01, n - s)
+      return <div className="terrain terrain-svg-fallback" role="region" aria-label="二维矢量站点降级底图" style={{display:'grid',placeItems:'center',background:'linear-gradient(160deg,#0c1c2c,#112b3d)',padding:'12px'}}>
+        <svg viewBox="0 0 600 300" style={{width:'100%',maxWidth:'640px',height:'auto'}}>
+          <rect x="16" y="16" width="568" height="268" rx="10" fill="#0d2233" stroke="#2c5970"/>
+          <text x="30" y="38" fill="#89d6c5" fontSize="12">WebGL 不可用 · 已自动切换 2D 矢量站点分布（点选站点可联动右侧数据）</text>
+          {stations.map(st=>{
+            const active=selected?.id===st.id
+            const cx=x(st.lon),cy=y(st.lat)
+            return <g key={st.id} style={{cursor:'pointer'}} onClick={()=>onSelect(st)}>
+              <circle cx={cx} cy={cy} r={active?7:4.5} fill={active?'#7ef4cf':'#5ab8eb'} stroke="#081623" strokeWidth="1.5"/>
+              <text x={cx+7} y={cy+4} fill={active?'#effaf6':'#b9d4e3'} fontSize={active?12:10}>{st.name}</text>
+            </g>
+          })}
+        </svg>
+      </div>
+    })()}
     <div className="terrain-controls">
       {scene==='overview'?<select className="monitor-map-mode" aria-label="地形展示方式" value={mapView}
         onChange={event=>switchView(event.target.value==='model',event.target.value==='2d')}>

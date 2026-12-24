@@ -114,19 +114,25 @@ export function writeViewQuery(view:ViewQuery, url = new URL(window.location.hre
   else q.delete('dispatchEvent')
   if(view.scene!=='methods'){q.delete('climateAudit');q.delete('sourceView')}
   if (view.station) q.set('station',view.station); else q.delete('station')
-  q.set('year',view.year !== null ? String(view.year) : 'baseline')
-  q.set('metric',view.metric)
-  for (const key of ['relief','rivers','border','expanded','entire','rsei','online','flat','model'] as const) q.set(key,view[key]?'1':'0')
-  q.set('indicator',view.mapIndicator)
+  if (view.year !== null) q.set('year',String(view.year)); else q.set('year','baseline')
+  if (view.metric!=='ndvi') q.set('metric',view.metric); else q.delete('metric')
+  const boolDefaults={relief:true,rivers:true,border:false,expanded:false,entire:false,rsei:false,online:true,flat:false,model:true} as const
+  for (const key of ['relief','rivers','border','expanded','entire','rsei','online','flat','model'] as const) {
+    if(view[key]!==boolDefaults[key])q.set(key,view[key]?'1':'0')
+    else q.delete(key)
+  }
+  if(view.mapIndicator!=='precipitation')q.set('indicator',view.mapIndicator);else q.delete('indicator')
   if (view.rseiYear) q.set('rseiYear',view.rseiYear); else q.delete('rseiYear')
   if (view.camera) {
     q.set('lon',view.camera.lon.toFixed(5));q.set('lat',view.camera.lat.toFixed(5));q.set('zoom',view.camera.zoom.toFixed(2))
   } else {q.delete('lon');q.delete('lat');q.delete('zoom')}
-  q.set('scope',view.scope);q.set('scenario',view.scenario);q.set('analysis',view.analysis)
+  if(view.scope!=='basin'||((view.scene==='ecology'||view.scene==='forecast')&&view.station))q.set('scope',view.scope);else q.delete('scope')
+  if(view.scenario!=='baseline')q.set('scenario',view.scenario);else q.delete('scenario')
+  if(view.analysis!=='current')q.set('analysis',view.analysis);else q.delete('analysis')
   if((view.scene==='ecology' || view.scene==='forecast') && view.station && !view.scope.startsWith('station:') && view.scope!=='stations')q.set('inspect','1')
   else q.delete('inspect')
-  q.set('mask',view.rseiMask)
-  q.set('view',view.workspaceView)
+  if(view.rseiMask!=='common')q.set('mask',view.rseiMask);else q.delete('mask')
+  if(view.workspaceView!==(view.rsei?'map':'chart'))q.set('view',view.workspaceView);else q.delete('view')
   writeStudyView(q,view.dashboard?.recovery)
   if (view.dashboard) {
     for(const key of ['study','drop','budget','plan','plot','queue','climateSource','lost','fold'] as const) {
@@ -135,7 +141,10 @@ export function writeViewQuery(view:ViewQuery, url = new URL(window.location.hre
     }
     if(view.dashboard.remote)q.set('remote',view.dashboard.remote);else q.delete('remote')
     if(view.dashboard.opacity!==undefined)q.set('opacity',String(view.dashboard.opacity));else q.delete('opacity')
-    q.set('board',view.dashboard.view);q.set('boardMetric',view.dashboard.metric);q.set('boardLevel',view.dashboard.level)
+    const needsBoard=view.dashboard.view!=='study' || Boolean(view.dashboard.remote || view.dashboard.metric!=='risk')
+    if(needsBoard)q.set('board',view.dashboard.view);else q.delete('board')
+    if(view.dashboard.metric!=='risk')q.set('boardMetric',view.dashboard.metric);else q.delete('boardMetric')
+    if(view.dashboard.level!=='全部')q.set('boardLevel',view.dashboard.level);else q.delete('boardLevel')
     if(view.dashboard.ndvi && view.dashboard.ndvi!=='station')q.set('boardNdvi',view.dashboard.ndvi)
     else q.delete('boardNdvi')
   }

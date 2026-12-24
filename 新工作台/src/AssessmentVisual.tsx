@@ -109,7 +109,7 @@ export function AssessmentVisual({task,report,selected,onSelect,metric,onMetric}
   const maximum=Math.max(1,...ordered.map(item=>item.metrics.eei??0))
   return <section className="assessment-visual annual-ranking" aria-label="年度站点分布">
     {!!ordered.length && <div className="assessment-plot-scroll"><table aria-label="年度站点排序">
-      <thead><tr><th>站点</th>{order.heading('eei','EEI（分）')}<th>0 – {number(maximum)} 分</th><th>风险等级</th>{order.heading('ndvi','NDVI')}</tr></thead><tbody>
+      <thead><tr><th>站点</th>{order.heading('eei','EEI（分）')}<th>0 – {number(maximum)} 分</th><th>生态风险敏感性（独立指标）</th>{order.heading('ndvi','NDVI')}</tr></thead><tbody>
       {ordered.map(row=><tr key={row.id} data-selected={selected===row.id}>
         <th scope="row"><button type="button" aria-pressed={selected===row.id} onClick={()=>onSelect(row.id)}>{row.name}</button></th>
         <td>{number(row.metrics.eei)}</td><td><span className="contribution-track" aria-hidden="true"><i style={{width:100*(row.metrics.eei??0)/maximum+'%'}}/></span></td>

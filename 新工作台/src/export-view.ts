@@ -87,7 +87,7 @@ export async function exportPdf(view:ExportView) {
   }
   {
     const {canvas,ctx} = page()
-    ctx.fillStyle = '#64bcf0';ctx.font='bold 37px "Microsoft YaHei", sans-serif';ctx.fillText('金沙江智能生态评估',92,350)
+    ctx.fillStyle = '#64bcf0';ctx.font='bold 37px "Microsoft YaHei", sans-serif';ctx.fillText('金沙江流域森林生态智能评估',92,350)
     ctx.fillStyle = '#eaf4ff';ctx.font='bold 91px "Microsoft YaHei", sans-serif';wrap(ctx,view.topic+' · 视图简报',88,505,1370,110)
     ctx.fillStyle = '#adcce2';ctx.font='34px "Microsoft YaHei", sans-serif';wrap(ctx,`${view.station}  |  ${period}  |  ${view.metric}`,92,675,1380,45)
     ctx.font='25px "Microsoft YaHei", sans-serif';ctx.fillText(new Date().toLocaleString('zh-CN')+' · '+Intl.DateTimeFormat().resolvedOptions().timeZone,92,755)
@@ -132,25 +132,32 @@ export async function exportPdf(view:ExportView) {
   if(view.run) {
     const run=view.run
     const means=assessmentMeans(run)
-    pdf.addPage([1600,1131],'landscape')
-    pdf.setFont('helvetica');pdf.setTextColor(20,35,50)
-    pdf.setFontSize(24);pdf.text('Reproducible assessment record',90,95)
-    pdf.setFontSize(13)
-    const lines=[`Run: ${run.run.id}`,`SHA-256: ${run.run.sha256}`,`Model: ${run.method}`,
-      `Scope: ${run.scope.id}`,`BBox (W,S,E,N): ${run.run.parameters.bbox?.join(', ') ?? 'not applicable'}`,
-      `Year: ${run.year ?? 'ledger baseline'}; comparison: ${run.comparison?.year ?? 'none'}; scenario: ${run.scenario.id}`,
-      `Integrity: ${run.run.hashVersion===2 ? 'v2, report and normalized parameters' : 'legacy, report content only'}`,
-      ...(run.comparison ? [`Paired stations: ${run.comparison.count}. ${run.comparison.count ? 'Rows use common stations.' : 'No station has valid inputs in both periods.'}`] : []),
-      ...(run.comparison && run.summary.means ? [`Current-only EEI (all ${run.summary.count} valid stations): ${run.summary.means.eei}`] : []),
-      `Support: equal-weight station samples; valid ${run.summary.count}/${run.summary.eligible}; not area statistics`,
-      `Subbasins with valid stations: ${run.summary.sampledBasins}/${run.summary.totalBasins}; not basin area coverage`,
-      'EEI is an empirical score without a fixed maximum of 100. Model is not independently calibrated.',
-      ...run.metricDefinitions.map(({id})=>run.comparison
-        ? `${id}: comparison ${run.comparison.means?.[id] ?? 'no data'} | current ${means?.[id] ?? 'no data'} | delta ${run.comparison.delta?.[id] ?? 'no data'}`
-        : `${id}: ${means?.[id] ?? 'no data'}`),
-      'Archive: download the matching evidence JSON for exact inputs, outputs, method and integrity verification.']
-    lines.forEach((line,index)=>pdf.text(line,90,145+index*27))
-    pdf.setProperties({title:view.topic,subject:'Run '+run.run.sha256,creator:'Jinsha Workbench'})
+    const {canvas,ctx}=page()
+    title(ctx,'可复算评估记录','输入条件、摘要指纹与指标均值对照')
+    ctx.font='25px "Microsoft YaHei", sans-serif'
+    const lines=[
+      `运行编号：${run.run.id}`,
+      `摘要校验（SHA-256）：${run.run.sha256}`,
+      `评估模型：${run.method}`,
+      `空间范围：${run.scope.id}　范围框（W,S,E,N）：${run.run.parameters.bbox?.join(', ') ?? '不适用'}`,
+      `研究年份：${run.year ?? '多年台账基准'}　对照年份：${run.comparison?.year ?? '无'}　评估情景：${run.scenario.id}`,
+      `完整性范围：${run.run.hashVersion===2 ? 'v2（含报告结果与规范化参数）' : '旧版（仅含报告内容）'}`,
+      ...(run.comparison ? [`配对有效站：${run.comparison.count} 站（${run.comparison.count ? '两期均采用共同有效站点' : '无共同有效输入站点'}）`] : []),
+      ...(run.comparison && run.summary.means ? [`本期全部 ${run.summary.count} 个有效站 EEI 均值：${run.summary.means.eei}`] : []),
+      `统计口径：站点等权均值（有效 ${run.summary.count}/${run.summary.eligible} 站），不代表流域面积占比；有效子流域 ${run.summary.sampledBasins}/${run.summary.totalBasins} 个`,
+      '边界提示：EEI 为项目经验指数（无固定 100 分上限），尚未经独立地面样本校准。',
+      ...run.metricDefinitions.map(({id,name})=>run.comparison
+        ? `${name}（${id}）：对照期 ${run.comparison.means?.[id] ?? '缺测'} ｜ 本期 ${means?.[id] ?? '缺测'} ｜ 差值 ${run.comparison.delta?.[id] ?? '缺测'}`
+        : `${name}（${id}）：${means?.[id] ?? '缺测'}`),
+      '复算方式：请下载对应“证据包 JSON”，按原始输入、参数条件与摘要哈希独立复核。'
+    ]
+    let y=285
+    for(const line of lines){
+      ctx.fillStyle='#d9eafa'
+      y=wrap(ctx,line,92,y,1410,36)+6
+    }
+    footer(ctx,tablePage+1,view.url);add(canvas,tablePage)
+    pdf.setProperties({title:view.topic,subject:'运行 '+run.run.sha256,creator:'金沙江流域森林生态智能评估'})
   }
   pdf.save(filename(view,'pdf'))
 }

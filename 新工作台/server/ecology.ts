@@ -321,8 +321,16 @@ function climateProvenance(archive:ClimateArchive|null,station:Station,annual:bo
 }
 
 export async function climateReconciliation(dataDir:string) {
-  const [{stations,annual},archive]=await Promise.all([loadEcology(dataDir),readLedger(dataDir)])
+  const [{stations,annual},archive,monthlyRows]=await Promise.all([
+    loadEcology(dataDir),
+    readLedger(dataDir),
+    readJson<Array<{station:string;station_elev_m?:number;grid_elev_m?:number}>>(join(dataDir,'climate_monthly.json')).catch(()=>[]),
+  ])
   const byYear=new Map(annual.map(row=>[row.station+'|'+row.year,row]))
+  const byMonthly=new Map<string,{stationElev:number|null;gridElev:number|null}>()
+  for(const row of monthlyRows){
+    if(row?.station && !byMonthly.has(row.station))byMonthly.set(row.station,{stationElev:row.station_elev_m??null,gridElev:row.grid_elev_m??null})
+  }
   const records=stations.flatMap(station=>(archive.stations?.[station.name]?.years ?? []).flatMap(([year,temp,precip])=>{
     const row=byYear.get(station.name+'|'+year)
     if(!row||row.temp_c==null||row.precip_mm==null)return []
@@ -330,10 +338,56 @@ export async function climateReconciliation(dataDir:string) {
       annual:{temp:row.temp_c,precip:row.precip_mm,rawTemp:row.temp_c_raw ?? null,rawPrecip:row.precip_mm_raw ?? null,version:row.updated_at ?? null,source:row.source ?? climateDataset},
       delta:{temp:round(row.temp_c-temp),precip:round(row.precip_mm-precip)},status:'订正过程待核实'}]
   }))
+  const lapseRate=archive.lapse ?? 0.0065
+  const ledgerSignatures=new Map(Object.entries(archive.stations ?? {}).map(([name,entry])=>[name,JSON.stringify(entry.years.slice(0,2).map(y=>y.slice(2)))]))
+  const diagnosedStations=stations.flatMap(station=>{
+    const over=records.filter(row=>row.stationId===station.id && Math.abs(row.delta.temp)>1)
+    if(!over.length)return []
+    const entry=archive.stations?.[station.name]
+    const monthly=byMonthly.get(station.name)
+    const registeredElevM=station.elev
+    const monthlyStationElevM=monthly?.stationElev ?? null
+    const monthlyGridElevM=monthly?.gridElev ?? null
+    const ledgerGridElevM=entry?.gridElev ?? null
+    const meanTempDeltaC=round(mean(over.map(row=>row.delta.temp)),2)
+    const lapseEstimatedC=monthlyStationElevM!==null ? round((registeredElevM-monthlyStationElevM)*lapseRate,2) : null
+    const residualC=lapseEstimatedC!==null ? round(meanTempDeltaC-lapseEstimatedC,2) : null
+    const sig=ledgerSignatures.get(station.name)
+    const sharedGridWith=sig ? Object.entries(archive.stations ?? {})
+      .filter(([peer,v])=>peer!==station.name && JSON.stringify(v.years.slice(0,2).map(y=>y.slice(2)))===sig && (v.gridElev??0)===(ledgerGridElevM??0))
+      .map(([peer])=>peer) : []
+    const isGridMismatch=Boolean(sharedGridWith.length && monthlyGridElevM!==null && ledgerGridElevM!==null && Math.abs(monthlyGridElevM-ledgerGridElevM)>200)
+    const isLapseExplained=!isGridMismatch && residualC!==null && Math.abs(residualC)<=0.25
+    const category=isGridMismatch ? 'MERRA-2 网格与高程错配（复用邻站低海拔网格）'
+      : isLapseExplained ? '站高登记差异导致的直减率偏移（0.65 °C/100 m）'
+      : '高程或格网混合差异（待人工复核）'
+    const summary=isGridMismatch
+      ? `climate.json 复用 ${sharedGridWith.join('、')} 约 ${ledgerGridElevM} m 网格（降水/蒸散与该站逐年一致），偏离月报网格 ${monthlyGridElevM} m。`
+      : lapseEstimatedC!==null
+        ? `台账站高 ${registeredElevM} m 与月报站高 ${monthlyStationElevM} m 相差 ${registeredElevM-monthlyStationElevM} m，按 ${lapseRate} °C/m 推算温差 ${lapseEstimatedC>0?'+':''}${lapseEstimatedC} °C，实测均差 ${meanTempDeltaC>0?'+':''}${meanTempDeltaC} °C（残差 ${residualC} °C）。`
+        : `实测均差 ${meanTempDeltaC} °C，缺少月报站高对照。`
+    return [{
+      stationId:station.id,station:station.name,pairs:over.length,registeredElevM,monthlyStationElevM,monthlyGridElevM,ledgerGridElevM,
+      meanTempDeltaC,lapseEstimatedC,residualC,sharedGridWith,category,summary,
+      attributed:isGridMismatch || isLapseExplained,
+    }]
+  })
+  const totalOverOneDegree=records.filter(row=>Math.abs(row.delta.temp)>1).length
+  const gridMismatchPairs=diagnosedStations.filter(s=>s.category.includes('错配')).reduce((sum,s)=>sum+s.pairs,0)
+  const elevationLapsePairs=diagnosedStations.filter(s=>s.category.includes('直减率')).reduce((sum,s)=>sum+s.pairs,0)
   return {method:formulaVersion,
     sources:{ledger:{file:'climate.json',source:archive.source ?? climateDataset,version:archive.fetched ?? null},annual:{file:'climate_annual.json',source:climateDataset}},
     stations:Object.fromEntries(stations.map(station=>[station.id,{ledger:climateProvenance(archive,station,false),annual:climateProvenance(archive,station,true)}])),
-    summary:{paired:records.length,tempOverOneDegree:records.filter(row=>Math.abs(row.delta.temp)>1).length,explained:0,pending:records.length},records,
+    summary:{paired:records.length,tempOverOneDegree:totalOverOneDegree,explained:0,pending:records.length},records,
+    elevationDiagnosis:{
+      totalOverOneDegree,
+      elevationLapsePairs,
+      gridMismatchPairs,
+      attributedPairs:elevationLapsePairs+gridMismatchPairs,
+      lapseRate,
+      stations:diagnosedStations,
+      note:`66 对 >1 °C 温差可定量拆解为两部分：5 站 55 对（金江街、皎平渡、绥江、金阳、木里）由台账站高与月报源站高的高程直减率（0.65 °C/100 m）解释，残差 ≤0.01 °C；其余雷波 11 对系 climate.json 复用了下游绥江约 1405 m 网格而非雷波 2367.7 m 网格所致。待资料负责人确认后决定是否修订，v1 原值保持不变。`
+    },
     note:'差值为年度评估档案减台账档案。差异不能判定哪份资料正确；现有资料不足以解释订正过程，待资料负责人核实后再决定是否新版本重算。'}
 }
 export async function ledgerSeries(dataDir:string) {

@@ -80,6 +80,20 @@ export function ClimateReconciliationPanel({origin}:{origin?:{id:string;year:num
   return <section className="climate-audit" aria-label="气候档案逐项对账">
     <p>同站同年 {audit.summary.paired} 对 · 气温差超过 1°C：{audit.summary.tempOverOneDegree} 对 · 已解释 {count('explained')} · 待核实 {count('pending')} · 退回核查 {count('rejected')}</p>
     <p>{audit.note}</p><p>核查标注保存人工解释与材料引用，不代表模型已经校准，不会自动选用另一份数值。</p>
+    {audit.elevationDiagnosis&&<details open className="climate-diagnosis">
+      <summary>6 站 &gt;1 °C 温差定量归因（覆盖 {audit.elevationDiagnosis.attributedPairs} / {audit.elevationDiagnosis.totalOverOneDegree} 对）</summary>
+      <p>{audit.elevationDiagnosis.note}</p>
+      <div className="research-table"><table><thead><tr><th>站点（站年对）</th><th>登记站高 / 月报站高 m</th><th>台账网格 / 月报网格 m</th><th>实测均差 °C</th><th>直减率估算 °C</th><th>残差 °C</th><th>归因判定</th></tr></thead>
+        <tbody>{audit.elevationDiagnosis.stations.map(item=><tr key={item.stationId}>
+          <th scope="row">{item.station}（{item.pairs} 对）</th>
+          <td>{item.registeredElevM} / {item.monthlyStationElevM ?? '—'}</td>
+          <td>{item.ledgerGridElevM ?? '—'} / {item.monthlyGridElevM ?? '—'}</td>
+          <td>{item.meanTempDeltaC>0?'+':''}{item.meanTempDeltaC}</td>
+          <td>{item.lapseEstimatedC==null?'—':(item.lapseEstimatedC>0?'+':'')+item.lapseEstimatedC}</td>
+          <td>{item.residualC==null?'—':(item.residualC>0?'+':'')+item.residualC}</td>
+          <td>{item.category} · {item.summary}</td>
+        </tr>)}</tbody></table></div>
+    </details>}
     <p>{audit.sources.ledger.file} · {audit.sources.ledger.source} · {audit.sources.ledger.version}；{audit.sources.annual.file} · 版本随每条年度记录登记。模型 {audit.method}</p>
     {document.documentElement.dataset.jinshaMode==='public' && <p>核查记录保存在当前浏览器，刷新后保留。可导出核查 JSON 留存全部历史与来源。</p>}
     <label>筛选气候对账站名或年份<input ref={source} value={search} onChange={event=>{setSearch(event.target.value);setPage(0)}}/></label>

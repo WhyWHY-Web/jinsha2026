@@ -149,7 +149,7 @@
   .desk-actions button{width:36px;height:36px}
   .desk-actions .assistant-launch{min-height:36px;margin:0;padding:0 8px;gap:4px;font-size:13px}
   .desk-nav{
-    display:grid;grid-row:4;grid-column:1/-1;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;
+    display:grid;grid-row:4;grid-column:1/-1;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;
     background:var(--ui-deep);border-top:1px solid var(--ui-line);padding:3px 2px calc(3px + env(safe-area-inset-bottom))
   }
   .desk-nav button{height:calc(var(--desk-tabs) - 7px);font-size:clamp(11.5px,3.15vw,13px);gap:3px;white-space:nowrap;flex-direction:column;padding:0}
@@ -165,4 +165,4 @@
   .desk-nav button{flex-direction:row}
   .desk-nav svg{width:15px}
 }
-.research-workbench .workbench .app-aigc{display:block;font-family:SimSun,"Songti SC",serif;font-size:14px;line-height:16px;color:#f4ead1;letter-spacing:0;white-space:nowrap}
+.research-workbench .workbench .app-aigc{display:block;font-family:SimSun,"Songti SC",serif;font-size:11px;line-height:14px;color:#f4ead1;opacity:.82;letter-spacing:0;white-space:nowrap}

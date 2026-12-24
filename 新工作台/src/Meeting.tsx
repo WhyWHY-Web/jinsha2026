@@ -67,14 +67,14 @@ function useMeeting(batch:Context){
   return {state,update,notice,saving}
 }
 
-const stages=[['evidence','林格证据'],['list','复核清单'],['ledger','会审台账'],['claims','逐句审稿'],['delivery','签发交接']] as const
+const stages=[['evidence','林格证据'],['list','复核清单'],['ledger','会审台账'],['claims','简报核查'],['delivery','签发交接']] as const
 const stepInfo={
-  evidence:[Layers,'点选地图上的林格，逐期查看绿度与往年同期的差值，也可以选另一格对比。'],
+  evidence:[Layers,'点选地图上的森林小格，逐期查看绿度与往年同期的差值，也可以选另一格对比。'],
   list:[List,'对照每格的事件期偏差和随访结果。点击格号可在地图上定位。'],
-  ledger:[BookOpen,'领取复核任务，逐格记录核查依据和独立复核意见。'],
-  claims:[FilePenLine,'逐句核对报告中的数值和结论，标出证据不足的表述并记录修改理由。'],
+  ledger:[BookOpen,'领取复核任务，逐格记录复核记录、核查依据和独立复核意见。'],
+  claims:[FilePenLine,'逐句核对简报中的数值和结论，标出证据不足的表述并记录修改理由。'],
   delivery:[Send,'复核通过后，填写负责人和接收人，签发并打包本批会审材料。'],
-  patrol:[Trees,'出发前对照玉龙县样区的四期卫星影像，确定现场要核查的位置和变化。']
+  patrol:[Trees,'出发前对照样区的四期卫星影像，确定现场要核查的位置和变化。']
 } as const
 type Stage=(typeof stages)[number][0]
 const Delivery=lazy(()=>import('./MeetingDelivery'))
@@ -89,6 +89,8 @@ export default function Meeting({cx,navigation,onUnsaved,pendingClaimDraft,onCon
   const [visited,visit]=useState({claims:panel==='claims',ledger:panel==='ledger',delivery:panel==='delivery'})
   const [pendingCell,setPendingCell]=useState<string>()
   const [pendingClaim,setPendingClaim]=useState('')
+  const [quickDraft,setQuickDraft]=useState('')
+  const [quickPending,setQuickPending]=useState<{id:number;text:string}|null>(null)
   const [candidateNotice,setCandidateNotice]=useState('')
   const cache=useCacheStatus(catalog.mode==='snapshot')
   const offlineReady=cache?.ready&&cache.runId===info.runId
@@ -193,20 +195,37 @@ export default function Meeting({cx,navigation,onUnsaved,pendingClaimDraft,onCon
         </div>
       </div>
       <dl className="mt-stats">
-        <div><dt>可判林格</dt><dd>{total.judged}<small> / {total.included}</small></dd></div>
+        <div><dt>森林小格（约 463 m）</dt><dd>{total.judged}<small> / {total.included}</small></dd></div>
         <div><dt>持续下降</dt><dd>{t.included}</dd></div>
-        <div><dt>{info.frames.filter(f=>f.phase==='after').length} 期内曾首达</dt><dd>{t.confirmed}<small> / {t.included}</small></dd></div>
-        <div><dt>缺测未定</dt><dd>{t.statuses.unknown}</dd></div>
+        <div><dt>{info.frames.filter(f=>f.phase==='after').length} 期内首次回升到线</dt><dd>{t.confirmed}<small> / {t.included}</small></dd></div>
+        <div><dt>影像缺失，无法判断</dt><dd>{t.statuses.unknown}</dd></div>
       </dl>
       {navigation}
     </header>
-    {t.included>0&&<div className="mt-summary"><div><strong>AI 简报复核</strong><p>对象：流域森林遥感课题组的写稿与复核人员 · 场景：偏干事件后的绿度简报 · 痛点：把“首次达线”写成“完全恢复”、把缺测写成“持续退化”。</p><p>整批结局：{outcomeText(batch.visible)}。</p>
-      {info.runId===patrolRun&&<p>构造示例：“5 格已经完全恢复，4 格仍在退化。” · 核对首达反例，按缺期补查影像</p>}
-      <small>{catalog.mode==='snapshot'?(offlineReady?'本次离线复核已就绪 · 含原始证据、四景影像和交接工具':cache?.error||'离线材料准备中；请在完成后断网'):'本机资料可离线复核'} · 联网可主动启用智谱</small></div>
-      {catalog.mode==='snapshot'&&!offlineReady&&info.runId===patrolRun&&<button type="button" onClick={()=>{
-        navigator.serviceWorker?.ready.then(r=>r.active?.postMessage('jinsha-warm'))
-      }}>准备本次离线复核</button>}
-      <button onClick={()=>{if(view.patrol)change({patrol:undefined});open('claims')}}>核对一句简报</button></div>}
+    {t.included>0&&<div className="mt-summary">
+      <div className="mt-summary-intro">
+        <strong>旱后森林恢复了吗？核对你的简报有没有说过头</strong>
+        <p>当前主例：{info.name} {t.included} 个持续下降森林小格（约 463 m），其中 {outcomeText(batch.visible)}。</p>
+        <small>{catalog.mode==='snapshot'?(offlineReady?'本次离线复核已就绪 · 含原始证据、四景影像和交接工具':cache?.error||'离线材料准备中；请在完成后断网'):'本机资料可离线复核'} · 联网可主动启用智能核查</small>
+      </div>
+      <form className="mt-quick-check" onSubmit={e=>{
+        e.preventDefault()
+        const text=quickDraft.trim()||'5格已经完全恢复，4格仍在退化。'
+        setQuickPending({id:Date.now(),text})
+        if(view.patrol)change({patrol:undefined})
+        open('claims')
+      }}>
+        <textarea aria-label="快速简报输入" rows={2} maxLength={600} value={quickDraft} onChange={e=>setQuickDraft(e.target.value)}
+          placeholder="贴一句要核对的生态简报，例如：5格已经完全恢复，4格仍在退化。"/>
+        <div className="mt-quick-actions">
+          <button type="submit" className="rg-primary">立即核查</button>
+          <button type="button" onClick={()=>{if(view.patrol)change({patrol:undefined});open('claims')}}>核对一句简报</button>
+          {catalog.mode==='snapshot'&&!offlineReady&&info.runId===patrolRun&&<button type="button" onClick={()=>{
+            navigator.serviceWorker?.ready.then(r=>r.active?.postMessage('jinsha-warm'))
+          }}>准备本次离线复核</button>}
+        </div>
+      </form>
+    </div>}
     {t.included>0&&<div className="mt-toolbar">
       <nav className="mt-stages" aria-label="会审环节">
         <select id="mt-stage-select" aria-label="切换会审环节" value={panel} onChange={e=>selectStage(e.target.value as typeof panel,e.currentTarget)}>
@@ -301,11 +320,11 @@ export default function Meeting({cx,navigation,onUnsaved,pendingClaimDraft,onCon
         {visited.ledger&&<div hidden={panel!=='ledger'}><Suspense fallback={<p>正在打开会审台账…</p>}>
           <ReviewLedger key={epoch} cx={ledgerContext} state={state.ledger} onPending={setPendingCell} disabled={!!state.issued} onChange={ledger=>update({...state,ledger})}/>
         </Suspense></div>}
-        {visited.claims&&<div hidden={panel!=='claims'}><Suspense fallback={<p>正在打开审稿记录…</p>}>
+        {visited.claims&&<div hidden={panel!=='claims'}><Suspense fallback={<p>正在打开简报核查…</p>}>
           <fieldset disabled={!!state.issued}><ClaimReview key={epoch} cx={cited} state={state.claims} onPending={setPendingClaim}
             revisionLocked={saving||!!notice||!!pending} onChange={claims=>update({...state,claims})}
             onRevise={claims=>update({...state,revision:state.revision+1,claims},true)}
-            pendingDraft={pendingClaimDraft} onConsumeDraft={onConsumeClaimDraft}/></fieldset>
+            pendingDraft={quickPending??pendingClaimDraft} onConsumeDraft={()=>{setQuickPending(null);onConsumeClaimDraft?.()}}/></fieldset>
         </Suspense></div>}
       </div>
       <div hidden={panel!=='delivery'}>

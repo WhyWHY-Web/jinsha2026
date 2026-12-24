@@ -131,6 +131,12 @@ export interface ClimateReconciliation {
   sources:{ledger:{file:string;source:string;version:string|null};annual:{file:string;source:string}}
   stations:Record<string,{ledger:NonNullable<ClimateInputTrace['provenance']>;annual:NonNullable<ClimateInputTrace['provenance']>}>
   summary:{paired:number;tempOverOneDegree:number;explained:number;pending:number}
+  elevationDiagnosis?:{
+    totalOverOneDegree:number;elevationLapsePairs:number;gridMismatchPairs:number;attributedPairs:number;lapseRate:number
+    stations:{stationId:string;station:string;pairs:number;registeredElevM:number;monthlyStationElevM:number|null;monthlyGridElevM:number|null;ledgerGridElevM:number|null
+      meanTempDeltaC:number;lapseEstimatedC:number|null;residualC:number|null;sharedGridWith:string[];category:string;summary:string;attributed:boolean}[]
+    note:string
+  }
   records:{stationId:string;station:string;year:number;ledger:{temp:number;precip:number};
     annual:{temp:number;precip:number;rawTemp:number|null;rawPrecip:number|null;version:string|null;source:string};
     delta:{temp:number;precip:number};status:string}[]

@@ -29,6 +29,13 @@ export function AuroraSettings(){
   </>
 }
 
+const seenGuideKey='jinsha-nav-guide-seen-v1'
+function readSeenGuides():string[]{
+  try{const raw=localStorage.getItem(seenGuideKey);const v=raw?JSON.parse(raw):[];return Array.isArray(v)?v.filter((x):x is string=>typeof x==='string'):[]}catch{return []}
+}
+function markGuideSeen(key:string){
+  try{const set=new Set(readSeenGuides());set.add(key);localStorage.setItem(seenGuideKey,JSON.stringify([...set].slice(-24)))}catch{}
+}
 type Tip={anchor:HTMLElement;title:string;text:string}
 export function useNavGuide(){
   const [tip,setTip]=useState<Tip>()
@@ -36,7 +43,7 @@ export function useNavGuide(){
   useLayoutEffect(()=>{
     const el=ref.current
     if(!tip||!el)return
-    const close=()=>setTip(undefined)
+    const close=()=>{markGuideSeen(tip.title);setTip(undefined)}
     const place=()=>{
       const box=tip.anchor.getBoundingClientRect()
       if(!box.width||box.bottom<0||box.top>innerHeight){close();return}
@@ -62,9 +69,13 @@ export function useNavGuide(){
     }
   },[tip])
   return {
-    explain:(anchor:HTMLElement,title:string,text:string)=>setTip(old=>old?.anchor===anchor&&old.title===title?undefined:{anchor,title,text}),
+    explain:(anchor:HTMLElement,title:string,text:string)=>{
+      if(readSeenGuides().includes(title))return
+      markGuideSeen(title)
+      setTip(old=>old?.anchor===anchor&&old.title===title?undefined:{anchor,title,text})
+    },
     guide:tip&&<aside ref={ref} className="aurora-pop nav-guide" aria-label={tip.title+'说明'}>
-      <div><strong>{tip.title}</strong><button type="button" aria-label="关闭说明" onClick={()=>{setTip(undefined);tip.anchor.focus({preventScroll:true})}}><X size={17}/></button></div>
+      <div><strong>{tip.title}</strong><button type="button" aria-label="关闭说明" onClick={()=>{markGuideSeen(tip.title);setTip(undefined);tip.anchor.focus({preventScroll:true})}}><X size={17}/></button></div>
       <p role="status">{tip.text}</p>
     </aside>
   }

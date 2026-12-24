@@ -323,9 +323,9 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const completed=sentences.filter(s=>rows.some(r=>r.sentence===s&&r.ai)).length
   const retryable=sentences.some(s=>rows.some(r=>r.sentence===s&&!r.ai)&&!rows.some(r=>r.sentence===s&&r.decidedAt))
   const previewRows=rows.length?rows:checkClaims(cx,draft)
-  return <section className="claim-review" aria-label="简报逐句审稿">
+  return <section className="claim-review" aria-label="简报核查">
     <div className="claim-head">
-      <h3>简报逐句审稿</h3>
+      <h3>简报核查</h3>
       <strong>{pending?'规则已完成 · 模型请求中':sentences.length&&state.attempts?.length?'模型完成 '+completed+'/'+sentences.length+' 句，'+(sentences.length-completed)+' 句仅有规则结果':'未发送 · 仅规则核查'}</strong>
       <small>第 {state.version} 版 · 锁定 {state.cells.length} 格 · {cx.info.name} · {cx.info.event.start} 至 {cx.info.event.end}</small>
     </div>
@@ -354,7 +354,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
         <div className="claim-check-bar">
           <button type="button" className="claim-action" onClick={()=>void run()} disabled={pending||dirty||hasRuling||revising}>逐句核查</button>
           {aiConfigured&&<label className="claim-smart-toggle" data-enabled={cloud||undefined}>
-            <input type="checkbox" disabled={pending} checked={cloud} onChange={e=>setCloud(e.target.checked)}/>
+            <input type="checkbox" aria-label="智能核查（将脱敏句子和对应证据发送给智谱复核）" disabled={pending} checked={cloud} onChange={e=>setCloud(e.target.checked)}/>
             <span>智能核查</span>
             <small>{cloud?'已开启（脱敏送审 + 二次校验）':'关闭 · 仅本地规则'}</small>
           </label>}

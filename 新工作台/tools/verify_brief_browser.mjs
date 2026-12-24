@@ -54,7 +54,7 @@ try{
   await button('核对一句简报').click()
   const draft=page.getByRole('textbox',{name:/待审原文/})
   await draft.fill('5格首次达线，4格缺测未定。R16C11 已完全恢复。缺数据的四格肯定越来越糟。')
-  const consent=page.getByLabel('将脱敏句子和对应证据发送给智谱复核')
+  const consent=page.getByRole('checkbox',{name:/智能核查/})
   assert.equal(await consent.isChecked(),false)
   let requests=[]
   let failed=true
@@ -176,7 +176,7 @@ try{
   assert.ok(archived>=1)
   await other.close()
   report.checks.push('导出前可见原稿、裁决与请求范围；10 文件、9 格整批、候选与模型记录回读、篡改拒绝、未完成禁止签发')
-  await button('逐句审稿').click()
+  await button('简报核查').click()
   assert.ok(await draft.getAttribute('readonly')!==null)
   assert.equal(await button('逐句核查').isEnabled(),false)
   await button('归档并另起审稿修订').click()

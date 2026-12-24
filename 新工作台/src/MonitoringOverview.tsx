@@ -271,6 +271,7 @@ export function MonitoringOverview({data,live,onAssess,onManage,onContext,onComp
         <button type="button" className="monitor-download" title={exportLabel} aria-label={exportLabel} onClick={exportRows} disabled={busy||!analysisIds.length||!!base&&!earlier||!project&&tab==='comparison'&&!compareAt}><Download size={16}/><span>{exportLabel}</span></button>
         {project&&base&&<button type="button" className="desk-primary" disabled={!ready} onClick={()=>onCompare(year,base,assessmentScope,projectMetric)}>
           比较 {analysisIds.length} 站 <ArrowRight size={16}/></button>}
+        <button type="button" onClick={()=>onAssess(selectedId,year,assessmentScope)}>生态评估</button>
       </div>
     </header>
     {base&&referenceError&&<div className="monitor-banner" role="alert">对照年读取失败，可继续查看本期。<button type="button" disabled={!!locked} onClick={()=>retryReads()}>重试对照年</button></div>}
