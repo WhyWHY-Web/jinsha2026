@@ -38,7 +38,7 @@ function localHistory(turn:Turn){
     stationIds:turn.reply.stationIds??[...new Set(results?.map(row=>row.stationId)??[])]}
 }
 const layerNames:Record<string,string>={online:'在线增强',relief:'卫星影像',rivers:'河网',border:'子流域边界',model:'流域三维模型',flat:'二维地图'}
-const actionNames={showGrid:'定位此格',showStation:'在地图定位',showAssessment:'回到本次评估条件',showData:'打开对应工作区',draftAmendment:'预览修正草稿',openCorrection:'打开区域修正',refreshData:'执行后台资料检查',navigate:'切换工作区',setMapView:'应用地图显示'}
+const actionNames={showGrid:'定位此格',showStation:'在地图定位',showAssessment:'回到本次评估条件',showData:'打开对应工作区',draftAmendment:'预览修正草稿',openCorrection:'打开区域修正',refreshData:'执行后台资料检查',navigate:'切换工作区',setMapView:'应用地图显示',sendToReview:'送到简报核查'}
 function read(key:string,fallback:unknown=null) {try{return JSON.parse(localStorage.getItem(key) ?? 'null') ?? fallback}catch{return fallback}}
 function save(key:string,value:unknown) {try{if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,JSON.stringify(value))}catch{}}
 async function query(input:Record<string,unknown>,signal:AbortSignal):Promise<AgentReply> {

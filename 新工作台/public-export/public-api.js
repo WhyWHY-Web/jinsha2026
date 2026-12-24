@@ -137,7 +137,7 @@ async function browserAgent(body,signal) {
   if (typeof body?.prompt!=='string' || !body.prompt.trim() || body.prompt.length>700) return error('请使用 1–700 个字符输入问题',400)
   const { stations } = await dashboard()
   const {overrides,revision}=await workflow.snapshot()
-  const reply = await runEcologyAgent(body,{sourceData,newData,stations,signal,overrides,readStatus:publicStatus,
+  const reply = await runEcologyAgent(body,{sourceData,newData,stations,signal,overrides,publicMode:true,readStatus:publicStatus,
     readHistory:()=>ecologyHistory(sourceData,new URLSearchParams(),revision,overrides),
     recovery:async()=>(await import('./recovery-reader.js')).snapshotRecovery(read,signal),
     readAnnual:async(q,ledger)=>{

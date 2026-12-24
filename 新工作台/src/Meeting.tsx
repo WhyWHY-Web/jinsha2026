@@ -79,7 +79,7 @@ const stepInfo={
 type Stage=(typeof stages)[number][0]
 const Delivery=lazy(()=>import('./MeetingDelivery'))
 
-export default function Meeting({cx,navigation,onUnsaved}:{cx:Context;navigation:ReactNode;onUnsaved:(message:string)=>void}){
+export default function Meeting({cx,navigation,onUnsaved,pendingClaimDraft,onConsumeClaimDraft}:{cx:Context;navigation:ReactNode;onUnsaved:(message:string)=>void;pendingClaimDraft?:{id:number;text:string}|null;onConsumeClaimDraft?:()=>void}){
   const {info,catalog,visible,selected,view,change}=cx
   const batch=scoped(cx,{status:'drop'})
   const {state,update,notice,saving}=useMeeting(batch)
@@ -135,6 +135,11 @@ export default function Meeting({cx,navigation,onUnsaved}:{cx:Context;navigation
       document.getElementById('mt-evidence')?.scrollIntoView({block:'start'})
     })
   }
+  useEffect(()=>{
+    if(!pendingClaimDraft)return
+    if(view.patrol)change({patrol:undefined})
+    open('claims')
+  },[pendingClaimDraft?.id])
   useEffect(()=>{
     const onDemo=(event:Event)=>{
       const step=(event as CustomEvent<string>).detail
@@ -299,7 +304,8 @@ export default function Meeting({cx,navigation,onUnsaved}:{cx:Context;navigation
         {visited.claims&&<div hidden={panel!=='claims'}><Suspense fallback={<p>正在打开审稿记录…</p>}>
           <fieldset disabled={!!state.issued}><ClaimReview key={epoch} cx={cited} state={state.claims} onPending={setPendingClaim}
             revisionLocked={saving||!!notice||!!pending} onChange={claims=>update({...state,claims})}
-            onRevise={claims=>update({...state,revision:state.revision+1,claims},true)}/></fieldset>
+            onRevise={claims=>update({...state,revision:state.revision+1,claims},true)}
+            pendingDraft={pendingClaimDraft} onConsumeDraft={onConsumeClaimDraft}/></fieldset>
         </Suspense></div>}
       </div>
       <div hidden={panel!=='delivery'}>

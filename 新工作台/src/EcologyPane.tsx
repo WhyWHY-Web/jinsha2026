@@ -523,7 +523,7 @@ export function EcologyPane({ side, ecology, stations = noStations, onSelectStat
     if (action.type === 'showData') { onOpenData?.(action.tab); return }
     if (action.type === 'openCorrection') {setEditOpen(true);return}
     if (action.type === 'refreshData') {void onRefreshData?.();return}
-    if (action.type === 'navigate' || action.type === 'setMapView' || action.type === 'showGrid') {onViewCommand?.(action);return}
+    if (action.type === 'navigate' || action.type === 'setMapView' || action.type === 'showGrid' || action.type === 'sendToReview') {onViewCommand?.(action);return}
     if (action.stationId && stations.some(station=>station.id===action.stationId)) {
       if(action.type==='showAssessment')ecology.setScope('station:'+action.stationId)
       onSelectStation(action.stationId)

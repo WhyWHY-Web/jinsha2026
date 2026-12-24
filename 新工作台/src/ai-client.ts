@@ -70,9 +70,10 @@ export function selectedEvidence(reply:AgentReply):SelectedEvidence[]{
 export async function answerFromEvidence(question:string,reply:AgentReply,enabled:boolean,signal:AbortSignal):Promise<AgentReply>{
   const fallback=(reason:string)=>({...reply,aiNotice:reason+'，已使用离线模板'})
   if(!reply.evidence.length&&!reply.results?.length&&!reply.forest&&!reply.action)
-    return {...reply,answer:'资料里没有',aiNotice:enabled?'当前查询未找到证据':'未找到证据 · 离线模板'}
+    return {...reply,answer:'资料里没有',aiNotice:enabled?'当前查询未找到证据':'未找到证据 · 离线模板',
+      suggestions:reply.suggestions?.length?reply.suggestions:['这次干旱对森林影响大吗？','哪几个林格现在还让人担心？','攀枝花这十年植被变好了吗？']}
   if(!enabled)return fallback(aiConfigured?'AI 辅助已关闭':'未配置模型')
-  if(reply.action&&['draftAmendment','openCorrection','refreshData','navigate','setMapView'].includes(reply.action.type))
+  if(reply.action&&['draftAmendment','openCorrection','refreshData','navigate','setMapView','sendToReview'].includes(reply.action.type))
     return fallback('操作指令仅在本地处理')
   const selected=selectedEvidence(reply)
   if(!selected.length)return fallback('操作指令仅在本地处理')

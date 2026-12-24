@@ -13,6 +13,7 @@ import type {EcologyHistory} from './year-types.ts'
 type Source=Pick<Dashboard,'stations'|'ndviHistory'>
 export type StudyTools={
   stations?:{name:string}[]
+  publicMode?:boolean
   recovery?:()=>Promise<RecoveryReader>
   readHistory?:()=>Promise<EcologyHistory>
   readAnnual?:(q:URLSearchParams,ledger:boolean)=>Promise<{data:Source;climate:StudyClimate;scope:string}>
@@ -122,12 +123,35 @@ function recoveryEvent(prompt:string,catalog:Catalog,area?:string){
   return {reply:answer(matches.length?'找到 '+matches.length+' 个时段，请按样区和起止月份选择事件。':'主试验中没有对应的偏干时段，请核对样区和起止月份。',links)}
 }
 
+function relapsedCells(info:{spec:{tolerance:number};frames:{phase:string;step:number|null}[]},cells:{id:string;status:string;confirm:number|null;delta:(number|null)[]}[]){
+  return cells.flatMap(cell=>{
+    if(cell.status!=='confirmed'||cell.confirm===null)return []
+    const hit=info.frames.findIndex((frame,i)=>frame.phase==='after'&&frame.step!==null&&frame.step>cell.confirm!&&cell.delta[i]!==null&&cell.delta[i]!<-info.spec.tolerance)
+    return hit<0?[]:[{id:cell.id,confirm:cell.confirm,relapseStep:info.frames[hit].step!,relapseDelta:cell.delta[hit]!}]
+  })
+}
+async function loadDefaultRun(tools:StudyTools,requested:string,prompt:string){
+  const catalog=await tools.recovery?.().then(r=>r.catalog()).catch(error=>{
+    if(error.name==='AbortError'||error.name==='SyntaxError')throw error
+    return undefined
+  })
+  if(!catalog?.primary?.length)return
+  const areaMatch=catalog.areas.find(a=>prompt.includes(a.name)||prompt.includes(a.name.replace(/南侧|周边|样区/g,'')))
+  const preferredShigu=catalog.primary.find(p=>p.area==='shigu'&&p.start==='2021-11'&&p.end==='2022-01')
+  const areaRuns=areaMatch?catalog.primary.filter(p=>p.area===areaMatch.area):[]
+  const areaPick=areaMatch?.area==='shigu'&&preferredShigu?preferredShigu:areaRuns.at(-1)
+  const runId=requested&&catalog.primary.some(p=>p.runId===requested)?requested
+    :(areaPick?.runId??preferredShigu?.runId??catalog.primary[0].runId)
+  const reader=await tools.recovery!()
+  const [info,cells]=await Promise.all([reader.info(runId),reader.cells(runId)])
+  return {catalog,runId,info,cells}
+}
 export async function studyAnswer(prompt:string,input:Record<string,unknown>,tools:StudyTools){
   const study=record(input.study)
   const years=prompt.match(/(?:19|20)\d{2}/g)??[]
   const full=years.length===2&&Number(years[0])===studyWindow.from&&Number(years[1])===studyWindow.to
-  if(tools.readHistory&&(full||!years.length&&/全期|整个研究期|近十年/.test(prompt))&&
-    /生态环境|生态变化|全期评估|生态状况/.test(prompt)&&!/干旱|林格|外业名单|恢复力|预测|RSEI/iu.test(prompt))
+  if(tools.readHistory&&(full||!years.length&&/全期|整个研究期|近十年|这十年|十年来|十年间|历年/.test(prompt)||/这十年|近十年|十年来|十年间|2015.*2025/.test(prompt))&&
+    /生态环境|生态变化|全期评估|生态状况|植被|绿度|NDVI|降水|降雨|气温|温度|生态|变好|变差|变化|趋势|怎么样/iu.test(prompt)&&!/干旱|林格|外业名单|恢复力|预测|RSEI/iu.test(prompt))
     return periodAnswer(prompt,input,tools.readHistory)
   if(/(?:生态恢复力|生态韧性|恢复力代理|韧性代理|resilience)/iu.test(prompt)&&/降水|降雨|雨量|变化|为什么|怎么算|公式|计算/u.test(prompt)){
     return answer('EEI v1 的生态韧性采用固定覆盖比例。公式为 clip(0.30 + 0.55f + 0.20g − 0.15b, 0.08, 1)，f、g、b 分别为林地、草地灌丛和建成区比例。降水未进入该项，所以覆盖比例相同时该项保持不变。评估干旱后的实际绿度回升，需查林格持续下降与后续连续两期达到回升线的记录。',[
@@ -138,6 +162,44 @@ export async function studyAnswer(prompt:string,input:Record<string,unknown>,too
   if(/外业名单|外业清单|选站规则|哪些站.*外业|选站名单|五年新低.*(?:哪些|名单|站点|结果)|核查哪些站/u.test(prompt))
     return annual(prompt,study,input,tools)
   const query=record(study.recovery??input.recovery),requested=String(query.runId??input.runId??'')
+  const draftBrief=/(?:帮我|请)?(?:写|生成|拟|草拟|起草|整理)一?[段份篇条]?.*(?:简报|汇报|通报)|给领导看的?简报|简报草稿/u.test(prompt)&&!/核查|检查|校验|审稿|答辩/.test(prompt)
+  const worryGrids=/让人担心|令人担心|最担心|还担心|需要担心|重点关注|最值得关注|哪些林格.*(?:担心|未定|回落|风险|问题)|哪几个林格/u.test(prompt)&&!/R\d\dC\d\d/i.test(prompt)
+  const droughtOverview=/(?:这次|这场|本次|当年|石鼓)?干旱.*(?:影响|严重|恢复了吗|恢复情况|怎么样)|森林.*干旱.*(?:影响|严重)/u.test(prompt)&&!/恢复更慢|R\d\dC\d\d|坡向|海拔|黏粒|回升线/iu.test(prompt)
+  if(tools.recovery&&(draftBrief||worryGrids||droughtOverview)){
+    const loaded=await loadDefaultRun(tools,requested,prompt)
+    if(loaded){
+      const {info,cells,runId}=loaded
+      const t=info.totals
+      const unknownCells=cells.filter(c=>c.status==='unknown')
+      const relapsed=relapsedCells(info,cells)
+      const period=info.name+'（'+info.event.start+' 至 '+info.event.end+'）'
+      const unknownSummary=unknownCells.map(c=>{
+        const miss=info.frames.flatMap((f,i)=>f.step&&f.step<=c.followed&&c.delta[i]===null?[f.step]:[])
+        return c.id+(miss.length?'（第 '+miss.join('、')+' 期缺测）':'')
+      }).join('、')
+      const relapsedSummary=relapsed.map(r=>`${r.id}（第 ${r.confirm} 期首达，第 ${r.relapseStep} 期回落至 ${r.relapseDelta.toFixed(5)}）`).join('、')
+      if(draftBrief){
+        const draft=`${period}偏干事件监测显示，${t.included} 个事前林地像元格中 ${t.judged} 格纳入可判，其中 ${t.declined} 格事件期内持续降绿；第 ${info.frames.filter(f=>f.step).length} 期随访累计 ${t.confirmed} 格首次达到回升线${relapsed.length?`（其中 ${relapsed.map(r=>r.id).join('、')} 后续曾回落低于回升线，需持续跟踪）`:''}，${t.statuses.unknown} 格因随访缺测暂未定，不能直接判为未恢复。`
+        return {...answer(`已依据 ${period} 实测统计生成简报草稿（可直接点击下方按钮送去“简报核查”核对是否有说过头表述）：\n${draft}`,[
+          {label:period+' · 原始核查汇总',detail:`纳入 ${t.included} · 可判 ${t.judged} · 持续下降 ${t.declined} · 首次达线 ${t.confirmed} · 缺测未定 ${t.statuses.unknown}`,url:studyURL(new URLSearchParams({mode:'recovery',runId,pane:'report'}))},
+        ],{tool:'draft-brief',runId,totals:t}),action:{type:'sendToReview',draft}}
+      }
+      if(worryGrids){
+        const parts=[`以 ${period} 主试验为例，${t.declined} 个持续降绿林格中最需要重点跟踪的共 ${unknownCells.length+relapsed.length} 格（${unknownCells.length} 格未定 + ${relapsed.length} 格首达后回落）：`]
+        if(unknownCells.length)parts.push(`1. 随访缺测未定 ${unknownCells.length} 格：${unknownSummary}。缺测是因为光学像元受云雨或气溶胶屏蔽，不等于未恢复，也不能推断已恢复。`)
+        if(relapsed.length)parts.push(`2. 首达后回落 ${relapsed.length} 格：${relapsedSummary}。这说明“首次达线”不等于长期稳态完全恢复。`)
+        return answer(parts.join('\n'),[
+          {label:period+' · 重点随访林格',detail:`未定 ${unknownCells.length} 格 + 回落 ${relapsed.length} 格 · 共 ${unknownCells.length+relapsed.length} 格`,url:studyURL(new URLSearchParams({mode:'recovery',runId,pane:'meeting',grid_status:'drop'}))},
+        ],{tool:'worry-grids',runId,unknown:unknownCells.map(c=>c.id),relapsed})
+      }
+      if(droughtOverview){
+        const summary=`以 ${period} 主试验为例：${t.included} 个事前稳定林地小格中有 ${t.judged} 格具备完整对照、纳入可判，其中 ${t.declined} 格事件期内出现连续两期降绿；第 8 期随访结果显示，${t.confirmed} 格曾经首次达到回升线${relapsed.length?`（但其中 ${relapsed.map(r=>r.id).join('、')} 其后曾回落低于回升线，总计 ${relapsed.length} 格反复）`:''}，另外 ${t.statuses.unknown} 格（${unknownCells.map(c=>c.id).join('、')}）因随访关键期影像缺失而“未定”。\n边界提示：该结论只反映所选样区、MOD13Q1 像元格与当前偏干窗口的变化，不代表全流域所有森林或因果归因。`
+        return answer(summary,[
+          {label:period+' · 事件与恢复统计',detail:`纳入 ${t.included} · 可判 ${t.judged} · 持续下降 ${t.declined} · 首次达线 ${t.confirmed}（回落 ${relapsed.length}）· 未定 ${t.statuses.unknown}`,url:studyURL(new URLSearchParams({mode:'recovery',runId,pane:'report'}))},
+        ],{tool:'drought-overview',runId,totals:t,relapsed})
+      }
+    }
+  }
   const across=query.eventSet!==undefined||/各样区|跨区|所有样区|全部样区/.test(prompt)
   if(across&&/回升|恢复|偏干|随访|格次|下降/.test(prompt)){
     const catalog=await tools.recovery?.().then(reader=>reader.catalog()).catch(error=>{

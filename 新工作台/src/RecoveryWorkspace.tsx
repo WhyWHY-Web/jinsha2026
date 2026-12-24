@@ -21,6 +21,7 @@ const Report=lazy(()=>import('./RecoveryReport'))
 
 type Props={view:StudyView;update:(next:StudyView)=>void;map?:MapConfig
   canLeaveMeeting:()=>boolean;onUnsaved:(message:string)=>void
+  pendingClaimDraft?:{id:number;text:string}|null;onConsumeClaimDraft?:()=>void
   onExit:(view:'study'|'map'|'charts',study?:'overview'|'test')=>void
   onAssess:()=>void;onMonitor:()=>void;onClimate:()=>void
   onData:(tab:'algorithms'|'sources')=>void;onAssistant:()=>void}
@@ -144,7 +145,7 @@ function StudyCounts({cx}:{cx:Context}){
   </>
 }
 
-export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant,onAssess,onMonitor,onClimate,map,canLeaveMeeting,onUnsaved}:Props){
+export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant,onAssess,onMonitor,onClimate,map,canLeaveMeeting,onUnsaved,pendingClaimDraft,onConsumeClaimDraft}:Props){
   const years=view.page==='years'
   const meeting=view.page==='meeting'
   const [revision,refresh]=useState(0)
@@ -271,7 +272,7 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
           <StudyCounts cx={context}/>
         </>}
         <Suspense fallback={<Feedback retry={retry}/>}>
-          {meeting?<Meeting key={id} cx={context} navigation={navigation} onUnsaved={onUnsaved}/>:view.page==='map'?<>
+          {meeting?<Meeting key={id} cx={context} navigation={navigation} onUnsaved={onUnsaved} pendingClaimDraft={pendingClaimDraft} onConsumeClaimDraft={onConsumeClaimDraft}/>:view.page==='map'?<>
             {rows!.length>0?<Split cx={context}/>:<section className="rg-empty">该掩膜没有可纳入的林格，请切换试验。</section>}
             <GridTable cx={context}/>
           </>:view.page==='reviews'?<Reviews key={info!.runId} cx={context}/>:view.page==='report'?<Report cx={context} onData={onData}/>:

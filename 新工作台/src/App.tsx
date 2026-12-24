@@ -178,6 +178,7 @@ export default function App() {
     window.history.replaceState(window.history.state,'',url)
   }
   const [agentOpen,setAgentOpen]=useState(()=>new URLSearchParams(window.location.search).get('assistant')==='1')
+  const [pendingClaimDraft,setPendingClaimDraft]=useState<{id:number;text:string}|null>(null)
   const [managementTab,setManagementTab]=useState<AgentAction['tab']>(()=>new URLSearchParams(window.location.search).get('dataTab') as AgentAction['tab'] || 'sources')
   const [agentModule,setAgentModule]=useState<typeof import('./AgentWindow')>()
   const [agentFailed,setAgentFailed]=useState(false)
@@ -588,6 +589,13 @@ export default function App() {
     catch(error){setExportMessage(error instanceof Error?error.message:String(error))}
   }
   function agentViewCommand(action:AgentAction) {
+    if(action.type==='sendToReview'&&action.draft){
+      setPendingClaimDraft({id:Date.now(),text:action.draft})
+      setAgentOpen(false)
+      if(changeScene('dashboard'))setBoardView(current=>({...current,view:'study',recovery:meetingView(patrolRun)}))
+      setExportMessage('已将助手草稿送至简报核查并完成规则初查')
+      return
+    }
     if(action.type==='showGrid'&&action.grid&&recoveryOpen){
       const {cell,frame,selection}=action.grid
       const grid=boardView.recovery!
@@ -837,6 +845,7 @@ export default function App() {
         <RecoveryWorkspace view={boardView.recovery!} map={data?.map} update={next=>setBoardView(v=>({...v,recovery:next}))}
           onMonitor={openMonitoring} onAssess={()=>assessFromDashboard(selectedId,year)} onClimate={()=>openData('methods',true)}
           canLeaveMeeting={canLeaveMeeting} onUnsaved={setUnsavedMeeting}
+          pendingClaimDraft={pendingClaimDraft} onConsumeClaimDraft={()=>setPendingClaimDraft(null)}
           onExit={(view,study)=>{
             if(!canLeaveMeeting())return
             lastForest.current=boardView.recovery

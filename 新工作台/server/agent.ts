@@ -111,7 +111,42 @@ function matchStations(stations: Station[], text: string | undefined) {
 }
 const matchStation=(stations:Station[],text:string|undefined)=>matchStations(stations,text)[0];
 
+const publicStarterQuestions=['这次干旱对森林影响大吗？','哪几个林格现在还让人担心？','攀枝花这十年植被变好了吗？'];
+function sanitizePublicText(text:string){
+  return text
+    .replace(/server\/[^\s，。；·]+|src\/[^\s，。；·]+|tools\/[^\s，。；·]+/gi,'工作台模块')
+    .replace(/\/api\/[a-z0-9_/{}/.-]+/gi,'网页内数据视图')
+    .replace(/Node\.js\s*24\s*\+\s*TypeScript|Node\.js|127\.0\.0\.1:\d+|\b8732\b|\b5173\b|SQLite/gi,'浏览器内置工作台');
+}
+function scrubPublicResult<T extends {answer?:string;evidence?:{label:string;detail:string;url?:string}[]}>(reply:T,publicMode?:boolean):T{
+  if(!publicMode)return reply;
+  const evidence=(reply.evidence??[]).map(item=>{
+    const detail=sanitizePublicText(item.detail);
+    if(item.url?.startsWith('/api/ecology/assess?')){
+      const q=item.url.slice(item.url.indexOf('?')+1);
+      return {...item,detail,url:'?scene=ecology&'+q};
+    }
+    if(item.url?.startsWith('/api/')){
+      const {url:_,...rest}=item;
+      return {...rest,detail};
+    }
+    return {...item,detail};
+  });
+  return {...reply,answer:typeof reply.answer==='string'?sanitizePublicText(reply.answer):reply.answer,evidence};
+}
 async function backendAnswer(prompt:string, input:Record<string,unknown>, context:Context) {
+  if(context.publicMode){
+    if(/后端|Node|服务|启动|端口|部署|监听|健康|health|架构|接口|API|路由|环境变量|SQLite|源码/iu.test(prompt)&&!/EEI|NDVI|RSEI|风险|算法|学习|模型|遥感|Sentinel|预报|修正|现场|土壤|恢复力/iu.test(prompt))
+      return {mode:'local' as const,
+        answer:'本公开工作台直接在浏览器中提供金沙江流域 20 站历史评估、干旱林格随访复核与简报核查能力，无需运行本地服务端口或访问开发接口。你可以直接询问站点变化、干旱影响或让助手起草简报。',
+        evidence:[{label:'公开工作台说明',detail:'支持历史评估对照、林格逐期核对与简报核查'}],
+        suggestions:publicStarterQuestions};
+    const prior=Array.isArray(input.history)?input.history.at(-1):null;
+    const query=/^(?:那|那么|它|该|这个|还有)/u.test(prompt) && prior && typeof prior.prompt==='string'?prior.prompt.slice(0,700)+'\n'+prompt:prompt;
+    const topics=relevantBackendTopics(query,true);
+    const facts=topics.map(topic=>topic.title+'：'+sanitizePublicText(topic.text)).join('\n\n');
+    return {mode:'local' as const,answer:facts,evidence:topics.map(topic=>({label:topic.title,detail:'公开工作台方法与口径说明'})),suggestions:publicStarterQuestions};
+  }
   if(/接口|API|路由/iu.test(prompt) && /哪些|列表|全部|所有|清单|多少/u.test(prompt))return {mode:'local' as const,
     answer:'后端接口按任务分为以下几组：\n\n'+backendTopics.map(topic=>topic.title+'\n'+topic.routes).join('\n\n')+'\n\n区域修正、核查与现场导入可在网页完成，服务版持久保存在后台，Pages 版保存在当前浏览器；修正与导入须先预览并校验版本或内容哈希。采集与新增遥感处理需要在线服务。',
     evidence:[{label:'服务接口说明',detail:'server/README.md · server/index.ts'}],action:{type:'showData',tab:'methods'}};
@@ -171,6 +206,10 @@ export function planAgentTask(input:Record<string,unknown>,stations:Station[]) {
 }
 
 export async function runEcologyAgent(input:Record<string,unknown>,context:Context) {
+  return scrubPublicResult(await runEcologyAgentCore(input,context),context.publicMode);
+}
+
+async function runEcologyAgentCore(input:Record<string,unknown>,context:Context) {
   if(typeof input.prompt!=='string' || !input.prompt.trim() || input.prompt.length>700)throw new WorkflowError('请使用 1–700 个字符输入问题')
   context.signal?.throwIfAborted()
   const yearsAsked=yearList(input.prompt)
@@ -178,7 +217,7 @@ export async function runEcologyAgent(input:Record<string,unknown>,context:Conte
     answer:'研究窗口为 '+windowLabel+' 年。请使用窗内年份，未读取窗外观测。',evidence:[{label:'研究时间',detail:windowLabel+' 年'}]}
   if(input.phase!=='step'){
     const prompt=input.prompt.trim()
-    if(privatePattern.test(prompt))return {mode:'local' as const,answer:'请勿在对话中粘贴密钥或密码。可在本机用 tools/configure_zhipu.ps1 设置智谱标准 API 密钥。',evidence:[]}
+    if(privatePattern.test(prompt))return {mode:'local' as const,answer:context.publicMode?'请勿在对话中粘贴密钥或密码。公开网页版通过受保护的服务端代理提供模型辅助，无需本地配置脚本。':'请勿在对话中粘贴密钥或密码。可在本机用 tools/configure_zhipu.ps1 设置智谱标准 API 密钥。',evidence:[]}
     if(askingAboutOperation.test(prompt)&&/Sentinel|卫星影像|近期植被|最新植被|遥感处理|B04|B08/iu.test(prompt)&&!/RSEI/iu.test(prompt)){
       const topic=backendTopics.find(row=>row.id==='remote')!
       return {mode:'local' as const,answer:topic.text+' 本轮只查询处理方法，没有提交任务。',
@@ -200,8 +239,8 @@ export async function runEcologyAgent(input:Record<string,unknown>,context:Conte
       ...respond('在生态评估中选定站点和对照年，核对共同样本后点“保存成果”。到成果中心选中该次运行，校验通过后下载证据包。接收方解压后导入 evidence.json，即可对照原始快照和逐站结果。'),
       action:{type:'navigate',scene:'results'},evidence:[{label:'交付前检查',detail:'核对年份、范围、排除站点、核查标记与运行哈希。哈希只检查完整性。'}]}
     if(readOnly&&(!toolRequest&&(designPattern.test(prompt)||proposal?.intent==='design')))return {
-      ...respond('我可以帮流域生态科研团队比较站点变化、排查输入问题、整理可复核的证据。\n先定站点与对照年，再比较同站的绿度与降水。核对异常记录及来源后，把分析条件和逐站明细一起保存。'),
-      suggestions:['2020 到 2025 年全流域 NDVI 降幅前三站','比较石鼓和岗拖 2020 和 2025 年的 NDVI 与降水','当前范围哪些站需要复核？']}
+      ...respond('我可以帮流域生态科研团队比较站点变化、排查输入问题、核对干旱林格恢复状态并起草可复核的简报。\n先看本次干旱影响或担心林格，也可以查询具体站点的十年变化与水热指标。'),
+      suggestions:publicStarterQuestions}
     const inquiry=prepareInquiry(input,context.stations,matchStations(context.stations,prompt),proposal)
     if(inquiry.ask)return respond(inquiry.ask)
     if(inquiry.review||inquiry.ranking||inquiry.explain||inquiry.follow||inquiry.individual||inquiry.scenario||inquiry.threshold||inquiry.metrics&&monthList(prompt).length||
@@ -617,6 +656,6 @@ async function runAgentQuery(input: Record<string, unknown>, context: Context, i
     return {mode,answer,evidence,action};
   }
   if(intent==='help'&&!backendTopics.some(topic=>topic.match.test(prompt))&&!/软件|工作台|平台|系统|架构|功能|修订|观测|遥感|气候|评估|口径|运行|核查|图层|方法|地形/.test(prompt))
-    return {mode,answer:'还缺少明确的研究对象或指标。可以说“比较石鼓和岗拖 2020 与 2025 年的 NDVI”，也可以询问当前范围的输入质量。',evidence:[]}
+    return {mode,answer:'还缺少明确的研究对象或指标。你可以试试下面三个常用问题，或直接给出站名与年份。',evidence:[],suggestions:publicStarterQuestions}
   return backendAnswer(prompt,input,context);
 }

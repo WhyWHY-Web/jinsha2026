@@ -28,8 +28,9 @@ export interface AmendmentPreview {
 }
 
 export interface AgentAction {
-  type: 'showStation' | 'showAssessment' | 'showData' | 'draftAmendment' | 'openCorrection' | 'refreshData' | 'navigate' | 'setMapView' | 'showGrid'
+  type: 'showStation' | 'showAssessment' | 'showData' | 'draftAmendment' | 'openCorrection' | 'refreshData' | 'navigate' | 'setMapView' | 'showGrid' | 'sendToReview'
   grid?:{cell:string;frame:number;selection:string;preview?:boolean}
+  draft?:string
   stationId?: string
   metric?:string
   scope?: string

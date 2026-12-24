@@ -12,7 +12,8 @@ import {checkClaims,canIssue,claimInputError,claimTypeLabels,decisions,demoDraft
 import './claim-review.css'
 
 type Props={cx:Context;state:ClaimState;onChange:(state:ClaimState)=>void;onPending?:(message:string)=>void
-  revisionLocked:boolean;onRevise:(state:ClaimState)=>Promise<boolean>}
+  revisionLocked:boolean;onRevise:(state:ClaimState)=>Promise<boolean>
+  pendingDraft?:{id:number;text:string}|null;onConsumeDraft?:()=>void}
 
 function SuggestionDiff({original,suggested}:{original:string;suggested:string}){
   const before=Array.from(original),after=Array.from(suggested)
@@ -157,7 +158,7 @@ function RulingForm({cx,row,parts,sentence,reviewer,save,edit,discard,canAdjust,
   </form>
 }
 
-export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,onRevise}:Props){
+export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,onRevise,pendingDraft,onConsumeDraft}:Props){
   const [dirty,setDirty]=useState(false)
   const [revision,reset]=useState(0)
   const [index,setIndex]=useState(0)
@@ -167,6 +168,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const [revising,setRevising]=useState(false)
   const active=useRef<AbortController|null>(null)
   const generation=useRef(0)
+  const consumedDraft=useRef<number|null>(null)
   // A reviewer can edit the parallel ledger while waiting for a model response.
   // Merge through the current parent callback, never through a stale batch.
   const latest=useRef({state,onChange})
@@ -180,6 +182,21 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     setIndex(0);setPending(false);setNotice('')
     return ()=>{generation.current++;active.current?.abort()}
   },[cx.selection])
+  useEffect(()=>{
+    if(!pendingDraft||consumedDraft.current===pendingDraft.id)return
+    consumedDraft.current=pendingDraft.id
+    if(hasRuling||revising){
+      setNotice('已有人工裁决，请先另起修订版再载入新简报草稿。')
+      onConsumeDraft?.()
+      return
+    }
+    const text=pendingDraft.text
+    const next={...latest.current.state,version:latest.current.state.version+(latest.current.state.rows.length?1:0),draft:text,checkedAt:new Date().toISOString(),rows:checkClaims(cx,text),meta:rulesOnly}
+    setIndex(0)
+    setNotice('已载入助手起草的简报并完成逐句规则核查。')
+    onChange(next)
+    onConsumeDraft?.()
+  },[pendingDraft?.id])
   if(!validClaims(cx,state))return <section className="claim-review">
     <p>试验、筛选或资料已变化，旧审稿失效。请重新核查。</p>
     <button onClick={()=>onChange(initialClaims(cx))}>按当前范围重建</button>

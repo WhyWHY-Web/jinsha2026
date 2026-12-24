@@ -63,11 +63,12 @@ export function projectGuidance(prompt:string,stationCount:number){
     return note('从成果中心下载证据包，同事解压后在“导入证据 JSON”中选择 evidence.json。确认快照校验通过，再选“按原条件重新计算”，对照运行哈希、共同站点和逐项差值。','成果中心 · src/ResearchCenter.tsx')
 }
 
-export function relevantBackendTopics(prompt:string) {
-  const matched=backendTopics.filter(topic=>topic.match.test(prompt));
+export function relevantBackendTopics(prompt:string,publicMode=false) {
+  const pool=publicMode?backendTopics.filter(topic=>!['service','frontend'].includes(topic.id)):backendTopics;
+  const matched=pool.filter(topic=>topic.match.test(prompt));
   const priority=(id:string)=>id==='service' && !/架构|端口|监听|Node|健康|部署|启动|health|环境变量/iu.test(prompt)?-1:id==='frontend' && !/前端|界面|智能体|交互|源码/u.test(prompt)?-1:0;
   const specific=matched.filter(topic=>priority(topic.id)>=0);
-  return (specific.length?specific:matched.length?matched:backendTopics.filter(topic=>['service','data','frontend'].includes(topic.id))).slice(0,3);
+  return (specific.length?specific:matched.length?matched:pool.filter(topic=>publicMode?['data','ecology','remote'].includes(topic.id):['service','data','frontend'].includes(topic.id))).slice(0,3);
 }
 
 export type ProductSource={file:string;text:string}
