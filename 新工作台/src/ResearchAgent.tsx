@@ -1,4 +1,4 @@
-import { useEffect,useId,useLayoutEffect,useRef,useState,type FormEvent } from 'react'
+import { Component,useEffect,useId,useLayoutEffect,useRef,useState,type FormEvent,type ReactNode } from 'react'
 import { ArrowUp,ArrowUpRight,Check,ChevronRight,Clipboard,Download,FileText,History,LockKeyhole,MessageCirclePlus,RefreshCw,ScanSearch,Square,Trash2,WifiOff } from 'lucide-react'
 import {plans,type Plan} from './rain-study.ts'
 import {windowId,windowLabel} from '../server/study-window.ts'
@@ -53,12 +53,24 @@ function TaskSteps({task}:{task:AgentTask}) {
     {step.reply && <details><summary>查看本步结果</summary><p className="agent-response">{step.reply.answer}</p></details>}
   </li>)}</ol><small>任务 {task.id.slice(0,8)} · 已完成步骤会保留</small></details>
 }
+class AgentErrorBoundary extends Component<{resetKey:string|number;onReset?:()=>void;children:ReactNode},{failed:boolean}>{
+  state={failed:false}
+  static getDerivedStateFromError(){return {failed:true}}
+  componentDidUpdate(prev:{resetKey:string|number}){if(this.state.failed&&prev.resetKey!==this.props.resetKey)this.setState({failed:false})}
+  render(){
+    if(!this.state.failed)return this.props.children
+    return <div className="agent-message" role="alert">证据助手面板遇到异常，已本地隔离保护，不影响左侧地图与审稿数据。
+      <button type="button" onClick={()=>{this.setState({failed:false});this.props.onReset?.()}}>恢复本地显示</button></div>
+  }
+}
+
 function Evidence({reply}:{reply:AgentReply}) {
-  return reply.evidence.length>0 && <details className="eco-details" onToggle={event=>{
+  const list=Array.isArray(reply?.evidence)?reply.evidence:[]
+  return list.length>0 && <details className="eco-details" onToggle={event=>{
     const details=event.currentTarget,log=details.closest('.agent-thread')
     if(!details.open || !log || details.getBoundingClientRect().bottom<=log.getBoundingClientRect().bottom)return
     log.scrollTop+=details.getBoundingClientRect().top-log.getBoundingClientRect().top-8
-  }}><summary>查看 {reply.evidence.length} 条依据</summary><ul className="eco-evidence">{reply.evidence.map((item,index)=>{
+  }}><summary>查看 {list.length} 条依据</summary><ul className="eco-evidence">{list.map((item,index)=>{
     const href=item.url?.startsWith('?scene=') || item.url?.startsWith('?board=') || item.url?.startsWith('https://') || item.url?.startsWith('/api/') && document.documentElement.dataset.jinshaMode!=='public'?item.url:undefined
     return <li key={index}>{href?<a href={href} target="_blank" rel="noreferrer">{item.label}</a>:<b>{item.label}</b>}<span>{item.detail}</span></li>
   })}</ul></details>
@@ -115,7 +127,7 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
   const [pending,setPending]=useState(false),[error,setError]=useState('')
   const [interactions,setInteractions]=useState<Turn[]>(()=>{
     const rows=read(conversationKey)
-    return restoreText(rows,secretPattern)
+    return restoreText(rows,secretPattern).filter(row=>row&&row.reply&&typeof row.reply.answer==='string')
   })
   const [task,setTask]=useState<AgentTask|null>(()=>restoreAgentTask(read(taskKey)))
   const interactionsNow=useRef(interactions);interactionsNow.current=interactions
@@ -262,11 +274,13 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
     const action=reply.action,key=index+'-'+turn.prompt
     const canRun=action&&(canAmend||!['draftAmendment','openCorrection','refreshData'].includes(action.type))
     const latest=automatic||index===interactions.length-1
-    const forest=!historical&&reply.forest
+    const list=Array.isArray(reply?.evidence)?reply.evidence:[]
+    const forest=!historical&&reply.forest&&Array.isArray(reply.forest.traces)?reply.forest:undefined
     const Report=reply.answerModel?'details':'div'
     const changed=historical
-    const questions=reply.suggestions?.filter(text=>text!==turn.prompt)
-    return <article className={'agent-turn'+(automatic?' agent-preview':'')} key={automatic?previewScope:key} data-switching={automatic&&moving||undefined}>
+    const questions=Array.isArray(reply?.suggestions)?reply.suggestions.filter(text=>text!==turn.prompt):undefined
+    return <AgentErrorBoundary key={automatic?previewScope:key} resetKey={(automatic?previewScope:key)+':'+(reply.answerModel??reply.aiNotice??reply.mode)} onReset={()=>{if(!automatic){setCloud(false);setError('')}}}>
+      <article className={'agent-turn'+(automatic?' agent-preview':'')} data-switching={automatic&&moving||undefined}>
       {!automatic&&<p className="eco-question">{turn.prompt}</p>}
       {!historical&&turn.task&&<TaskSteps task={turn.task}/>}
       {!automatic&&<div className="agent-response-label" data-ai={reply.answerModel||undefined}><ScanSearch size={16} aria-hidden="true"/>
@@ -276,7 +290,7 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
       </div>}
       {historical?<p className="eco-note">历史回答 · 条件已解锁，依据已清除（历史条件）</p>:!forest&&reply.study?.runId&&
         <p className="eco-note">林格证据 · 运行 {reply.study.runId.slice(0,10)}{reply.study.selection!==recovery?.selection?' · 历史条件':''}</p>}
-      {(!forest||reply.answerModel)&&<p className="agent-response">{reply.answer}</p>}
+      {(!forest||reply.answerModel)&&<p className="agent-response">{reply.answer??''}</p>}
       {reply.answerModel&&<small>服务返回用量：{reply.answerTokens??'未知'} tokens · 实付费用待对账</small>}
       {forest&&<Report className={reply.answerModel?'eco-details':'agent-response'} role="group" aria-label="林格核查结果">
         {reply.answerModel&&<summary>核对本地林格报告与逐期读数</summary>}
@@ -301,7 +315,7 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
         {latest&&reply.notice&&forest&&<button type="button" onClick={()=>automatic?reload(n=>n+1):sendQuick(turn.prompt)} disabled={disabled}>重新核对原始资料</button>}
         {reply.suggestion&&<p className="agent-suggestion">模型建议 · {reply.suggestion}</p>}
         {latest&&!!questions?.length&&!changed&&<Prompts questions={questions.slice(0,4)} ask={sendQuick} disabled={disabled}/>}
-        <Evidence reply={reply}/>
+        {list.length>0&&<Evidence reply={reply}/>}
       </>}
       {!historical&&canRun&&<button className="eco-primary agent-command" type="button" disabled={pending||applied.includes(key)} onClick={()=>{
         onAction(action);setApplied(rows=>[...rows,key])
@@ -310,7 +324,8 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
         })
       }}>{applied.includes(key)?'已交给工作区':actionNames[action.type]}</button>}
       {!historical&&latest&&!(automatic&&moving)&&<ExportAnswer turn={turn}/>}
-    </article>
+      </article>
+    </AgentErrorBoundary>
   }
   return <section className="hud eco-card agent-card"><div className="eco-content">
     <div className="agent-conditions">

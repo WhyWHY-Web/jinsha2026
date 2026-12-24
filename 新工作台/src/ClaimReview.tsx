@@ -351,16 +351,22 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
               <button type="button" disabled={pending||dirty||revising} onClick={()=>edit(s3)}>样句 3 · 数量互换</button>
             </div>
           })()}</>}
-        {aiConfigured&&<label className="claim-consent"><input type="checkbox" disabled={pending} checked={cloud} onChange={e=>setCloud(e.target.checked)}/>将脱敏句子和对应证据发送给智谱复核</label>}
-        {cloud&&<details className="claim-send"><summary>发送前预览 · 智谱 BigModel · 仅本次原句与证据</summary>
-          <p>用于措辞复核。请确认内容已脱敏且获准发送；取消勾选可只用本地规则。对话历史、个人台账和操作命令不发送。</p>
+        <div className="claim-check-bar">
+          <button type="button" className="claim-action" onClick={()=>void run()} disabled={pending||dirty||hasRuling||revising}>逐句核查</button>
+          {aiConfigured&&<label className="claim-smart-toggle" data-enabled={cloud||undefined}>
+            <input type="checkbox" disabled={pending} checked={cloud} onChange={e=>setCloud(e.target.checked)}/>
+            <span>智能核查</span>
+            <small>{cloud?'已开启（脱敏送审 + 二次校验）':'关闭 · 仅本地规则'}</small>
+          </label>}
+        </div>
+        {aiConfigured&&cloud&&<details className="claim-send"><summary>发送前预览 · 智谱 BigModel · 仅本次原句与证据</summary>
+          <p>用于措辞复核。请确认内容已脱敏且获准发送；关闭“智能核查”开关可只用本地规则。对话历史、个人台账和操作命令不发送。</p>
           {([...new Set(previewRows.map(r=>r.sentence))]).map(s=>{
             const parts=previewRows.filter(r=>r.sentence===s)
             return <div key={s}><b>第 {s} 句</b><p>{draft.slice(parts[0].start,parts.at(-1)!.end)}</p>
               {sentenceEvidence(cx,parts).map(e=><p key={e.id}><small>{e.id}</small> {e.text}</p>)}</div>
           })}
         </details>}
-        <button type="button" className="claim-action" onClick={()=>void run()} disabled={pending||dirty||hasRuling||revising}>逐句核查</button>
         {cloud&&retryable&&<button type="button" onClick={()=>void run(true)} disabled={pending||dirty||revising}>仅重试未完成且未裁决的句子</button>}
         <p role="status">{dirty?message+'，请先保存或放弃更改。':notice||meta.notice}</p>
         {!!meta.calls&&<small>{meta.model} · {meta.calls} 次 · {meta.elapsedMs} ms · {meta.tokens??'未知'} tokens · 实付待对账</small>}

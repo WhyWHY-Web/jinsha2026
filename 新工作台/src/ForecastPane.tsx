@@ -12,10 +12,10 @@ import { PanelHeader } from './PanelHeader'
 
 type Props={side:'left'|'right'|'setup'|'results'|'summary';ecology:ReturnType<typeof useEcology>;stations:Station[];reply:ForecastReply|null;error:boolean;day:string;locked:boolean;onLock:()=>void;
   scoped:ForecastStation[];analysis:ForecastAnalysis|null;usable:boolean;fresh:boolean;
-  onDay:(day:string)=>void;onStation:(id:string)=>void;onScope:(scope:string)=>void;onLatest:()=>void;onSave:()=>void;onEvidence:()=>void;taskControls?:ReactNode}
+  onDay:(day:string)=>void;onStation:(id:string)=>void;onScope:(scope:string)=>void;onLatest:()=>void;onSave:()=>void;onEvidence:()=>void;onHistory?:()=>void;taskControls?:ReactNode}
 const fmt=(value:number|null|undefined)=>value==null?'—':value.toLocaleString('zh-CN',{maximumFractionDigits:2})
 
-export function ForecastPane({side,ecology,stations,reply,error,day,scoped,analysis,usable,fresh,onDay,onStation,onScope,onLatest,onSave,onEvidence,taskControls,locked,onLock}:Props) {
+export function ForecastPane({side,ecology,stations,reply,error,day,scoped,analysis,usable,fresh,onDay,onStation,onScope,onLatest,onSave,onEvidence,onHistory,taskControls,locked,onLock}:Props) {
   const snapshot=reply?.snapshot
   const station=scoped.find(row=>row.id===analysis?.stationId)
   const days=analysis?.days ?? []
@@ -91,7 +91,15 @@ export function ForecastPane({side,ecology,stations,reply,error,day,scoped,analy
         })}</tr>)}</tbody></table></div>
       </details>}
     </div></section>}
-    {side==='results' && !usable && <div className="research-notice" role="status">暂无有效预测资料。请先检查左侧预报有效期和资料状态；数据与方法提供采集记录与重试入口。</div>}
+    {side==='results' && !usable && <section className="hud research-card"><PanelHeader title="历史快照与预报停展说明" tag="已停止展示未来压力"/><div className="research-content">
+      <h3>当前发布的未来七天气象批次已过有效期，已按口径规范自动停展</h3>
+      <p>{snapshot?`该发布快照有效期为 ${dateTime(snapshot.validFrom)} 至 ${dateTime(snapshot.validTo)}（抓取于 ${dateTime(snapshot.retrievedAt)}）。公开快照不会把过期预报伪装为“最新实况”。`:'当前尚未读取到有效七天预报批次。'}</p>
+      <div className="research-actions">
+        {onHistory && <button type="button" onClick={onHistory}>切换至 2015–2025 年历史生态评估</button>}
+        <button type="button" onClick={onLatest}><RefreshCw size={14}/>检查最新批次</button>
+        {snapshot && <button type="button" onClick={()=>downloadText('金沙江-气象原始批次-'+snapshot.id+'.json',JSON.stringify(snapshot,null,2))}><Download size={14}/>导出原始归档快照</button>}
+      </div>
+    </div></section>}
   </>
   return <>
     <section className="hud research-card"><PanelHeader title="模型与适用边界" tag="研究试验"/><div className="research-content">

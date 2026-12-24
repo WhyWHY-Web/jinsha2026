@@ -777,6 +777,7 @@ export default function App() {
   const forecastPane=(side:'setup'|'results'|'right'|'summary')=><ForecastPane side={side} ecology={ecology} stations={data?.stations ?? []} reply={forecast?.data?{...forecast.data,sourceStatus:forecastSource ?? forecast.data.sourceStatus}:null} error={forecast?.error ?? false}
     day={forecastDay} onDay={setForecastDay} scoped={forecastScoped} analysis={forecastAnalysis} usable={forecastView} fresh={forecastValid} onStation={setForecastStation}
     onScope={scope=>{ecology.setScope(scope);setSelectedId(scope.startsWith('station:')?scope.slice(8):null)}} onSave={()=>void saveCurrent()} onEvidence={()=>void downloadForecastEvidence()}
+    onHistory={()=>{setAnalysis('change');changeScene('ecology')}}
     locked={Boolean(forecastBatch)} onLock={()=>{if(forecastSnapshot)setForecastBatch(forecastSnapshot.id)}} onLatest={()=>{setForecastBatch('');setForecastDay('');setForecastVersion(v=>v+1);live.refresh()}}/>
   const ecologicalTasks=<div className="ecology-tasks">
     <select aria-label="分析任务" value={future?'future':analysis} onChange={event=>{
@@ -789,7 +790,7 @@ export default function App() {
     }}>
       <option value="current">年度状态</option>
       <option value="change">两期变化</option>
-      <option value="future">未来七天</option>
+      {(!publicBuild || future) && <option value="future">未来七天</option>}
       <option value="sensitivity">情景敏感性</option>
     </select>
     {eco && expectedRun && ecology.report && ecology.report.run.sha256!==expectedRun && <p className="run-mismatch" role="alert">原运行与当前输入不一致，请导入原证据 JSON 核对。当前结果保留独立运行号。</p>}
@@ -1105,7 +1106,7 @@ export default function App() {
     <h3>也可以直接开始一个研究任务</h3>
     <div className="help-tasks"><button type="button" onClick={()=>startTask('current')}><Leaf size={25}/><b>了解当前生态状况</b><span>从石鼓站 2025 年历史研究资料开始，查看 EEI 与输入依据。</span></button>
       <button type="button" onClick={()=>startTask('change')}><ChartNoAxesCombined size={25}/><b>比较两期变化</b><span>比较 2020 与 2025 的共同样本，核对固定背景与年度输入。</span></button>
-      <button type="button" onClick={()=>startTask('future')}><Waves size={25}/><b>查看未来七天压力</b><span>查看有有效期的气象驱动。生态胁迫仍为待校准的研究试验。</span></button></div>
+      {!publicBuild && <button type="button" onClick={()=>startTask('future')}><Waves size={25}/><b>查看未来七天压力</b><span>查看有有效期的气象驱动。生态胁迫仍为待校准的研究试验。</span></button>}</div>
     <p className="research-notice">历史资料、模型预报和假设情景分别标注。当前未接入分钟级遥测；没有有效资料时不输出确定风险。</p>
     <div style={{display:'flex',flexWrap:'wrap',gap:10,alignItems:'center'}}>
       <button type="button" className="help-skip" onClick={closeHelp}>返回工作台</button>

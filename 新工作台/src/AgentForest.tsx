@@ -97,13 +97,19 @@ function Reading({trace,frame,focus,pair}:{trace:CellTrace;frame:number;focus?:F
 }
 
 function Timeline({report,focus}:{report:ForestBrief;focus?:FocusGrid}){
-  const [frame,select]=useState(report.frame)
+  const traces=Array.isArray(report?.traces)?report.traces:[]
+  const maxIdx=Math.max(0,(traces[0]?.points?.length??1)-1)
+  const initialFrame=Math.max(0,Math.min(maxIdx,Number.isInteger(report?.frame)?report.frame:0))
+  const [frame,select]=useState(initialFrame)
+  const safeFrame=Math.max(0,Math.min(maxIdx,frame))
+  if(!traces.length||!traces[0]?.points?.length)return <p>林格观测明细暂不可用。</p>
   function pick(i:number){
-    select(i)
-    focus?.(report.traces[0].id,i,true)
+    const next=Math.max(0,Math.min(maxIdx,i))
+    select(next)
+    focus?.(traces[0].id,next,true)
   }
-  const {traces}=report
-  const current=traces[0].points[frame]
+  const current=traces[0].points[safeFrame]
+  if(!current)return <p>当前期次超出有效随访范围。</p>
   return <section className="agent-timeline" aria-label="逐期查证">
     <div className="plot-heading">
       <h4>{report.tests&&(report.line===report.mainLine?'主试验 · ':'试算 · ')}{report.index} 同季偏差</h4>
@@ -111,33 +117,36 @@ function Timeline({report,focus}:{report:ForestBrief;focus?:FocusGrid}){
     </div>
     <div className="plot-key">{traces.map((t,i)=><span key={t.id} className={'plot-series-'+i}>{t.id}</span>)}
       <span>圆环标记首次达线</span></div>
-    <Plot report={report} frame={frame} onPick={pick}/>
+    <Plot report={report} frame={safeFrame} onPick={pick}/>
     <div className="reading-header" aria-live="polite"><b>{label(current)}</b><span>{dayRange(current)}</span>
-      {frame!==report.frame&&<button type="button" onClick={()=>pick(report.frame)}>返回回答期次</button>}
+      {safeFrame!==initialFrame&&<button type="button" onClick={()=>pick(initialFrame)}>返回回答期次</button>}
     </div>
     <div className="period-controls">
-      <button type="button" disabled={!traces[0].points[frame-1]?.step} onClick={()=>pick(frame-1)}>上一期</button>
-      <button type="button" disabled={!traces[0].points[frame+1]?.step} onClick={()=>pick(frame+1)}>下一期</button>
+      <button type="button" disabled={!traces[0].points[safeFrame-1]?.step} onClick={()=>pick(safeFrame-1)}>上一期</button>
+      <button type="button" disabled={!traces[0].points[safeFrame+1]?.step} onClick={()=>pick(safeFrame+1)}>下一期</button>
     </div>
-    {traces.map(t=><Reading key={t.id} trace={t} frame={frame} focus={focus} pair={traces.length>1}/>)}
+    {traces.map(t=>t.points[safeFrame]?<Reading key={t.id} trace={t} frame={safeFrame} focus={focus} pair={traces.length>1}/>:null)}
   </section>
 }
 
 export function ForestResult({report,view,onAction}:{report:ForestBrief;view?:AgentStudy['recovery'];onAction:(action:AgentAction)=>void}){
-  const focus:FocusGrid|undefined=view?.selection===report.context.selection&&['meeting','map'].includes(view.page)?
+  const focus:FocusGrid|undefined=view?.selection===report.context?.selection&&['meeting','map'].includes(view.page)?
     (cell,frame,preview)=>onAction({type:'showGrid',grid:{cell,frame,preview,selection:report.context.selection}}):undefined
-  const {title,detail,next,limit,site,roster,traces}=report
+  const traces=Array.isArray(report?.traces)?report.traces:[]
+  const roster=Array.isArray(report?.roster)?report.roster:[]
+  const tests=Array.isArray(report?.tests)&&report.tests.length?report.tests:undefined
+  const {title,detail,next,limit,site}=report
   return <div className="agent-forest">
     <div className="forest-verdict">
       <h3>{title}</h3>
       <p className="forest-place">{site}</p>
-      <p>{report.context.topic==='gaps'&&roster.length?'先查缺一期的相邻组合，再按时间和格号排列。':detail}</p>
+      <p>{report.context?.topic==='gaps'&&roster.length?'先查缺一期的相邻组合，再按时间和格号排列。':detail}</p>
       <p className="forest-limit"><Info size={15}/>{limit}</p>
       <div className="forest-next"><ScanSearch size={18}/><div><strong>下一步</strong>{next}</div></div>
     </div>
-    {report.tests&&<div className="forest-trials">
-      <h4>固定 {report.tests[0].rows.length} 个持续下降格</h4>
-      {report.tests.map(test=><details key={test.line} open={test.line===report.requested}>
+    {tests&&<div className="forest-trials">
+      <h4>固定 {tests[0].rows.length} 个持续下降格</h4>
+      {tests.map(test=><details key={test.line} open={test.line===report.requested}>
         <summary>{test.label} {test.line} · 达线 {test.confirmed} 格，缺测未定 {test.unknown} 格</summary>
         {test.rows.map(row=><p key={row.id}><b>{row.id}</b> {row.change||(row.confirm?'第 '+row.confirm+' 期首次达线':'结论不变')}</p>)}
       </details>)}
