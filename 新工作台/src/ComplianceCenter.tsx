@@ -145,7 +145,7 @@ export function ComplianceCenter({data,report,onOpenMeeting,onStartDemo}:Props){
       ``,
       `- **运行期人机协同边界**：偏干 P20 识别、MOD13Q1 子格质控、连续两期 −0.03/−0.02 判据、中文数量/否定/期次规则核查（${claimPromptVersion}）与 SHA-256 完整性校验全部由确定性代码独立执行；智谱大模型（默认 ${services[1]}，问答可选 ${services[0]}，提示版本 ${reviewVersion}/${answerVersion}）默认关闭，仅在复核人主动勾选脱敏确认后经 Cloudflare Worker 调用，返回建议须通过本地二次数字与原句接地校验，超时 ${timeoutMs/1000} 秒或断网零成本自动回退本地规则。`,
       `- **使用成本可控**：离线规则与桌面便携包为 0 Token / 0 API 费用；云端单句上限 400 tokens、问答上限 600 tokens，单节点限流约 36 次/分钟，界面如实记录请求次数与返回 tokens，未出账单留空不虚报。`,
-      `- **界面 AIGC 素材显著标注**：顶栏极光（aurora.webp）、远山剪影（ridgeline.webp）与态势大屏氛围底纹（dashboard-atmosphere.webp）为无文字 AI 生成装饰背景，不承载任何科学读数；顶栏、桌面启动器、实录导引角标及全部导出 PDF/HTML 均显著标注“部分 AI 生成”。`,
+      `- **界面 AIGC 标识与轻量化**：已移除装饰性 AI 背景位图，工作台全面采用纯 CSS 科研纸感浅色界面；代码与文案辅助痕迹在顶栏、桌面启动器、实录导引角标及全部导出 PDF/HTML 均显著标注“部分 AI 生成”。`,
       `- **真实数据脱敏规范**：公开遥感与气象站点采用官方公开科学档案；人工审稿初稿、经办代号与现场 CSV 执行“岗位代号化 + 本地存储优先 + 外发私钥/隐私正则拦截 + 发送前原文与证据明文预览 + 交接前脱敏核对”五重保护。`,
       `- **待团队据实补充项（严禁虚构）**：学校与队员实名分工、八项原创与授权签字、真实参与者盲测/试用记录与实付账单（当前尚未开展真实验证，保留 7 文件空白试用工具包）、≤3 分钟无剪辑连续真实运行录屏。`,
       ``,
@@ -254,7 +254,7 @@ export function ComplianceCenter({data,report,onOpenMeeting,onStartDemo}:Props){
               <tr><th scope="row">偏干判据与规则审稿核心</th><td>确定性算法（`{claimPromptVersion}`）</td><td>P20 降水、MOD13Q1 质控、连续两期偏差、数量/否定/跨期校验与 SHA-256 独立执行，无模型幻觉</td></tr>
               <tr><th scope="row">逐句措辞复核与证据问答</th><td>智谱 `{services[1]}` / `{services[0]}`（`{reviewVersion}` / `{answerVersion}`）</td><td>默认关闭，复核人主动勾选后仅发送当前脱敏句与绑定证据；返回须经 `grounded` 原句数字接地校验</td></tr>
               <tr><th scope="row">本机知识解释（可选）</th><td>本机 Ollama `qwen2.5:3b`（可设 `off`）</td><td>仅对白名单文档与代码行号做本地解释，通过事实核对才展示，无任意命令或改库权限</td></tr>
-              <tr><th scope="row">界面 AIGC 装饰背景素材</th><td>`aurora.webp`、`ridgeline.webp`、`dashboard-atmosphere.webp`</td><td>纯无文字视觉装饰位图，不参与任何图表或地图读数；已在顶栏、极光设置、态势大屏及导出件显著标注</td></tr>
+              <tr><th scope="row">界面渲染与辅助标注</th><td>纯 CSS 浅色科研样式（已移除 AI 装饰背景位图）</td><td>不参与任何图表或地图读数；顶栏及导出件继续显著标注“部分 AI 生成”</td></tr>
               <tr><th scope="row">研发期 AI 辅助说明</th><td>代码与文案辅助工具（须在 Word 声明）</td><td>界面与一页简报/评估简报/桌面启动器统一标注“部分 AI 生成”；具体团队分工与占比由队员按实情填报</td></tr>
             </tbody>
           </table>

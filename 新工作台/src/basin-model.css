@@ -1,7 +1,7 @@
 .map-surface {
   container: terrain / inline-size;
-  --terrain-ink:#0e302df5;
-  --terrain-line:#759d92;
+  --terrain-ink:rgba(255,255,255,.94);
+  --terrain-line:#ccd4ce;
 }
 .terrain-controls {
   position:absolute;z-index:5;left:10px;top:10px;right:94px;
@@ -11,24 +11,28 @@
 .terrain-view-switch,.terrain-controls .basin-model-caption,.terrain-controls button.nearby-enter {
   display:flex;align-items:center;gap:4px;padding:3px;
   border:1px solid var(--terrain-line);border-radius:6px;
-  background:var(--terrain-ink);color:#fff;
+  background:var(--terrain-ink);color:#172326;
   font-size:14px;line-height:1.4;
 }
 .terrain-controls .terrain-view-switch button,.terrain-controls .basin-model-caption select {
-  font-size:14px;line-height:1.4;color:#ebf9f3;padding:4px 8px;min-height:34px;
+  font-size:14px;line-height:1.4;color:#172326;padding:4px 8px;min-height:34px;
   background:transparent;border:1px solid transparent;border-radius:4px;cursor:pointer;
 }
-.terrain-controls .basin-model-caption select {color-scheme:dark;background:#28524c}
-.terrain-controls .basin-model-caption span {padding-inline:6px}
+.terrain-controls .basin-model-caption select {color-scheme:light;background:#f5f6f4;border-color:#ccd4ce}
+.terrain-controls .basin-model-caption span {padding-inline:6px;color:#5a696e}
 .terrain-controls .terrain-view-switch button[aria-pressed=true],
 .terrain-controls button.nearby-enter {
-  background:#def4e7;color:#143b34;font-weight:600;
+  background:#186a58;color:#ffffff;font-weight:600;border-color:#186a58;
 }
 .terrain-controls button.nearby-enter {min-height:42px;padding:6px 12px;cursor:pointer}
 .terrain-controls .terrain-view-switch button:enabled:hover,.terrain-controls button.nearby-enter:enabled:hover {
-  background:#fff;color:#0b4737;
+  background:#e7f3ef;color:#186a58;
 }
-.map-surface :is(button,select,summary):focus-visible {outline:3px solid #ffdb8e;outline-offset:2px}
+.terrain-controls .terrain-view-switch button[aria-pressed=true]:enabled:hover,
+.terrain-controls button.nearby-enter:enabled:hover {
+  background:#125446;color:#ffffff;
+}
+.map-surface :is(button,select,summary):focus-visible {outline:2px solid #186a58;outline-offset:2px}
 .map-surface .map-tools {z-index:5}
 .map-surface .map-tools button {font-size:14px;cursor:pointer}
 .map-surface .map-tools button:disabled {opacity:.65;cursor:default}
@@ -41,27 +45,27 @@
 .terrain-notes .remote-map-status,.terrain-notes .map-loading-note,
 .map-surface .terrain-notes .map-source-note {
   position:static;margin:0;max-width:min(100%,560px);overflow-wrap:anywhere;
-  font-size:13px;line-height:1.5;background:var(--terrain-ink);color:#effffb;
+  font-size:13px;line-height:1.5;background:var(--terrain-ink);color:#172326;
   border:1px solid var(--terrain-line);border-radius:5px;padding:6px 10px;
 }
 .map-surface .terrain-notes .map-source-note {max-height:166px;overflow:auto;pointer-events:auto}
 .map-surface .terrain-notes .map-source-note :is(b,a) {font-size:inherit}
 .terrain-notes .remote-map-status {pointer-events:auto}
 .terrain-notes:has(details[open]) .map-loading-note {display:none}
-.terrain-notes button {cursor:pointer;margin-left:8px;padding:4px 8px;background:#e6fff0;color:#193e36;border-radius:4px}
-.basin-model-source a {display:inline-block;margin-right:8px}
+.terrain-notes button {cursor:pointer;margin-left:8px;padding:4px 8px;background:#186a58;color:#ffffff;border:1px solid #186a58;border-radius:4px}
+.basin-model-source a {display:inline-block;margin-right:8px;color:#186a58}
 .basin-model-source summary {display:flex;align-items:center;gap:16px;cursor:pointer;list-style:none}
-.basin-model-source summary>span {display:flex;align-items:center;gap:4px;margin-left:auto;white-space:nowrap;color:#d0f3e8}
+.basin-model-source summary>span {display:flex;align-items:center;gap:4px;margin-left:auto;white-space:nowrap;color:#186a58}
 .basin-model-source[open] summary svg {transform:rotate(180deg)}
 .basin-model-source summary b {margin:0}
 .basin-model-source>div {display:grid;gap:4px;padding-top:8px}
 
 .map-surface .map-pin .pin-label {
   transform:none;padding:4px 8px;font-size:14px;line-height:1.35;text-align:center;
-  border-color:var(--pin);background:#0c2729f5;color:#fff;
-  box-shadow:0 3px 8px #05151f55;backdrop-filter:none;
+  border-color:var(--pin);background:rgba(255,255,255,.94);color:#172326;
+  box-shadow:0 2px 6px rgba(23,35,38,.12);backdrop-filter:none;
 }
-.map-surface .pin-label small {font-size:13px;color:#ddf6ef;font-variant-numeric:tabular-nums}
+.map-surface .pin-label small {font-size:13px;color:#5a696e;font-variant-numeric:tabular-nums}
 .map-surface .pin-active .pin-label {font-size:16px;padding:6px 10px;border-width:2px}
 .map-surface .pin-active .pin-label small {font-size:14px}
 .map-surface .map-pin:focus-visible .pin-label {display:block}
@@ -74,7 +78,7 @@
 .dashboard-map .dashboard-map-selection {
   position:static;display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;
   font-size:15px;border-radius:0;padding:7px 12px;
-  background:#153f38;color:#fff;
+  background:#ffffff;color:#172326;border-top:1px solid #e2e6e2;
 }
 .dashboard-map .dashboard-map-selection button {margin-left:auto;font-size:14px}
 @media (max-width:700px) {
@@ -98,16 +102,16 @@
   .map-surface .map-tools {grid-template-columns:34px;gap:4px;right:6px;top:6px}
 }
 .map-surface > .terrain {
-  background-color: #142e4b;
+  background-color: #edf2ef;
   background-image:
-    radial-gradient(circle, #a3e9f46b 1px, transparent 1.8px),
-    linear-gradient(90deg, transparent 56px, #8bd4ef27 56px, #8bd4ef27 57px, transparent 57px),
-    linear-gradient(180deg, transparent 56px, #8bd4ef27 56px, #8bd4ef27 57px, transparent 57px),
+    radial-gradient(circle, rgba(24,106,88,.18) 1px, transparent 1.8px),
+    linear-gradient(90deg, transparent 56px, rgba(90,115,112,.14) 56px, rgba(90,115,112,.14) 57px, transparent 57px),
+    linear-gradient(180deg, transparent 56px, rgba(90,115,112,.14) 56px, rgba(90,115,112,.14) 57px, transparent 57px),
     linear-gradient(90deg, transparent 14px, #8bd4ef10 14px, #8bd4ef10 15px, transparent 15px),
     linear-gradient(180deg, transparent 14px, #8bd4ef10 14px, #8bd4ef10 15px, transparent 15px),
     radial-gradient(ellipse at 63% 22%, #3286a7aa, transparent 68%),
     radial-gradient(ellipse at 15% 88%, #227c8d88, transparent 61%),
-    linear-gradient(145deg, #142e4b, #153d5a 55%, #132c46);
+    linear-gradient(145deg, #f5f6f4, #eaf0ec 55%, #e5ece8);
   background-size: 112px 112px, 112px 112px, 112px 112px, 28px 28px, 28px 28px, 100% 100%, 100% 100%, 100% 100%;
   background-position: center;
 }

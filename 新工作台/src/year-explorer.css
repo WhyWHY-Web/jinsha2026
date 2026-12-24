@@ -9,8 +9,8 @@
 .yr-heading small{display:block;margin-top:2px;font-size:13px}
 .yr-controls{gap:9px;flex:none}
 .yr-controls button,.yr-controls select{min-height:38px}
-.rg-shell .yr-period{color:var(--teal);background:var(--ui-active);border-color:#35716e;font-weight:600}
-.rg-shell .yr-period:hover:not(:disabled){background:#225659;color:#c5fff3}
+.rg-shell .yr-period{color:var(--ui-accent);background:var(--ui-active);border-color:#9dc8bb;font-weight:600}
+.rg-shell .yr-period:hover:not(:disabled){background:#d7ece5;color:var(--ui-action-hover)}
 .yr-explorer .yr-shelf select{min-height:30px;font-size:.96em}
 .rg-shell p.yr-no-flags{margin-top:1em;color:var(--muted);text-align:center}
 .rg-shell .yr-explorer .yr-audit-count button[aria-pressed=true]{color:var(--alert)}
@@ -40,28 +40,28 @@
 .rg-shell .period-table small{font-size:.92em}
 .period-table [data-opposite=true],.rg-modal p.period-warning{color:var(--alert)}
 .period-table td>svg,.period-warning svg{margin-right:5px}
-.period-warning{padding:10px 14px;background:#352b21;border-left:3px solid var(--alert)}
+.period-warning{padding:10px 14px;background:var(--ui-warning);border-left:3px solid var(--ui-alert)}
 .rg-modal:has(.period-table) details p{margin-top:8px;word-break:break-word}
 .yr-controls button:not(.yr-period):has(>svg:only-child),.yr-map-tools button{width:38px;padding:0}
-.yr-modes{border:1px solid #374b65;border-radius:7px;overflow:hidden}
+.yr-modes{border:1px solid var(--ui-edge);border-radius:7px;overflow:hidden}
 .yr-modes button{border:0;min-height:36px;border-radius:0}
-.rg-shell .yr-modes button[aria-pressed=true]{font-weight:650;background:#205259;color:#90f3e0}
+.rg-shell .yr-modes button[aria-pressed=true]{font-weight:650;background:var(--ui-active);color:var(--ui-accent)}
 .yr-time{padding:5px 8px;gap:.6em;background:var(--surface);border:1px solid var(--line);border-radius:10px}
 .yr-time button{min-width:36px;min-height:36px;font-size:1em;padding-inline:.54em}
 .rg-shell .yr-explorer .yr-time button{border-color:transparent;background-color:transparent}
-.rg-shell .yr-explorer .yr-time .yr-run{background:var(--teal);color:var(--ui-on-accent);padding-inline:.85em;font-weight:650}
-.rg-shell .yr-explorer .yr-time .yr-run:hover{background:#97f0dc}
+.rg-shell .yr-explorer .yr-time .yr-run{background:var(--ui-action);color:var(--ui-on-accent);padding-inline:.85em;font-weight:650}
+.rg-shell .yr-explorer .yr-time .yr-run:hover{background:var(--ui-action-hover)}
 .yr-years{gap:6px;flex:1}
 .yr-series-name{display:grid;line-height:1.35;text-align:center;min-width:3.2em}
 .yr-series-name small,.yr-years button small{font-size:12px;line-height:1.25}
 .yr-years button{flex:1;flex-direction:column;gap:0;min-height:42px;line-height:1.25}
 .yr-years button[aria-current=date] small{color:inherit}
-.rg-shell .yr-time .yr-years button[aria-current=date]{color:#ffcf81;background:#3a3021;box-shadow:inset 0 0 0 1px #a37a40;font-weight:700}
-.rg-shell .yr-time button:hover:not(:disabled){color:#d2fff6;background-color:#163e42}
+.rg-shell .yr-time .yr-years button[aria-current=date]{color:var(--ui-accent);background:var(--ui-active);box-shadow:inset 0 0 0 1px var(--ui-accent);font-weight:700}
+.rg-shell .yr-time button:hover:not(:disabled){color:var(--ui-accent);background-color:var(--ui-hover)}
 .rg-shell select.yr-pick-year{display:none}
 .yr-body{display:grid;grid-template-columns:minmax(0,1.92fr) minmax(374px,1fr);gap:var(--gap);height:clamp(490px,52dvh,760px)}
 .yr-explorer[data-wide=true] .yr-body{height:max(500px,calc(100dvh - 328px))}
-.yr-scope,.yr-body aside,.yr-trace{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.yr-scope,.yr-body aside,.yr-trace{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden}
 .yr-scope>header{padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap;row-gap:5px}
 .yr-counts{gap:.96em;color:var(--muted);font-size:.94em;flex-wrap:wrap;row-gap:.2em}
 .yr-counts b{font-size:1.12em}
@@ -73,21 +73,21 @@
 .yr-views[data-pair=true] .yr-stamp strong{font-size:28px}
 .yr-views[data-pair=true] .yr-stamp{left:10px;top:7px}
 .yr-views[data-pair=true] .yr-stamp span{font-size:11px}
-.yr-map{position:relative;flex:1;background:#0b1a2a;overflow:hidden;isolation:isolate;user-select:none}
-.yr-map img{position:absolute;max-width:none;pointer-events:none;opacity:.42;filter:grayscale(1) contrast(1.3);mix-blend-mode:luminosity}
+.yr-map{position:relative;flex:1;background:#edf2ef;overflow:hidden;isolation:isolate;user-select:none}
+.yr-map img{position:absolute;max-width:none;pointer-events:none;opacity:.22;filter:grayscale(1) contrast(1.1);mix-blend-mode:multiply}
 .yr-map canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
-.yr-stamp{position:absolute;pointer-events:none;top:12px;left:18px;display:flex;flex-direction:column;text-shadow:0 2px 6px #05121c}
-.yr-stamp strong{color:#eff9ff;font-size:clamp(34px,3vw,62px);letter-spacing:.018em;line-height:1.18;font-weight:600;animation:yr-arrive .25s ease-out}
-.yr-stamp span{color:#e3eff9;font-size:13px}
+.yr-stamp{position:absolute;pointer-events:none;top:12px;left:18px;display:flex;flex-direction:column;text-shadow:0 1px 4px rgba(255,255,255,.92)}
+.yr-stamp strong{color:var(--ink);font-size:clamp(34px,3vw,62px);letter-spacing:.018em;line-height:1.18;font-weight:600;animation:yr-arrive .25s ease-out}
+.yr-stamp span{color:var(--ui-ink-2);font-size:13px}
 @keyframes yr-arrive{from{opacity:.55;transform:translateY(4px)}to{opacity:1;transform:none}}
 .yr-map-tools{position:absolute;top:10px;right:10px;display:grid;gap:6px}
-.rg-shell .yr-explorer .yr-map-tools button{color:#e5f1ff;background-color:#0a192be8;border-color:#5b728a;min-height:36px;width:36px}
-.yr-map-tools button:hover svg{color:#85f9e7}
-.yr-retry{position:absolute;top:36%;left:12%;max-width:77%;background:#13273a;color:white}
-.yr-ruler,.yr-credit{position:absolute;bottom:8px;color:#edf7ff;font-size:12px;text-shadow:1px 1px 2px #030817;pointer-events:none}
+.rg-shell .yr-explorer .yr-map-tools button{color:var(--ink);background-color:rgba(255,255,255,.94);border-color:var(--ui-edge);min-height:36px;width:36px}
+.yr-map-tools button:hover svg{color:var(--ui-accent)}
+.yr-retry{position:absolute;top:36%;left:12%;max-width:77%;background:var(--ui-paper);color:var(--ink);border-color:var(--ui-edge)}
+.yr-ruler,.yr-credit{position:absolute;bottom:8px;color:var(--ink);font-size:12px;text-shadow:0 1px 3px rgba(255,255,255,.95);pointer-events:none}
 .yr-ruler{text-align:center;left:12px;border-bottom:2px solid currentColor;white-space:nowrap}
-.yr-credit{right:12px;background:#091725b3;padding-inline:4px}
-.yr-key{padding:12px 16px 4px;gap:24px;font-size:13px;color:#d2dfed}
+.yr-credit{right:12px;background:rgba(255,255,255,.86);padding:1px 6px;border-radius:4px}
+.yr-key{padding:12px 16px 4px;gap:24px;font-size:13px;color:var(--ui-ink-2)}
 .yr-colors{display:flex;flex:1;align-items:flex-start;height:32px;padding:0 4px;max-width:600px}
 .yr-colors i{flex:1;height:9px;position:relative}
 .yr-colors i:first-child{border-radius:3px 0 0 3px}
@@ -100,8 +100,8 @@
 .yr-numbers{justify-content:space-between;padding:11px 0}
 .yr-numbers>span{display:flex;flex-direction:column;color:var(--muted);font-size:.92em}
 .yr-numbers>span:last-child{text-align:right}
-.yr-numbers b{color:#f7fbff;line-height:1.46;font-size:clamp(19px,1.46vw,28px);font-weight:620}
-.yr-caution{color:#fdd596;gap:7px;font-size:.93em;line-height:1.4}
+.yr-numbers b{color:var(--ink);line-height:1.46;font-size:clamp(19px,1.46vw,28px);font-weight:620}
+.yr-caution{color:var(--alert);gap:7px;font-size:.93em;line-height:1.4}
 .yr-list{flex:1;min-height:0;display:flex;flex-direction:column}
 .yr-list-title{padding:9px 15px 6px;flex-wrap:wrap;gap:4px}
 .rg-shell .yr-explorer .yr-list-title :is(button,select){min-height:32px;font-size:13px;padding-inline:7px}
@@ -115,21 +115,21 @@
 .yr-list-title select{min-height:31px;font-size:13px;border-radius:6px}
 .yr-rows{overflow:auto;flex:1;overscroll-behavior:contain;scrollbar-gutter:stable}
 .yr-rows table{width:100%;border-collapse:separate;border-spacing:0;font-size:clamp(13px,.94vw,17px);white-space:nowrap}
-.yr-rows thead th{position:sticky;top:0;color:var(--muted);background:#192940;z-index:1;font-size:.94em}
-.yr-rows :is(th,td){height:34px;padding:2px 6px;text-align:right;font-weight:500;border-bottom:1px solid #27384e}
+.yr-rows thead th{position:sticky;top:0;color:var(--muted);background:var(--ui-soft);z-index:1;font-size:.94em}
+.yr-rows :is(th,td){height:34px;padding:2px 6px;text-align:right;font-weight:500;border-bottom:1px solid var(--line)}
 .rg-shell[data-page=years] table :is(td,th){border-color:var(--line);border-top:none;box-shadow:none}
 .rg-shell[data-page=years] table tbody :is(td,th){background:inherit}
-.rg-shell[data-page=years] table thead th{background:#192940;color:#bed0e4}
+.rg-shell[data-page=years] table thead th{background:var(--ui-soft);color:var(--muted)}
 .rg-shell[data-page=years] .ar-check table :is(td,th){padding:5px 4px;height:32px}
 .rg-shell[data-page=years] .ar-check details summary{display:flex;white-space:normal}
 .yr-rows th:first-child{text-align:left;padding-left:14px}
 .yr-rows tbody tr{background:var(--surface);color:var(--ink);cursor:pointer}
 .yr-rows td:last-child,.yr-rows th:last-child{text-align:center}
-.yr-rows tr[aria-selected=true]{background:var(--ui-warning);box-shadow:inset 3px 0 #ffc678;color:#ffd693}
+.yr-rows tr[aria-selected=true]{background:var(--ui-active);box-shadow:inset 3px 0 var(--ui-accent);color:var(--ink);font-weight:600}
 .yr-rows tr[data-hover=true]:not([aria-selected=true]){background:var(--ui-hover)}
 .rg-shell .yr-explorer .yr-rows button{font-size:1em;min-height:32px;gap:4px;background:transparent;color:inherit;padding:0 2px;border:none}
 .rg-shell .yr-rows td button{font-size:13px;min-width:32px}
-.rg-shell .yr-rows td button:has(svg){color:#ffcd83}
+.rg-shell .yr-rows td button:has(svg){color:var(--alert)}
 .yr-rows button svg.lucide{width:14px;height:14px}
 .yr-audit-count{padding:4px 12px;font-size:13px;color:var(--muted);border-top:1px solid var(--line)}
 .rg-shell .yr-audit-count button,.rg-shell .yr-shelf header button{padding:0 2px;min-height:30px;border:0;color:var(--teal);background:transparent;font-size:inherit;gap:.15em}

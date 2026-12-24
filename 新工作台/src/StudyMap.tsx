@@ -64,12 +64,12 @@ export default function StudyMap({config,rows,candidates,selected,pick,expanded,
     ctx.translate(w/2-x*scale,h/2+y*scale)
     ctx.scale(scale,scale)
     ctx.lineJoin='round';ctx.lineCap='round'
-    ctx.fillStyle='rgba(32,103,129,.25)'
+    ctx.fillStyle='rgba(24,106,88,.08)'
     ctx.fill(layers.basin,'evenodd')
-    ctx.strokeStyle='rgba(131,195,216,.65)';ctx.lineWidth=unit/scale
+    ctx.strokeStyle='rgba(90,115,112,.45)';ctx.lineWidth=unit/scale
     ctx.stroke(layers.basin)
-    ctx.strokeStyle='#227282';ctx.lineWidth=3.9*unit/scale;ctx.stroke(layers.river)
-    ctx.strokeStyle='#72ede4';ctx.lineWidth=2.3*unit/scale;ctx.stroke(layers.river)
+    ctx.strokeStyle='#ffffff';ctx.lineWidth=3.9*unit/scale;ctx.stroke(layers.river)
+    ctx.strokeStyle='#2880a1';ctx.lineWidth=2.3*unit/scale;ctx.stroke(layers.river)
     ctx.restore()
     drawAnchors(ctx,points,5*unit)
     const labels:{l:number;r:number;t:number;b:number}[]=[]
@@ -78,14 +78,14 @@ export default function StudyMap({config,rows,candidates,selected,pick,expanded,
       const radius=(active?8:flag?6.7:5.4)*unit
       ctx.save();ctx.translate(left,top)
       if(active){
-        ctx.strokeStyle='#ffd286';ctx.lineWidth=1.5*unit
+        ctx.strokeStyle='#b86a14';ctx.lineWidth=1.5*unit
         ctx.beginPath();ctx.arc(0,0,radius+5*unit,0,2*Math.PI);ctx.stroke()
       }
       ctx.beginPath()
       if(flag){ctx.rotate(Math.PI/4);ctx.rect(-radius*.8,-radius*.8,1.6*radius,1.6*radius)}
       else ctx.arc(0,0,radius,0,2*Math.PI)
-      ctx.fillStyle=flag?gold:mint;ctx.strokeStyle='#0a1d31';ctx.lineWidth=2*unit
-      ctx.shadowBlur=4;ctx.shadowColor='#03122288';ctx.fill();ctx.shadowBlur=0;ctx.stroke();ctx.restore()
+      ctx.fillStyle=flag?gold:mint;ctx.strokeStyle='#ffffff';ctx.lineWidth=2*unit
+      ctx.fill();ctx.stroke();ctx.restore()
     }
     // Place the current and hovered names first, then fit other labels clear of every marker.
     const priority=(p:typeof points[number])=>p.station.id===hover?3:p.active?2:p.flag?1:0
@@ -100,11 +100,12 @@ export default function StudyMap({config,rows,candidates,selected,pick,expanded,
         if(l<2 || r>w-2 || t<3 || b>h-4 || labels.some(a=>l<a.r && r>a.l && t<a.b && b>a.t))continue
         if(points.some(a=>a!==p && a.left>l-8*unit && a.left<r+8*unit && a.top>t-8*unit && a.top<b+8*unit))continue
         if(highlight){
-          ctx.fillStyle='#ffd28b';ctx.beginPath();ctx.roundRect(l,t,width,height,5*unit);ctx.fill()
+          ctx.fillStyle='#fef3dc';ctx.beginPath();ctx.roundRect(l,t,width,height,5*unit);ctx.fill()
+          ctx.strokeStyle='#b86a14';ctx.lineWidth=1;ctx.stroke()
         }
         ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round'
-        if(!highlight){ctx.lineWidth=3*unit;ctx.strokeStyle='#081629f2';ctx.strokeText(label,l+width/2,t+height/2)}
-        ctx.fillStyle=highlight?'#13253a':'#eef5ff';ctx.fillText(label,l+width/2,t+height/2)
+        if(!highlight){ctx.lineWidth=3*unit;ctx.strokeStyle='rgba(255,255,255,.92)';ctx.strokeText(label,l+width/2,t+height/2)}
+        ctx.fillStyle='#172326';ctx.fillText(label,l+width/2,t+height/2)
         labels.push({l:l-2,r:r+2,t:t-2,b:b+2})
         break
       }
@@ -208,20 +209,20 @@ export function RecoveryAreas({areas,current,pick}:{areas:{area:string;name:stri
     const {x,y,scale}=layout.camera,dpr=Math.min(2,devicePixelRatio)
     el.width=Math.round(w*dpr);el.height=Math.round(h*dpr)
     ctx.scale(dpr,dpr);ctx.save();ctx.translate((w-inset)/2-x*scale,h/2+y*scale);ctx.scale(scale,scale)
-    ctx.lineJoin='round';ctx.fillStyle='#12374b';ctx.fill(layers.basin,'evenodd')
-    ctx.strokeStyle='#508fa0';ctx.lineWidth=.9/scale;ctx.stroke(layers.basin)
-    ctx.strokeStyle='#72ede4';ctx.lineWidth=1.8/scale;ctx.stroke(layers.river)
+    ctx.lineJoin='round';ctx.fillStyle='rgba(24,106,88,.12)';ctx.fill(layers.basin,'evenodd')
+    ctx.strokeStyle='#7e9491';ctx.lineWidth=.9/scale;ctx.stroke(layers.basin)
+    ctx.strokeStyle='#2880a1';ctx.lineWidth=1.8/scale;ctx.stroke(layers.river)
     ctx.restore()
     const markers=layout.positions.map((p,i)=>({...p,top:8+(i+.5)*(h-16)/areas.length,active:p.area===current}))
       .sort((a,b)=>Number(a.active)-Number(b.active))
     for(const p of markers){
       ctx.beginPath();ctx.moveTo(p.x,p.y)
       ctx.lineTo(w-inset-8,p.top);ctx.lineTo(w-inset+2,p.top)
-      ctx.lineWidth=p.active?2:1;ctx.strokeStyle=p.active?'#64e1cb':'#88a3bf';ctx.stroke()
+      ctx.lineWidth=p.active?2:1;ctx.strokeStyle=p.active?'#186a58':'#8fa39f';ctx.stroke()
     }
     for(const p of markers){
       ctx.beginPath();ctx.arc(p.x,p.y,p.active?5.5:3.8,0,Math.PI*2)
-      ctx.fillStyle=p.active?'#f6c967':'#fff';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#103e36';ctx.stroke()
+      ctx.fillStyle=p.active?'#b86a14':'#186a58';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#ffffff';ctx.stroke()
     }
   },[layers,w,h,layout,current,inset,areas])
   return <div className="rg-area-map" style={{minHeight:areas.length*58+16}}><canvas ref={ref} aria-label="金沙江流域与样区位置" role="img"/>

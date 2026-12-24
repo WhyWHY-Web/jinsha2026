@@ -47,7 +47,7 @@ export function readViewQuery(search = window.location.search, onlineDefault = t
   const recovery=q.get('mode')==='recovery'||home
   const studyView=recovery?readStudyView(q):undefined
   if(home&&studyView){
-    Object.assign(studyView,meetingView())
+    studyView.page='years'
   }
   if(studyView&&(home||studyView.page==='years'&&!studyView.trendMode&&!studyView.trendStation)){
     studyView.trendYear??=studyWindow.to
@@ -133,7 +133,7 @@ export function writeViewQuery(view:ViewQuery, url = new URL(window.location.hre
   else q.delete('inspect')
   if(view.rseiMask!=='common')q.set('mask',view.rseiMask);else q.delete('mask')
   if(view.workspaceView!==(view.rsei?'map':'chart'))q.set('view',view.workspaceView);else q.delete('view')
-  writeStudyView(q,view.dashboard?.recovery)
+  writeStudyView(q,view.scene==='dashboard'?view.dashboard?.recovery:undefined)
   if (view.dashboard) {
     for(const key of ['study','drop','budget','plan','plot','queue','climateSource','lost','fold'] as const) {
       const value=view.dashboard[key]

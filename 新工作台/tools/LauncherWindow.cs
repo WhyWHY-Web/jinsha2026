@@ -29,8 +29,8 @@ internal sealed class LauncherWindow
     private Task starting;
     private bool quitting, checking;
     private DateTime startedAt, lastSummary = DateTime.MinValue;
-    private static readonly Brush Green = new SolidColorBrush(Color.FromRgb(156, 229, 189));
-    private static readonly Brush Amber = new SolidColorBrush(Color.FromRgb(237, 189, 125));
+    private static readonly Brush Green = new SolidColorBrush(Color.FromRgb(24, 106, 88));
+    private static readonly Brush Amber = new SolidColorBrush(Color.FromRgb(184, 106, 20));
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, ref int value, int size);
@@ -116,7 +116,8 @@ internal sealed class LauncherWindow
         tray = new Forms.NotifyIcon { Text = WindowsLauncher.Title, Icon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location), Visible = true };
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("显示启动面板", null, delegate { Show(); });
-        menu.Items.Add("打开本次会审（主流程）", null, async delegate { await Open("/"); });
+        menu.Items.Add("打开工作台（流域总览）", null, async delegate { await Open("/"); });
+        menu.Items.Add("打开森林会审（AI 简报复核）", null, async delegate { await Open("/?board=study&mode=recovery&pane=meeting"); });
         menu.Items.Add("开启 3 分钟连续实录导引", null, async delegate { await Open("/?board=study&mode=recovery&pane=meeting&demo=1"); });
         menu.Items.Add("赛项合规与指标核对", null, async delegate { await Open("/?scene=methods&dataTab=compliance"); });
         menu.Items.Add("查看已存成果", null, async delegate { await Open("/?scene=results"); });
@@ -186,7 +187,7 @@ internal sealed class LauncherWindow
             service = candidate; candidate = null;
             startedAt = DateTime.Now; lastSummary = DateTime.MinValue;
             Text("AddressText", WindowsLauncher.Address(service.Port));
-            Text("DataCheck", "校验通过"); Text("PageCheck", "校验通过"); Text("StartLabel", "进入本次会审");
+            Text("DataCheck", "校验通过"); Text("PageCheck", "校验通过"); Text("StartLabel", "进入工作台");
             Text("ActionHint", "收起面板后服务继续运行 · 从托盘可随时返回");
             Status("运行中", WindowsLauncher.Address(service.Port) + "  ·  本机环境已就绪", Green);
         }
@@ -273,7 +274,7 @@ internal sealed class LauncherWindow
         if (service != null) { service.Dispose(); service = null; }
         File.Delete(marker);
         Text("ServiceCheck", "未启动"); Text("DataCheck", "启动时校验"); Text("PageCheck", "启动时校验");
-        Text("StartLabel", "启动并进入本次会审");
+        Text("StartLabel", "启动并进入工作台");
         Text("RuntimeClock", "未启动"); Text("AddressText", "服务地址将在启动后显示");
         Text("StationCount", "—"); Text("RevisionCount", "—"); Text("DataFreshness", "启动后读取");
         Text("ActionHint", "启动后在默认浏览器打开 · 关闭网页后服务继续运行");
@@ -311,7 +312,7 @@ internal sealed class LauncherWindow
         Text("FooterDetail", "运行诊断已完成");
         var content = new TextBox { Text = result + "\r\n\r\n产品目录\r\n" + package + "\r\n\r\n用户资料\r\n" + state + "\r\n\r\n启动日志\r\n" + log,
             IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Background = new SolidColorBrush(Color.FromRgb(17,39,52)), Foreground = Green, Padding = new Thickness(22), BorderThickness = new Thickness(0), FontSize = 14 };
+            Background = new SolidColorBrush(Color.FromRgb(255, 255, 255)), Foreground = new SolidColorBrush(Color.FromRgb(23, 35, 38)), Padding = new Thickness(22), BorderThickness = new Thickness(0), FontSize = 14 };
         new Window { Owner = window, Title = "金沙江 · 运行诊断", Width = 620, Height = 450, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = content }.ShowDialog();
     }
 

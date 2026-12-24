@@ -159,6 +159,16 @@ try {
   const attach=target=>{target.setDefaultTimeout(25000);target.on('pageerror',error=>report.errors.push(error.stack ?? error.message));return target}
   page=attach(await context.newPage())
   await open(page,'')
+  await page.locator('.yr-spark').first().waitFor()
+  await page.locator('.yr-support').filter({hasText:/7\s*\/\s*27/}).waitFor()
+  await page.locator('.rg-foot').getByText('公开只读快照',{exact:true}).waitFor()
+  // The station chart can render before the map finishes its two requests.
+  await page.locator('.yr-map-block .yr-retry').waitFor({state:'detached'})
+  const initial=await page.evaluate(()=>performance.getEntriesByType('resource').map(r=>r.name))
+  for(const path of ['derived/ecology/years/2015','api/dashboard','map/display/basin','map/display/river-network']){
+    assert.equal(initial.filter(url=>url.endsWith('/snapshot/'+path+'.json')).length,1,'one request for '+path)
+  }
+  await open(page,'board=study&mode=recovery&pane=meeting')
   await page.locator('.mt-readings b').first().waitFor()
   const firstPeriod=page.locator('.mt-periods [aria-pressed=true]')
   await firstPeriod.waitFor({state:'visible'})
@@ -169,17 +179,8 @@ try {
   assert.equal(await page.locator('.claim-review').count(),0)
   await page.getByLabel('添加对比林格').selectOption('R16C10')
   await page.waitForFunction(()=>new URLSearchParams(location.search).get('gridCompare')==='R16C10')
-  await page.getByRole('button',{name:'2015—2025 站点变化',exact:true}).click()
+  await page.goto(new URL('?online=0&model=0',report.origin).href,{waitUntil:'domcontentloaded'})
   await page.locator('.yr-spark').first().waitFor()
-  await page.locator('.yr-support').filter({hasText:/7\s*\/\s*27/}).waitFor()
-  await page.locator('.rg-foot').getByText('公开只读快照',{exact:true}).waitFor()
-  // The station chart can render before the map finishes its two requests.
-  await page.locator('.yr-map-block .yr-retry').waitFor({state:'detached'})
-  const initial=await page.evaluate(()=>performance.getEntriesByType('resource').map(r=>r.name))
-  const example='recovery/runs/14bd85748b407ac0b91c13b462f01f43/'
-  for(const path of [example+'info',example+'cells','derived/ecology/years/2015','api/dashboard','recovery/catalog','map/display/basin','map/display/river-network']){
-    assert.equal(initial.filter(url=>url.endsWith('/snapshot/'+path+'.json')).length,1,'one request for '+path)
-  }
   assert.ok(await page.evaluate(()=>{
     const hint=document.querySelector('link[as="fetch"][href*="api/dashboard.json"]')
     const css=document.querySelector('link[rel="stylesheet"][href*="/index-"]')

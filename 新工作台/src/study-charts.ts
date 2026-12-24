@@ -2,7 +2,7 @@ import {axisInk,gridLine,tooltipStyle} from './chart-palette.ts'
 import type { EChartsOption } from 'echarts'
 import type { StudyRow,Plan,replayStudy } from './rain-study'
 
-export const mint='#64e1cb',gold='#ff986a',blue='#6abfff',violet='#cba7ff'
+export const mint='#186a58',gold='#b86a14',blue='#216ca8',violet='#6e52a8'
 const textStyle={color:axisInk,fontFamily:'Microsoft YaHei, sans-serif',fontSize:14}
 const base:EChartsOption={
   textStyle,animationDuration:250,aria:{enabled:true},
@@ -58,8 +58,8 @@ export function rainScatter(rows:StudyRow[],drop:number,plan:Plan,candidates:Stu
         const color=flagged?gold:mint
         return {name:row.station.name,value:[row.rain!,measure(row)],symbol:flagged?'diamond':'circle',
           symbolSize:active?20:flagged?16:12,
-          itemStyle:{color,opacity:1,borderColor:active?'#ffcd82':'#0c192b',borderWidth:active?2:1,shadowBlur:0},
-          label:{show:active,formatter:'{b}',color:'#fff',backgroundColor:'#0c192b',fontSize:14,padding:[4,7],borderRadius:4,
+          itemStyle:{color,opacity:1,borderColor:active?'#172326':'#ffffff',borderWidth:active?2:1,shadowBlur:0},
+          label:{show:active,formatter:'{b}',color:'#ffffff',backgroundColor:'#172326',fontSize:14,padding:[4,7],borderRadius:4,
             position:measure(row)>0?'bottom' as const:'top' as const,fontWeight:600}}
       })
     }]}

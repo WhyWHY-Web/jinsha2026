@@ -13,10 +13,10 @@
 }
 
 .flood-chart-toolbar select {
-  background:#0d263f;
-  border:1px solid #35597f;
-  border-radius:3px;
-  color:#d9edff;
+  background:#ffffff;
+  border:1px solid #ccd4ce;
+  border-radius:4px;
+  color:#172326;
   font-size:11px;
   padding:4px 6px;
 }
@@ -24,7 +24,7 @@
 .flood-chart-toolbar time,
 .flood-reading small,
 .flood-chart-key {
-  color:#98b9d4;
+  color:#5a696e;
   font-size:10px;
 }
 
@@ -38,6 +38,7 @@
   font-variant-numeric:tabular-nums;
   letter-spacing:.02em;
   line-height:1.1;
+  color:#172326;
 }
 
 .flood-plot {
@@ -49,35 +50,35 @@
 }
 
 .flood-plot text {
-  fill:#9bb9d4;
+  fill:#5a696e;
   font-size:9px;
 }
 
 .flood-grid {
-  stroke:#2a4665;
+  stroke:#e2e6e2;
   stroke-width:1;
 }
 
 .flood-discharge-line {
   fill:none;
-  stroke:#63c6ff;
+  stroke:#216ca8;
   stroke-width:2;
 }
 
 .flood-reference {
-  stroke:#ffba72;
+  stroke:#b86a14;
   stroke-dasharray:4 3;
 }
 
 .flood-scrub-line {
-  stroke:#b3ddff;
+  stroke:#186a58;
   stroke-dasharray:2 3;
 }
 
 .flood-cursor {
-  fill:#d6f2ff;
-  stroke:#1a749e;
-  stroke-width:1.5;
+  fill:#ffffff;
+  stroke:#186a58;
+  stroke-width:2;
 }
 
 .flood-chart-key {
@@ -93,12 +94,12 @@
 }
 
 .flood-chart-key i {
-  border-top:2px solid #63c6ff;
+  border-top:2px solid #216ca8;
   width:12px;
 }
 
 .flood-chart-key span:nth-child(2) i {
-  border-top:1px dashed #ffba72;
+  border-top:1px dashed #b86a14;
 }
 
 .flood-events {
@@ -116,9 +117,9 @@
   width:100%;
   padding:7px 9px;
   border:0;
-  border-bottom:1px solid #213d56;
+  border-bottom:1px solid #e2e6e2;
   background:none;
-  color:#c5dbed;
+  color:#172326;
   text-align:left;
   white-space:nowrap;
   font-size:11px;
@@ -127,20 +128,20 @@
 
 .flood-events button > svg,
 .flood-station-row > svg {
-  color:#7fbdea;
+  color:#186a58;
 }
 
 .flood-events button:hover,
 .flood-events button[aria-pressed="true"],
 .flood-station-row:hover,
 .flood-station-row[aria-pressed="true"] {
-  background:#184067;
-  color:#e8f6ff;
+  background:#e7f3ef;
+  color:#186a58;
 }
 
 .flood-events button[aria-pressed="true"],
 .flood-station-row[aria-pressed="true"] {
-  box-shadow:inset 2px 0 #6ac5ff;
+  box-shadow:inset 2px 0 #186a58;
 }
 
 .flood-events small,
@@ -148,21 +149,21 @@
 .flood-station-row small,
 .flood-levels small {
   font-size:9px;
-  color:#9bb9d4;
+  color:#5a696e;
 }
 
 .flood-state,
 .flood-method {
   padding:10px;
-  color:#aac6dd;
+  color:#38494e;
   font-size:11px;
 }
 
 .flood-state button {
-  background:#153651;
-  border:1px solid #406186;
-  border-radius:3px;
-  color:#d8efff;
+  background:#ffffff;
+  border:1px solid #ccd4ce;
+  border-radius:4px;
+  color:#172326;
   font-size:10px;
   margin-left:4px;
   cursor:pointer;
@@ -184,23 +185,23 @@
 
 .flood-metrics > div:first-child {
   grid-column:1 / -1;
-  border-bottom:1px solid #244361;
+  border-bottom:1px solid #e2e6e2;
 }
 
 .flood-metrics > div:first-child strong {
-  color:#ffbd8b;
+  color:#b86a14;
   font-size:20px;
 }
 
 .flood-metrics svg {
-  color:#82c4f5;
+  color:#186a58;
   flex:none;
 }
 
 .flood-metrics strong {
   display:block;
   font-size:12px;
-  color:#d6eeff;
+  color:#172326;
   font-variant-numeric:tabular-nums;
 }
 
@@ -221,7 +222,6 @@
   border-radius:100%;
   width:6px;
   height:6px;
-  box-shadow:0 0 6px currentColor;
 }
 
 .flood-levels {
@@ -243,7 +243,7 @@
 }
 
 .flood-method a {
-  color:#91cafa;
+  color:#186a58;
   font-size:10px;
 }
 
@@ -261,7 +261,7 @@
   border:0;
   padding:0 2px;
   background:none;
-  color:#ffcb89;
+  color:#b86a14;
   font-size:9px;
   cursor:pointer;
 }
@@ -273,18 +273,18 @@
 
 .flood-rates button {
   padding:4px 7px;
-  border:1px solid #375b81;
-  border-radius:3px;
-  background:#0b223d;
-  color:#acc9e6;
+  border:1px solid #ccd4ce;
+  border-radius:4px;
+  background:#ffffff;
+  color:#38494e;
   cursor:pointer;
   font-size:11px;
 }
 
 .flood-rates button[aria-pressed="true"] {
-  background:#205681;
-  color:#e7f5ff;
-  border-color:#6ac9f5;
+  background:#186a58;
+  color:#ffffff;
+  border-color:#186a58;
 }
 
 @media(max-width:700px) {

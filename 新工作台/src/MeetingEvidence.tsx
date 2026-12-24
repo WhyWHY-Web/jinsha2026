@@ -13,7 +13,7 @@ export function outcome(cx:Context,c:ResultCell){
   const missing=cx.info.frames.flatMap((f,i)=>f.step&&f.step<=c.followed&&c.delta[i]===null?[f.step]:[])
   return '第 '+missing.join('、')+' 期缺测 · 未定'
 }
-const palette=['#64f2bc','#c3a3ff','#ffcf88','#88d5ff']
+const palette=['#186a58','#6e52a8','#b86a14','#216ca8']
 function Compare({cx,cells}:{cx:Context;cells:ResultCell[]}){
   const {info,frame,change}=cx
   const periods=info.frames.flatMap((f,i)=>f.step?[{...f,index:i}]:[])
@@ -26,8 +26,8 @@ function Compare({cx,cells}:{cx:Context;cells:ResultCell[]}){
     <svg viewBox="-50 -12 610 220" role="img" aria-label={info.spec.index+' 随访同季偏差，间断表示缺测，虚线为回升线'}>
       {[high,0,low].filter(n=>Math.abs(y(n)-y(line))>34).map(n=><g key={n}><path d={'M54 '+y(n)+'H550'} stroke="currentColor" opacity=".2"/>
         <text x="46" y={y(n)+5} textAnchor="end">{n.toFixed(2)}</text></g>)}
-      <path d={'M54 '+y(line)+'H550'} stroke="#f1d8a3" strokeDasharray="6 5"/>
-      <text x="46" y={y(line)+5} textAnchor="end" style={{fill:'#f1d8a3'}}>{line}</text>
+      <path d={'M54 '+y(line)+'H550'} stroke="#b86a14" strokeDasharray="6 5"/>
+      <text x="46" y={y(line)+5} textAnchor="end" style={{fill:'#b86a14'}}>{line}</text>
       {periods.map((f,i)=>frame===f.index&&<rect key={f.i} x={x(i)-15} y={6} width="30" height="190" fill="currentColor" opacity=".1"/>)}
       {cells.map((c,k)=><g key={c.id} stroke={palette[k]} strokeWidth="2.5">
         {periods.map((f,i)=>{
@@ -35,7 +35,7 @@ function Compare({cx,cells}:{cx:Context;cells:ResultCell[]}){
           if(v===null)return null
           return <g key={f.i}>
             {i>0&&prev!==null&&<line x1={x(i-1)} y1={y(prev)} x2={x(i)} y2={y(v)}/>}
-            <circle cx={x(i)} cy={y(v)} r={c.confirm===f.step?6:3} fill={c.confirm===f.step?'#10263c':palette[k]}>
+            <circle cx={x(i)} cy={y(v)} r={c.confirm===f.step?6:3} fill={c.confirm===f.step?'#ffffff':palette[k]}>
               <title>{c.id} · {dateLabel(f)} · {v}</title>
             </circle>
           </g>

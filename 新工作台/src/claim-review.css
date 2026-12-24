@@ -46,16 +46,16 @@
 .claim-send summary{cursor:pointer}
 .claim-counter{padding:10px;border:1px solid var(--ui-edge)}
 .claim-diff{padding:10px;border-left:3px solid var(--ui-edge)}
-.claim-diff del{color:#ffcfb3;text-decoration-thickness:2px}
-.claim-diff ins{color:#9af3d5;text-decoration-thickness:2px;text-underline-offset:3px}
-.claim-parts button[data-verdict="支持"]{border-left:4px solid #35d49f}
-.claim-parts button[data-verdict="矛盾"]{border-left:4px solid #ff6b6b}
-.claim-parts button[data-verdict="证据不足"],.claim-parts button[data-verdict="范围不明"]{border-left:4px solid #f0b35c}
+.claim-diff del{color:var(--ui-negative);text-decoration-thickness:2px}
+.claim-diff ins{color:var(--ui-accent);text-decoration-thickness:2px;text-underline-offset:3px}
+.claim-parts button[data-verdict="支持"]{border-left:4px solid #186a58}
+.claim-parts button[data-verdict="矛盾"]{border-left:4px solid #c44536}
+.claim-parts button[data-verdict="证据不足"],.claim-parts button[data-verdict="范围不明"]{border-left:4px solid #b86a14}
 .claim-verdict-badge{padding:1px 7px;border-radius:4px;font-size:.9em}
-.claim-verdict-badge[data-verdict="支持"]{background:#123b32;color:#74f0c5}
-.claim-verdict-badge[data-verdict="矛盾"]{background:#451b22;color:#ff9e9e}
-.claim-verdict-badge[data-verdict="证据不足"],.claim-verdict-badge[data-verdict="范围不明"]{background:#3f2e15;color:#ffd089}
-.claim-understanding{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--ui-line);border-radius:8px;background:rgba(12,26,44,.55)}
+.claim-verdict-badge[data-verdict="支持"]{background:var(--ui-active);color:var(--ui-accent)}
+.claim-verdict-badge[data-verdict="矛盾"]{background:#fdeceb;color:#b43325}
+.claim-verdict-badge[data-verdict="证据不足"],.claim-verdict-badge[data-verdict="范围不明"]{background:var(--ui-warning);color:var(--ui-alert)}
+.claim-understanding{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--ui-line);border-radius:8px;background:var(--ui-soft)}
 .claim-adjust-toggle{min-height:32px;padding:4px 10px;font-size:.88em;width:fit-content}
 .claim-understanding-editor{display:grid;gap:8px;padding-top:6px;border-top:1px dashed var(--ui-line)}
 @media(max-width:960px){

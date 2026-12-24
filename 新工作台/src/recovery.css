@@ -2,7 +2,7 @@
 .rg-shell {
   --ink:var(--ui-ink);--muted:var(--ui-muted);--line:var(--ui-line);--soft:var(--ui-ground);--teal:var(--ui-accent);--tint:var(--ui-active);
   --pad:clamp(20px,2.45vw,56px);--gap:16px;--alert:var(--ui-alert);--surface:var(--ui-paper);
-  color-scheme:dark;background:var(--soft);color:var(--ink);height:100%;display:grid;
+  color-scheme:light;background:var(--soft);color:var(--ink);height:100%;display:grid;
   grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);
   text-align:left;font:clamp(15px,1.05vw,18px)/1.5 "Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
   font-variant-numeric:tabular-nums;font-feature-settings:"tnum";letter-spacing:normal;
@@ -18,7 +18,7 @@
 }
 .rg-shell select{
   appearance:none;max-width:100%;text-overflow:ellipsis;padding-right:1.92em;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23abc3db' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%235a696e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat:no-repeat;background-position:right .55em center;background-size:1em
 }
 .rg-shell input,.rg-shell textarea{cursor:text}
@@ -94,24 +94,24 @@
 .rg-shell .rg-toggle button:focus-visible{outline-offset:-2px}
 .rg-shell .rg-tool{min-height:36px;flex:none}
 .rg-canvas{position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;isolation:isolate;background:var(--ui-soft);border-block:1px solid var(--line);container:rg-canvas / inline-size}
-.rg-location{display:flex;grid-column:1/-1;justify-content:space-between;align-items:center;gap:4px 12px;flex-wrap:wrap;min-height:32px;padding:5px 13px;font-size:13px;line-height:1.4;color:#ebf4fb;background:#102036;font-variant-numeric:tabular-nums}
+.rg-location{display:flex;grid-column:1/-1;justify-content:space-between;align-items:center;gap:4px 12px;flex-wrap:wrap;min-height:32px;padding:5px 13px;font-size:13px;line-height:1.4;color:var(--ui-ink);background:var(--ui-soft);border-top:1px solid var(--ui-line);font-variant-numeric:tabular-nums}
 .rg-location span{display:inline-flex;gap:6px;align-items:center}
-.rg-location span+span{color:#c2d2e2}
-.rg-location svg{width:15px;height:15px;color:#ffd071}
+.rg-location span+span{color:var(--ui-muted)}
+.rg-location svg{width:15px;height:15px;color:var(--ui-alert)}
 .rg-twin{grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;background:var(--ui-paper)}
 .rg-grid{position:relative;overflow:hidden;min-height:0}
 .rg-grid canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-.rg-grid>*:not(canvas),.rg-credit{position:absolute;pointer-events:none;font-size:13px;line-height:1.3;background:#102038ed;border-radius:5px;box-shadow:0 1px 4px #103e3614}
+.rg-grid>*:not(canvas),.rg-credit{position:absolute;pointer-events:none;font-size:13px;line-height:1.3;background:rgba(255,255,255,.92);color:var(--ui-ink);border:1px solid var(--ui-edge);border-radius:5px;box-shadow:0 1px 4px rgba(23,35,38,.08)}
 .rg-north{top:14px;left:14px;padding:5px;display:flex;flex-direction:column;align-items:center;font-weight:650}
 .rg-ruler{left:12px;bottom:11px;text-align:center;padding:4px 7px;color:var(--ui-ink)}
 .rg-ruler i{display:block;height:6px;border:2px solid currentColor;border-top:0;margin-bottom:3px}
-.rg-grid>.rg-callout{background:var(--ui-deep);color:white;transform:translateX(-50%);font-size:13px;padding:7px 10px;white-space:nowrap;box-shadow:0 2px 8px #040d196b}
+.rg-grid>.rg-callout{background:var(--ui-ink);color:white;border-color:transparent;transform:translateX(-50%);font-size:13px;padding:6px 10px;white-space:nowrap;box-shadow:0 2px 8px rgba(23,35,38,.2)}
 .rg-callout b{margin-right:4px;border-right:1px solid #ffffff59;padding-right:8px}
 .rg-zoom{position:absolute;right:12px;top:13px;display:flex;flex-direction:column;gap:5px}
-.rg-shell .rg-zoom button{width:38px;min-height:38px;padding:0;box-shadow:0 1px 5px #12372e1c;border-color:var(--ui-line)}
+.rg-shell .rg-zoom button{width:38px;min-height:38px;padding:0;background:rgba(255,255,255,.94);color:var(--ui-ink);box-shadow:0 1px 4px rgba(23,35,38,.12);border-color:var(--ui-edge)}
 .rg-shell .rg-zoom button:disabled{opacity:1;color:var(--ui-muted);background:var(--ui-soft)}
 .rg-shell .rg-zoom .rg-outline{font-size:13px;white-space:nowrap}
-.rg-credit{right:10px;bottom:10px;padding:3px 6px;color:#d4e3f0}
+.rg-credit{right:10px;bottom:10px;padding:3px 6px;color:var(--ui-muted)}
 @container rg-canvas (max-width:455px){
   .rg-location{font-size:12px;padding-inline:9px;gap:2px 8px}
   .rg-grid>.rg-credit{font-size:11px;right:5px;bottom:6px}
@@ -202,8 +202,8 @@
 .rg-shell table thead button{color:inherit;font-weight:inherit}
 .rg-shell table button svg{width:14px;height:14px}
 .rg-table tr[data-selected=true] th{box-shadow:inset 4px 0 var(--teal)}
-.rg-shell .rg-modal{background:var(--ui-paper);border:1px solid var(--ui-edge);padding:0;border-radius:12px;max-width:calc(100vw - 24px);width:860px;max-height:90dvh;margin:auto;color:var(--ink);box-shadow:0 16px 80px #040d196b;font-size:inherit}
-.rg-modal::backdrop{background:rgba(3,9,19,.7)}
+.rg-shell .rg-modal{background:var(--ui-paper);border:1px solid var(--ui-edge);padding:0;border-radius:12px;max-width:calc(100vw - 24px);width:860px;max-height:90dvh;margin:auto;color:var(--ink);box-shadow:0 16px 48px rgba(23,35,38,.18);font-size:inherit}
+.rg-modal::backdrop{background:rgba(23,35,38,.45)}
 .rg-modal>header{position:sticky;top:0;background:var(--ui-paper);justify-content:space-between;padding:13px 22px;border-bottom:1px solid var(--line);z-index:4}
 .rg-modal-body{padding:20px 22px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 .rg-modal-player{justify-content:center}
@@ -251,26 +251,26 @@
 .rg-area-map>div{position:absolute;inset:8px 8px 8px auto;display:grid;grid-auto-rows:1fr;align-items:center}
 .rg-shell .rg-area-map button{display:grid;gap:0;line-height:1.4;padding:4px;min-height:50px;font-size:14px;font-weight:600}
 .rg-shell .rg-area-map button small{font-size:13px}
-.rg-shell .rg-area-map button[aria-pressed=true],.rg-shell .rg-area-map button[aria-pressed=true]:hover{background:var(--ui-deep);color:white;border-color:var(--ui-deep)}
-.rg-shell .rg-area-map button[aria-pressed=true] small{color:#d0ece2}
+.rg-shell .rg-area-map button[aria-pressed=true],.rg-shell .rg-area-map button[aria-pressed=true]:hover{background:var(--ui-action);color:white;border-color:var(--ui-action)}
+.rg-shell .rg-area-map button[aria-pressed=true] small{color:#e7f3ef}
 .rg-events{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:24px}
 .rg-events>div>p,.rg-review>div>p{font-size:.94em;color:var(--muted);line-height:1.6;margin-top:10px}
 .rg-calendar-key{display:flex;align-items:center;flex-wrap:wrap;gap:6px 15px;font-size:13px;margin-top:14px;color:var(--muted)}
 .rg-calendar-key span{display:flex;gap:5px;align-items:center;white-space:nowrap}
 .rg-calendar-key i{width:14px;height:12px;border-radius:2px}
 .rg-calendar-key span:first-child i{background:var(--ui-soft);border:1px solid var(--ui-edge)}
-.rg-calendar-key span:nth-child(2) i{background:#69452e}
+.rg-calendar-key span:nth-child(2) i{background:#e7c8a6}
 .rg-calendar-key span:nth-child(3) i{background:var(--ui-negative)}
 .rg-calendar-key span:last-child i{height:4px;background:var(--ui-accent)}
 .rg-calendar{display:grid;grid-template-columns:60px repeat(12,minmax(32px,1fr));gap:4px;text-align:center;align-items:center;min-width:500px;padding:12px 3px 3px}
 .rg-calendar :is(span,b){font-size:.92em}
 .rg-shell .rg-calendar button{background:var(--ui-soft);border:none;min-height:32px;padding-inline:0;border-radius:4px;color:var(--ui-muted);font-size:.94em}
-.rg-shell .rg-calendar [data-grade=some]{background:#69452e;color:var(--ui-alert)}
-.rg-shell .rg-calendar [data-grade=dry]{background:#93451f;color:white}
-.rg-shell .rg-calendar [data-grade=missing]{background:repeating-linear-gradient(-45deg,var(--ui-unavailable) 0 4px,#ac96bd 4px 5px);color:var(--ui-missing)}
+.rg-shell .rg-calendar [data-grade=some]{background:#f3dec5;color:#7a4510}
+.rg-shell .rg-calendar [data-grade=dry]{background:var(--ui-negative);color:white}
+.rg-shell .rg-calendar [data-grade=missing]{background:repeating-linear-gradient(-45deg,var(--ui-unavailable) 0 4px,#c8bedf 4px 5px);color:var(--ui-missing)}
 .rg-shell .rg-calendar [data-in=true]{box-shadow:inset 0 -4px var(--ui-accent)}
-.rg-shell .rg-calendar button[aria-pressed=true]{outline:2px solid #f7fcff;outline-offset:1px}
-.rg-shell .rg-calendar [data-grade=dry][data-in=true]{box-shadow:inset 0 -3px var(--ui-accent),inset 0 -5px #f1fffa}
+.rg-shell .rg-calendar button[aria-pressed=true]{outline:2px solid var(--ui-ink);outline-offset:1px}
+.rg-shell .rg-calendar [data-grade=dry][data-in=true]{box-shadow:inset 0 -3px var(--ui-accent),inset 0 -5px #ffffff}
 .rg-shell .rg-calendar button:hover:not(:disabled){background:var(--ui-hover);color:var(--ui-ink)}
 .rg-shell .rg-calendar button:focus-visible{outline:3px solid var(--ui-focus);outline-offset:1px}
 .rg-calendar>b{position:sticky;left:0;background:var(--ui-paper);z-index:1}

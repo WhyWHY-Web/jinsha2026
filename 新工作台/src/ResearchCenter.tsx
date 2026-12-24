@@ -101,6 +101,7 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
   },[selectedTab,publicBuild])
   const [message,setMessage]=useState(''),[busy,setBusy]=useState(false),[runs,setRuns]=useState<SavedRun[]>([])
   const [selectedId,setSelectedId]=useState(savedId),[observations,setObservations]=useState<ObservationSnapshot|null>(null)
+  useEffect(()=>{if(savedId)setSelectedId(savedId)},[savedId])
   const snapshot=isPublishedSnapshot(status)
   const modeLabel=snapshot?'发布快照':status?'本机服务':error?'暂不可用':'读取中'
   const [observationError,setObservationError]=useState('')
@@ -239,8 +240,12 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
       <div className="research-title">
         {mode==='methods'&&collapsedLayout?
           <select aria-label="工作内容" className="management-select" value={managementTab} onChange={event=>setManagementTab(event.target.value as ManagementTab)}>
-            {managementTabs.map(tab=><option key={tab.id} value={tab.id}>{tab.name}</option>)}
+            {visibleTabs.map(tab=><option key={tab.id} value={tab.id}>{tab.name}</option>)}
           </select>:<h2>{mode==='methods'?'数据管理':'成果中心'}</h2>}
+        <div className="research-mode-switch" role="group" aria-label="数据与成果切换">
+          <button type="button" aria-pressed={mode==='methods'} onClick={()=>onNavigate('methods')}>数据管理</button>
+          <button type="button" aria-pressed={mode==='results'} onClick={()=>onNavigate('results')}>成果中心</button>
+        </div>
         {mode==='results'&&!loadingRuns&&<span className="library-count">已归档 {runs.length} 份</span>}
         {mode==='methods'&&<div className="source-mode-line">
           <strong className="summary-mode">{modeLabel}</strong>
@@ -249,7 +254,6 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
         </div>}
       </div>
       {mode==='methods'?<div className="management-actions">{modelSwitch}
-        <button type="button" onClick={()=>onNavigate('results')}>成果中心</button>
         <button type="button" onClick={()=>onCorrection?onCorrection():onNavigate('ecology')}><SlidersHorizontal size={16}/>{collapsedLayout?'区域修正':'区域修正与复核'}</button>
         {error?<button type="button" onClick={onRetryStatus}><RefreshCw size={16}/>重新核对状态</button>:
           !snapshot&&!queue&&<button type="button" onClick={()=>void refresh()} disabled={busy||!status||status.collecting}><RefreshCw size={16}/>{status?.collecting?'后台采集中…':'检查资料更新'}</button>}
@@ -257,7 +261,6 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
           if(report)downloadText('金沙江-逐站复核-'+report.run.id+'.csv',reviewCsv(report),'text/csv;charset=utf-8')
         }}><Download size={16}/>{collapsedLayout?'导出清单':'导出复核清单'}</button>}
       </div>:<div className="handoff-actions">{modelSwitch}
-        <button type="button" onClick={()=>onNavigate('methods')}>数据管理</button>
         <label className="button-label"><Upload size={16}/>导入证据 JSON<input aria-label="导入证据 JSON" type="file" accept="application/json,.json" onChange={event=>{void importRun(event.target.files?.[0]);event.target.value=''}}/></label>
         {selected&&<button type="button" className="desk-primary" disabled={busy||!verified} onClick={()=>void pack(selected)}><Download size={16}/>下载证据包</button>}
       </div>}

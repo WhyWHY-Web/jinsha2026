@@ -13,7 +13,7 @@ export async function checkBriefOffline(browser,origin,output,setOriginOffline){
   }))
   let page=await context.newPage();page.setDefaultTimeout(25000)
   try{
-    const home=new URL('?online=0&model=0',origin).href
+    const home=new URL('?board=study&mode=recovery&pane=meeting&online=0&model=0',origin).href
     await page.goto(home,{waitUntil:'domcontentloaded'})
     await page.getByRole('combobox',{name:'当前林格',exact:true}).waitFor()
     assert.equal(await page.title(),await page.locator('h1').innerText().then(s=>s.replace(/\s+/g,'')))

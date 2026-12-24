@@ -839,16 +839,16 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       const [w,s,e,n] = config.bounds
       const x = (lon:number) => 40 + 520 * (lon - w) / Math.max(0.01, e - w)
       const y = (lat:number) => 28 + 244 * (n - lat) / Math.max(0.01, n - s)
-      return <div className="terrain terrain-svg-fallback" role="region" aria-label="二维矢量站点降级底图" style={{display:'grid',placeItems:'center',background:'linear-gradient(160deg,#0c1c2c,#112b3d)',padding:'12px'}}>
+      return <div className="terrain terrain-svg-fallback" role="region" aria-label="二维矢量站点降级底图" style={{display:'grid',placeItems:'center',background:'#edf2ef',padding:'12px'}}>
         <svg viewBox="0 0 600 300" style={{width:'100%',maxWidth:'640px',height:'auto'}}>
-          <rect x="16" y="16" width="568" height="268" rx="10" fill="#0d2233" stroke="#2c5970"/>
-          <text x="30" y="38" fill="#89d6c5" fontSize="12">WebGL 不可用 · 已自动切换 2D 矢量站点分布（点选站点可联动右侧数据）</text>
+          <rect x="16" y="16" width="568" height="268" rx="10" fill="#ffffff" stroke="#ccd4ce"/>
+          <text x="30" y="38" fill="#186a58" fontSize="12">WebGL 不可用 · 已自动切换 2D 矢量站点分布（点选站点可联动右侧数据）</text>
           {stations.map(st=>{
             const active=selected?.id===st.id
             const cx=x(st.lon),cy=y(st.lat)
             return <g key={st.id} style={{cursor:'pointer'}} onClick={()=>onSelect(st)}>
-              <circle cx={cx} cy={cy} r={active?7:4.5} fill={active?'#7ef4cf':'#5ab8eb'} stroke="#081623" strokeWidth="1.5"/>
-              <text x={cx+7} y={cy+4} fill={active?'#effaf6':'#b9d4e3'} fontSize={active?12:10}>{st.name}</text>
+              <circle cx={cx} cy={cy} r={active?7:4.5} fill={active?'#b86a14':'#186a58'} stroke="#ffffff" strokeWidth="1.5"/>
+              <text x={cx+7} y={cy+4} fill={active?'#172326':'#5a696e'} fontSize={active?12:10}>{st.name}</text>
             </g>
           })}
         </svg>

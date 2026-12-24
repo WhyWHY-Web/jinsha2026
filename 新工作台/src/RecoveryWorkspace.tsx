@@ -228,7 +228,6 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
   const jump=(page:StudyView['page'])=>{
     if(page==='meeting'&&returnToMeeting){window.history.back();return}
     if(page==='meeting'&&!meeting){
-      if(view.runId&&!window.confirm('从'+(years?'站点资料核查':filterLabel(view.filter))+'进入同一事件的持续下降林格会审。返回可恢复原筛选。'))return
       change({...meetingView(view.runId),frame:!info||info.frames[frame]?.step?view.frame:undefined,review:undefined,zoom:undefined,panX:undefined,panY:undefined},true)
     }
     else if(page==='years'&&!years&&meta)change({page,trendStation:view.trendStation??meta.area},true)
@@ -257,7 +256,7 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
       <button className="rg-annual" data-scene-target="annual" onClick={annual} title={years?'在全流域选站，保留关注站点和年份':'年度选站研究'}><PanelTop/>年度选站</button></>}
     </nav>
   return <section className="rg-shell" data-page={view.page} aria-label="森林恢复研究台">
-    {(!meeting||!context)&&navigation}
+    {!years&&(!meeting||!context)&&navigation}
     <div className="rg-content" ref={scroller}>
       {view.warning&&<div role="alert" className="rg-explain">{view.warning}<button onClick={()=>change({warning:undefined})}>知道了</button></div>}
       {years?<Suspense fallback={<Feedback retry={retry}/>}>

@@ -18,9 +18,9 @@ export function stationSymbols<T extends {left:number;top:number}>(anchors:T[],s
 
 export function drawAnchors(ctx:CanvasRenderingContext2D,points:ReturnType<typeof stationSymbols>,radius:number){
   ctx.save()
-  ctx.strokeStyle='#bed6e5'
+  ctx.strokeStyle='#6c8280'
   ctx.lineWidth=1
-  ctx.fillStyle='#f1f8ff'
+  ctx.fillStyle='#172326'
   for(const p of points){
     if(Math.hypot(p.left-p.x0,p.top-p.y0)<=radius)continue
     ctx.beginPath();ctx.moveTo(p.x0,p.y0);ctx.lineTo(p.left,p.top);ctx.stroke()

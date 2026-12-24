@@ -1,9 +1,9 @@
 // Canvas and ECharts don't resolve CSS custom properties. Use the same scales in every scene.
-export const chartInk='#eff5ff',axisInk='#b5c9de',gridLine='#324961',cursorInk='#ffce82'
-export const changeColors=['#ff754e','#ffa56c','#f6ca99','#e1e6ee','#9ae9df','#4dd4bd','#00b797']
+export const chartInk='#172326',axisInk='#5a696e',gridLine='#e2e6e2',cursorInk='#b86a14'
+export const changeColors=['#c94426','#e0783c','#e8b078','#d7dedb','#6bc2b0','#28947e','#186a58']
 export const metricColor={
-  ndvi:'#8ddfa2',precip:'#6abfff',temp:'#ffae76',eei:'#5ee1d3',risk:'#e4b6ff',water:'#66cdf2',carbon:'#bedd73'
+  ndvi:'#1d7a5f',precip:'#216ca8',temp:'#c95b2b',eei:'#186a58',risk:'#8b4da8',water:'#237d9c',carbon:'#5c8a28'
 }
 export const tooltipStyle={
-  backgroundColor:'#0c192b',borderColor:'#435f7a',textStyle:{color:chartInk,fontSize:14,lineHeight:22}
+  backgroundColor:'#ffffff',borderColor:'#ccd4ce',textStyle:{color:chartInk,fontSize:14,lineHeight:22}
 }

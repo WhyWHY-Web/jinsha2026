@@ -6,31 +6,31 @@
 .ndvi-matrix th[scope="row"],.ndvi-matrix thead th:first-child { position:sticky; left:0; z-index:2; text-align:left; padding:0 6px; background:var(--ui-paper); }
 .ndvi-matrix th[scope="rowgroup"] { text-align:left; color:var(--ui-accent); background:var(--ui-active); }
 .ndvi-zone span { position:sticky; left:6px; }
-.ndvi-matrix button { display:block; width:100%; min-width:2rem; height:1.2rem; border-radius:2px; padding:0; border:1px solid transparent; background:color-mix(in srgb,#63e1b8 var(--ndvi),#16364b); }
+.ndvi-matrix button { display:block; width:100%; min-width:2rem; height:1.2rem; border-radius:2px; padding:0; border:1px solid transparent; background:color-mix(in srgb,#186a58 var(--ndvi),#e6eee9); }
 .ndvi-matrix button:hover,.ndvi-matrix button:focus-visible { outline:2px solid var(--ui-focus); outline-offset:-2px; }
 .ndvi-matrix button[aria-pressed="true"] { outline:2px solid #b35710; outline-offset:-2px; }
 .ndvi-matrix thead [data-current="true"] { color:var(--ui-alert); }
-.ndvi-matrix button[data-current="true"] { border-bottom-color:#ffd57c90; }
-.ndvi-matrix .ndvi-missing { background:#38516b; color:var(--ui-muted); }
+.ndvi-matrix button[data-current="true"] { border-bottom-color:var(--ui-alert); }
+.ndvi-matrix .ndvi-missing { background:var(--ui-soft); color:var(--ui-muted); }
 .ndvi-scale { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem; margin:.45rem 0 0; }
-.ndvi-scale i { width:6rem; height:.55rem; border-radius:4px; background:linear-gradient(90deg,#16364b,#63e1b8); }
-.ndvi-scale b { background:#38516b; padding:0 .3rem; }
+.ndvi-scale i { width:6rem; height:.55rem; border-radius:4px; background:linear-gradient(90deg,#e6eee9,#186a58); }
+.ndvi-scale b { background:var(--ui-soft); padding:0 .3rem; }
 .board-main-history .board-history { grid-column:1/-1; padding-bottom:6px; }
 .board-main-history .board-history .ndvi-history { display:flex; flex-direction:column; flex:1; min-height:0; margin:6px 9px; }
 .board-main-history .board-history .ndvi-matrix { flex:1; min-height:0; max-height:none; }
-.eco-dashboard .ndvi-matrix button { min-height:0; padding:0; border:1px solid transparent; border-radius:2px; background:color-mix(in srgb,#63e1b8 var(--ndvi),#16364b); }
-.eco-dashboard .ndvi-matrix .ndvi-missing { background:#38516b; }
-.eco-dashboard .ndvi-matrix button[aria-pressed="true"] { border-color:#ffe096; outline:2px solid #ac440b; outline-offset:-2px; }
+.eco-dashboard .ndvi-matrix button { min-height:0; padding:0; border:1px solid transparent; border-radius:2px; background:color-mix(in srgb,#186a58 var(--ndvi),#e6eee9); }
+.eco-dashboard .ndvi-matrix .ndvi-missing { background:var(--ui-soft); }
+.eco-dashboard .ndvi-matrix button[aria-pressed="true"] { border-color:var(--ui-alert); outline:2px solid var(--ui-alert); outline-offset:-2px; }
 .eco-dashboard .ndvi-matrix button:focus-visible { outline:2px solid var(--ui-focus); outline-offset:-2px; }
-.eco-dashboard .ndvi-matrix button[data-current="true"] { border-bottom-color:#ffe096a0; }
+.eco-dashboard .ndvi-matrix button[data-current="true"] { border-bottom-color:var(--ui-alert); }
 .board-history-selection { display:flex; flex:none; align-items:center; justify-content:space-between; gap:6px; padding:4px 9px; color:var(--ui-alert); font-size:12px; }
 .monitor-filter-tags { display:flex; gap:5px; flex-wrap:wrap; }
 .monitor-filter-tags button { display:inline-flex; align-items:center; gap:4px; }
-.monitor-value-bar { display:block; grid-column:1/-1; height:5px; width:100%; position:relative; border-radius:4px; background:#355564; }
-.monitor-value-bar em { position:absolute; top:0; bottom:0; border-radius:4px; background:#6cddbf; }
+.monitor-value-bar { display:block; grid-column:1/-1; height:5px; width:100%; position:relative; border-radius:4px; background:var(--ui-line); }
+.monitor-value-bar em { position:absolute; top:0; bottom:0; border-radius:4px; background:var(--ui-accent); }
 .monitor-calendar { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; max-width:42rem; }
 .monitor-calendar button { display:grid; gap:2px; padding:5px 0; text-align:center; font-size:10px; }
-.monitor-calendar button[data-missing="true"] { color:#adbec9; background:#253b4a; }
+.monitor-calendar button[data-missing="true"] { color:var(--ui-muted); background:var(--ui-soft); }
 .board-main.board-main-history .board-history {height:clamp(460px,55vh,690px)}
 .board-main-history .board-profile {grid-column:1/-1}
 @media(max-width:760px) {

@@ -112,7 +112,7 @@ function Grid({cx,base,boxing,boxed,reference=false}:GridProps){
     if(el.width!==Math.round(w*ratio))el.width=Math.round(w*ratio)
     if(el.height!==Math.round(h*ratio))el.height=Math.round(h*ratio)
     ctx.setTransform(ratio,0,0,ratio,0,0)
-    ctx.fillStyle='#0b1a2a'
+    ctx.fillStyle='#edf2ef'
     ctx.fillRect(0,0,w,h)
     if(base?.image){
       const t=base.terrain
@@ -136,9 +136,10 @@ function Grid({cx,base,boxing,boxed,reference=false}:GridProps){
       const path=new Path2D()
       c.xy.forEach((p,i)=>i?path.lineTo(...project(p)):path.moveTo(...project(p)))
       path.closePath()
+      ctx.strokeStyle='#ffffff'
       if(enabled.has(c.id)){
         const color=mark(c,view.layer,f,frame,reference)
-        ctx.strokeStyle='#102236'
+        ctx.strokeStyle='#5a696e'
         if(base?.outline&&color){
           ctx.lineWidth=4;ctx.stroke(path)
           ctx.lineWidth=2;ctx.strokeStyle=color
@@ -150,9 +151,9 @@ function Grid({cx,base,boxing,boxed,reference=false}:GridProps){
           ctx.lineWidth=1.1
         }
       }else{
-        ctx.fillStyle='rgba(7,19,32,.32)'
+        ctx.fillStyle='rgba(180,192,188,.32)'
         ctx.fill(path)
-        ctx.lineWidth=.6;ctx.strokeStyle='rgba(151,183,208,.32)'
+        ctx.lineWidth=.6;ctx.strokeStyle='rgba(90,105,110,.35)'
       }
       ctx.stroke(path)
       return {c,path}
@@ -160,14 +161,14 @@ function Grid({cx,base,boxing,boxed,reference=false}:GridProps){
     ctx.lineJoin='round'
     for(const {c,path} of paths.current){
       if(!enabled.has(c.id)||c.id!==selected?.id&&c.id!==hover)continue
-      ctx.strokeStyle='#112c28';ctx.lineWidth=4.8;ctx.stroke(path)
-      ctx.strokeStyle=c.id===selected?.id?'white':'#95fce1';ctx.lineWidth=2.2;ctx.stroke(path)
+      ctx.strokeStyle='#ffffff';ctx.lineWidth=4.8;ctx.stroke(path)
+      ctx.strokeStyle=c.id===selected?.id?'#172326':'#186a58';ctx.lineWidth=2.2;ctx.stroke(path)
       const [x,y]=center(c)
-      ctx.beginPath();ctx.arc(x,y,4,0,2*Math.PI);ctx.fillStyle=c.id===selected?.id?'#ffd071':'#152f2b';ctx.fill()
-      ctx.lineWidth=1.4;ctx.strokeStyle='white';ctx.stroke()
+      ctx.beginPath();ctx.arc(x,y,4,0,2*Math.PI);ctx.fillStyle=c.id===selected?.id?'#b86a14':'#186a58';ctx.fill()
+      ctx.lineWidth=1.4;ctx.strokeStyle='#ffffff';ctx.stroke()
     }
     if(move?.boxing){
-      ctx.lineWidth=1.6;ctx.strokeStyle='#65eddb';ctx.fillStyle='#65eddb24'
+      ctx.lineWidth=1.6;ctx.strokeStyle='#186a58';ctx.fillStyle='rgba(24,106,88,.14)'
       const area=[...move.start,move.end[0]-move.start[0],move.end[1]-move.start[1]] as const
       ctx.fillRect(...area);ctx.setLineDash([5,3]);ctx.strokeRect(...area);ctx.setLineDash([])
     }

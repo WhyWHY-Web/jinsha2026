@@ -12,7 +12,7 @@ export async function checkForest(browser,origin,output,setOriginOffline){
   const visit=async()=>{
     const p=await context.newPage()
     p.setDefaultTimeout(20000)
-    await p.goto(new URL('?online=0&model=0',origin).href,{waitUntil:'domcontentloaded'})
+    await p.goto(new URL('?board=study&mode=recovery&pane=meeting&online=0&model=0',origin).href,{waitUntil:'domcontentloaded'})
     await p.locator('select[aria-label="当前林格"]').waitFor()
     await p.locator('.assistant-launch:visible,.agent-companion:visible').first().click()
     await p.locator('.forest-verdict,.agent-preview .agent-response,.agent-message').first().waitFor()

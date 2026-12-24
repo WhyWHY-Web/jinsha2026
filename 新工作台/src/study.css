@@ -68,7 +68,7 @@
   --ink:var(--ui-ink);--muted:var(--ui-muted);--line:var(--ui-line);--paper:var(--ui-paper);--surface:var(--ui-ground);
   --accent:var(--ui-accent);--pale:var(--ui-active);--orange:var(--ui-alert);
   --type:clamp(14px,min(1.05vw,1.85vh),25px);
-  font-size:var(--type);color-scheme:dark;background:var(--surface)
+  font-size:var(--type);color-scheme:light;background:var(--surface)
 }
 .js-study {
   min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(0,1fr);
@@ -93,7 +93,7 @@
 .js-study>nav{background:var(--ui-paper);border-bottom:1px solid var(--line);justify-content:space-between;padding:0 1.55em;gap:2em;overflow:auto;scrollbar-width:thin}
 .js-study>nav div{gap:1.7em;flex:none}
 .js-study>nav .js-page-picker{display:none}
-.js-study>nav button{padding:1.04em .12em;border:0;border-radius:0;color:var(--ui-muted);font-size:.96em;gap:.58em}
+.js-study>nav button{padding:.68em .12em;border:0;border-radius:0;color:var(--ui-muted);font-size:.96em;gap:.58em}
 .js-study>nav button[aria-current=page],.js-study>nav button:hover:enabled{color:var(--accent);background:transparent}
 .js-study>nav div:first-child button:is([aria-current=page],:hover:enabled){box-shadow:inset 0 -3px var(--ui-accent)}
 .js-study>nav button[aria-current=page]{font-weight:650}
@@ -165,20 +165,20 @@
 .js-map-tools button:nth-child(3){margin-top:.17em}
 .js-map-retry{z-index:1}
 .js-relief,.js-basin{position:absolute;pointer-events:none}
-.js-relief{opacity:.42;filter:grayscale(1) contrast(1.3);mix-blend-mode:luminosity;max-width:none}
+.js-relief{opacity:.2;filter:grayscale(1) contrast(1.1);mix-blend-mode:multiply;max-width:none}
 .js-basin{inset:0;height:100%;width:100%;touch-action:none;pointer-events:auto}
 .js-basin:active{cursor:grabbing!important}
 .js-visual p[role=status]{z-index:1}
 .js-map-values{position:absolute;left:1.35em;top:5.8em;max-width:calc(100% - 7em);padding:.55em .8em;border-radius:.45em;
-  background:var(--ui-deep);color:white;font-size:.86em;display:flex;gap:.25em 1em;flex-wrap:wrap;pointer-events:none;font-variant-numeric:tabular-nums}
+  background:rgba(255,255,255,.94);color:var(--ui-ink);border:1px solid var(--ui-edge);font-size:.86em;display:flex;gap:.25em 1em;flex-wrap:wrap;pointer-events:none;font-variant-numeric:tabular-nums}
 .js-map-values span{white-space:nowrap}
 .js-visual .js-key{position:absolute;bottom:1.35em;display:flex;align-items:center;gap:1.25em;padding:.78em 1em;color:var(--ui-ink);font-size:.83em}
 .is-map .js-key{left:1.42em;bottom:1.5em}
 .js-key span{display:flex;align-items:center;gap:.55em;white-space:nowrap}
 .js-key span:before{content:"";width:.72em;height:.72em;background:var(--ui-negative);transform:rotate(45deg);border-radius:1px}
 .js-key span:nth-child(2):before{background:var(--ui-accent);border-radius:50%}
-.is-map .js-key span:last-child:nth-child(3):before{width:1.25em;height:3px;background:#72ede4;transform:none}
-.js-map-credit{position:absolute;right:0;bottom:0;background:#102038ed;color:var(--ui-muted);font-size:.69em;padding:.1em .6em}
+.is-map .js-key span:last-child:nth-child(3):before{width:1.25em;height:3px;background:#2880a1;transform:none}
+.js-map-credit{position:absolute;right:0;bottom:0;background:rgba(255,255,255,.88);color:var(--ui-muted);font-size:.69em;padding:.1em .6em}
 .js-history{border-top:1px solid var(--line);padding:1.07em 1.45em 1.15em}
 .js-history h3,.js-queue h3,.js-focus h3{display:flex;align-items:center;gap:.5em;white-space:nowrap}
 .js-history h3{font-size:1em}
@@ -274,19 +274,19 @@
   .study-status svg{width:1.2em;height:1.2em}
 }
 @container (height < 53em) or (width < 1300px){
-  .js-settings{padding:1em 1.2em;gap:1em}
+  .js-settings{padding:.8em 1.15em;gap:.75em}
   .js-settings .js-controls{gap:.7em}
-  .js-settings .js-reset{top:1em}
-  .js-options{gap:1em}
-  .js-modes{gap:.5em;padding-top:.85em}
-  .js-modes button{min-height:2.8em;padding:.46em .85em}
-  .js-settings .js-test-link{margin-top:-.9em}
+  .js-settings .js-reset{top:.8em}
+  .js-options{gap:.75em}
+  .js-modes{gap:.4em;padding-top:.7em}
+  .js-modes button{min-height:2.55em;padding:.38em .8em}
+  .js-settings .js-test-link{margin-top:-.65em}
   .js-queue>header,.js-focus,.js-history{padding:.85em 1.05em}
   .js-queue :is(td,th){padding-block:.46em}
   .js-focus dl,.js-focus .js-actions{margin:.65em 0}
   .js-focus .js-actions{margin-bottom:0}
   .js-dispatch{gap:.4em}
-  .js-dispatch button,.js-dispatch .js-main{min-height:2.55em}
+  .js-dispatch button,.js-dispatch .js-main{min-height:2.4em}
 }
 @container (height < 46em) and (width > 980px){
   .js-settings{gap:.7em;padding-block:.85em}
@@ -427,7 +427,7 @@
   .js-field-plan .js-review[open] summary{border-bottom:1px solid var(--ui-line);padding-right:.55em}
   .js-field-plan .js-review :is(label,p){font-size:13px}
   .js-field-plan .js-review :is(input,select){min-height:40px;font-size:16px}
-  .js-study .js-field-plan .js-review button{margin-right:.55em;padding:.3em 1em;color:var(--ui-ink);background:var(--ui-action)}
+  .js-study .js-field-plan .js-review button{margin-right:.55em;padding:.3em 1em;color:var(--ui-on-accent);background:var(--ui-action)}
   .js-field-plan .js-review [role=status]:not(:empty){padding:.4em .65em}
 }
 @media(max-width:720px){

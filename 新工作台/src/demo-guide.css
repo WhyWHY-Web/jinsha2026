@@ -14,9 +14,9 @@
   align-items: center;
   padding: 3px 10px;
   border-radius: 6px;
-  border: 1px solid rgba(165, 233, 200, 0.55);
-  background: rgba(8, 22, 31, 0.92);
-  color: #f4ead1;
+  border: 1px solid #d9c394;
+  background: #faf5eb;
+  color: #7c5216;
   font-family: SimSun, "Songti SC", "Microsoft YaHei", serif;
   font-size: 13px;
   line-height: 1.35;
@@ -25,9 +25,9 @@
 .demo-guide-dock {
   flex: none;
   width: 100%;
-  border-bottom: 1px solid #3f7368;
-  background: linear-gradient(90deg, #081822, #0d2630 55%, #091b27);
-  color: var(--ui-ink, #e7f3ef);
+  border-bottom: 1px solid var(--ui-edge, #ccd4ce);
+  background: var(--ui-paper, #ffffff);
+  color: var(--ui-ink, #172326);
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
 }
@@ -44,20 +44,20 @@
   align-items: center;
   gap: 7px;
   font-weight: 600;
-  color: #a8ebcf;
+  color: #186a58;
 }
 .demo-guide-clock {
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(24, 62, 56, 0.85);
-  border: 1px solid #488072;
-  color: #e9f9f2;
+  background: #e7f3ef;
+  border: 1px solid #b8d8cc;
+  color: #186a58;
   font-weight: 600;
 }
 .demo-guide-clock[data-warn="true"] {
-  background: rgba(102, 58, 16, 0.9);
+  background: #fef3dc;
   border-color: #d99b4e;
-  color: #ffe3ba;
+  color: #8c4e0b;
 }
 .demo-guide-controls {
   display: flex;
@@ -68,9 +68,9 @@
 .demo-guide-dock button {
   cursor: pointer;
   font: inherit;
-  color: #dff1ec;
-  background: #14313f;
-  border: 1px solid #355a68;
+  color: #172326;
+  background: #ffffff;
+  border: 1px solid #ccd4ce;
   border-radius: 6px;
   padding: 3px 8px;
   min-height: 26px;
@@ -80,9 +80,9 @@
 }
 .demo-guide-dock button:hover,
 .demo-guide-dock button[aria-current="step"] {
-  background: #1e4b45;
-  border-color: #88d9bc;
-  color: #ffffff;
+  background: #e7f3ef;
+  border-color: #186a58;
+  color: #186a58;
 }
 .demo-guide-steps {
   display: flex;
@@ -97,7 +97,7 @@
 .demo-guide-cue {
   margin: 0;
   padding: 4px var(--desk-gutter, 18px) 7px;
-  border-top: 1px solid rgba(72, 115, 126, 0.3);
+  border-top: 1px solid var(--ui-line, #e2e6e2);
   color: #c7dedb;
   line-height: 1.45;
 }

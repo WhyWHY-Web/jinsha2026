@@ -19,11 +19,12 @@ async function verifyCells(locator){
       let el=label,bg
       do{bg=channels(getComputedStyle(el).backgroundColor);el=el.parentElement}while(el&&bg[3]===0)
       const light=luminance(bg),ink=luminance(channels(getComputedStyle(label).color))
-      return {cell:cell.textContent.slice(0,20),bg,light,contrast:(ink+.05)/(light+.05)}
+      const hi=Math.max(light,ink),lo=Math.min(light,ink)
+      return {cell:cell.textContent.slice(0,20),bg,light,ink,contrast:(hi+.05)/(lo+.05)}
     })
   })
   assert.ok(result.length>0,'station table must have visible cells')
-  assert.deepEqual(result.filter(c=>c.light>.16||c.contrast<4.5).slice(0,4),[])
+  assert.deepEqual(result.filter(c=>c.contrast<4.5).slice(0,4),[])
   return Math.min(...result.map(r=>r.contrast))
 }
 
@@ -278,7 +279,7 @@ export async function checkYears(page,origin,output,{snapshot=false,isolated=fal
   await annual.locator('tr[aria-selected=true]').first().waitFor()
   assert.match(await annual.locator('tr[aria-selected=true]').first().textContent(),/屏山/)
   await verifyCells(annual.locator('.js-scroll tbody td:first-child'))
-  await button(page,'历年变化').click()
+  await page.getByTitle('按本站和选定两年打开年度档案').click()
   await ready()
   assert.deepEqual([q(page,'trendStation'),q(page,'trendYear'),q(page,'trendBase'),q(page,'runId'),q(page,'cell')],['pingshan','2021','2017',run,initial])
   await button(years,'同比').click()

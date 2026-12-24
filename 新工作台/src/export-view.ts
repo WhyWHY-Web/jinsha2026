@@ -19,16 +19,16 @@ function download(blob:Blob, filename:string) {
 
 async function screenshot(element:HTMLElement) {
   const {default:html2canvas} = await import('html2canvas')
-  return html2canvas(element,{backgroundColor:'#071426',useCORS:true,scale:Math.min(2,window.devicePixelRatio || 1),logging:false,
+  return html2canvas(element,{backgroundColor:'#f5f6f4',useCORS:true,scale:Math.min(2,window.devicePixelRatio || 1),logging:false,
     onclone:document=>{
       const style = document.createElement('style')
       // html2canvas cannot parse CSS relative colors used by the map pin glow.
-      style.textContent = '.pin-shape { box-shadow: 0 0 0 4px rgba(110,205,240,.23), 0 0 15px rgba(110,205,240,.5) !important; }'
+      style.textContent = '.pin-shape { box-shadow: 0 0 0 3px rgba(24,106,88,.22) !important; }'
       document.head.append(style)
       for (const input of document.querySelectorAll<HTMLInputElement>('input[type="range"]')) {
         const track = document.createElement('div')
         const percent = Math.max(0,Math.min(100,(Number(input.value)-Number(input.min || 0))/Math.max(1,Number(input.max || 100)-Number(input.min || 0))*100))
-        track.style.cssText = `width:${input.getBoundingClientRect().width}px;height:8px;margin:7px 0;border-radius:5px;background:linear-gradient(to right,#61ceef ${percent}%,#315370 ${percent}%);`
+        track.style.cssText = `width:${input.getBoundingClientRect().width}px;height:8px;margin:7px 0;border-radius:5px;background:linear-gradient(to right,#186a58 ${percent}%,#ccd4ce ${percent}%);`
         input.replaceWith(track)
       }
       document.querySelector('.export-message')?.remove()
@@ -48,14 +48,14 @@ function page() {
   const canvas = document.createElement('canvas')
   canvas.width = 1600; canvas.height = 1131
   const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = '#071426'; ctx.fillRect(0,0,1600,1131)
-  ctx.fillStyle = '#78d6ff'; ctx.fillRect(82,77,1436,5)
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,1600,1131)
+  ctx.fillStyle = '#186a58'; ctx.fillRect(82,77,1436,5)
   return {canvas,ctx}
 }
 
 function title(ctx:CanvasRenderingContext2D, text:string, subtitle:string) {
-  ctx.fillStyle = '#eaf4ff'; ctx.font = 'bold 53px "Microsoft YaHei", sans-serif'; ctx.fillText(text,90,170)
-  ctx.fillStyle = '#9abbd4'; ctx.font = '26px "Microsoft YaHei", sans-serif'; ctx.fillText(subtitle,92,220)
+  ctx.fillStyle = '#172326'; ctx.font = 'bold 53px "Microsoft YaHei", sans-serif'; ctx.fillText(text,90,170)
+  ctx.fillStyle = '#5a696e'; ctx.font = '26px "Microsoft YaHei", sans-serif'; ctx.fillText(subtitle,92,220)
 }
 
 function wrap(ctx:CanvasRenderingContext2D, text:string, x:number, y:number, width:number, lineHeight:number) {
@@ -69,7 +69,7 @@ function wrap(ctx:CanvasRenderingContext2D, text:string, x:number, y:number, wid
 }
 
 function footer(ctx:CanvasRenderingContext2D, number:number, url:string) {
-  ctx.fillStyle = '#7894aa'; ctx.font = '19px "Microsoft YaHei", sans-serif'
+  ctx.fillStyle = '#5a696e'; ctx.font = '19px "Microsoft YaHei", sans-serif'
   ctx.fillText('金沙江流域生态研究 · 当前视图简报 · 部分 AI 生成（图表读数均取自真实研究档案）',90,1070)
   ctx.textAlign = 'right'; ctx.fillText(String(number).padStart(2,'0'),1505,1070);ctx.textAlign='left'
   const address=new URL(url)
@@ -87,9 +87,9 @@ export async function exportPdf(view:ExportView) {
   }
   {
     const {canvas,ctx} = page()
-    ctx.fillStyle = '#64bcf0';ctx.font='bold 37px "Microsoft YaHei", sans-serif';ctx.fillText('金沙江流域森林生态智能评估',92,350)
-    ctx.fillStyle = '#eaf4ff';ctx.font='bold 91px "Microsoft YaHei", sans-serif';wrap(ctx,view.topic+' · 视图简报',88,505,1370,110)
-    ctx.fillStyle = '#adcce2';ctx.font='34px "Microsoft YaHei", sans-serif';wrap(ctx,`${view.station}  |  ${period}  |  ${view.metric}`,92,675,1380,45)
+    ctx.fillStyle = '#186a58';ctx.font='bold 37px "Microsoft YaHei", sans-serif';ctx.fillText('金沙江流域森林生态智能评估',92,350)
+    ctx.fillStyle = '#172326';ctx.font='bold 91px "Microsoft YaHei", sans-serif';wrap(ctx,view.topic+' · 视图简报',88,505,1370,110)
+    ctx.fillStyle = '#5a696e';ctx.font='34px "Microsoft YaHei", sans-serif';wrap(ctx,`${view.station}  |  ${period}  |  ${view.metric}`,92,675,1380,45)
     ctx.font='25px "Microsoft YaHei", sans-serif';ctx.fillText(new Date().toLocaleString('zh-CN')+' · '+Intl.DateTimeFormat().resolvedOptions().timeZone,92,755)
     footer(ctx,1,view.url);add(canvas,0)
   }
@@ -105,15 +105,15 @@ export async function exportPdf(view:ExportView) {
   let tablePage=3
   for(let offset=0;offset<Math.max(1,view.rows.length);offset+=rowsPerPage) {
     const {canvas,ctx} = page();title(ctx,'指标表',`${view.topic} · ${view.station} · ${period}`)
-    ctx.fillStyle='#17324e';ctx.fillRect(90,265,1420,62)
-    ctx.fillStyle='#b3d5ec';ctx.font='bold 29px "Microsoft YaHei", sans-serif'
+    ctx.fillStyle='#f5f6f4';ctx.fillRect(90,265,1420,62)
+    ctx.fillStyle='#186a58';ctx.font='bold 29px "Microsoft YaHei", sans-serif'
     ctx.fillText('指标',115,309);ctx.fillText('值',800,309);ctx.fillText('单位 / 说明',1110,309)
     const rows=view.rows.slice(offset,offset+rowsPerPage)
     const rowHeight = Math.min(55,680/Math.max(1,rows.length))
     rows.forEach(([name,value,unit],i)=>{
       const y=340+i*rowHeight
-      ctx.fillStyle=i%2 ? '#10253b' : '#0c1d30';ctx.fillRect(90,y,1420,rowHeight-1)
-      ctx.fillStyle='#e4f2ff';ctx.font=`${Math.min(25,rowHeight*.6)}px "Microsoft YaHei", sans-serif`
+      ctx.fillStyle=i%2 ? '#f8f9f8' : '#ffffff';ctx.fillRect(90,y,1420,rowHeight-1)
+      ctx.fillStyle='#172326';ctx.font=`${Math.min(25,rowHeight*.6)}px "Microsoft YaHei", sans-serif`
       ctx.fillText(name,115,y+rowHeight*.7,660);ctx.fillText(value,800,y+rowHeight*.7,280);ctx.fillText(unit,1110,y+rowHeight*.7,375)
     })
     footer(ctx,tablePage,view.url);add(canvas,tablePage-1)
@@ -121,11 +121,11 @@ export async function exportPdf(view:ExportView) {
   }
   {
     const {canvas,ctx} = page();title(ctx,'数据口径与来源','使用本简报时请同时核对原始档案和当前筛选条件')
-    ctx.fillStyle='#d9eafa';ctx.font='29px "Microsoft YaHei", sans-serif'
+    ctx.fillStyle='#172326';ctx.font='29px "Microsoft YaHei", sans-serif'
     let y=310
     for (const [label,value] of [['专题与筛选',`${view.topic}；${view.station}；${period}；${view.metric}`],['处理口径',view.method],['数据来源',view.source],['生成时间',new Date().toLocaleString('zh-CN')+' · '+Intl.DateTimeFormat().resolvedOptions().timeZone]]) {
-      ctx.fillStyle='#78d6ff';ctx.fillText(label,92,y)
-      ctx.fillStyle='#d9eafa';y=wrap(ctx,value,92,y+50,1380,43)+43
+      ctx.fillStyle='#186a58';ctx.fillText(label,92,y)
+      ctx.fillStyle='#172326';y=wrap(ctx,value,92,y+50,1380,43)+43
     }
     footer(ctx,tablePage,view.url);add(canvas,tablePage-1)
   }
@@ -153,7 +153,7 @@ export async function exportPdf(view:ExportView) {
     ]
     let y=285
     for(const line of lines){
-      ctx.fillStyle='#d9eafa'
+      ctx.fillStyle='#172326'
       y=wrap(ctx,line,92,y,1410,36)+6
     }
     footer(ctx,tablePage+1,view.url);add(canvas,tablePage)

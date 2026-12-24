@@ -174,8 +174,8 @@
 .compliance-pack-preview code {
   padding: 5px 10px;
   border-radius: 6px;
-  background: #081822;
-  border: 1px solid #3c6b62;
+  background: var(--ui-soft);
+  border: 1px solid var(--ui-edge);
   color: var(--ui-accent);
   font-size: 0.95em;
 }

@@ -28,7 +28,7 @@ function prime(pages,first,last,meeting) {
   const scene=q.get('scene')||'dashboard'
   const home=!['board','boardMetric','remote','study','station','year','plan','drop','scope','budget','mode','pane','runId'].some(k=>q.has(k))
   const study=q.has('board')?q.get('board')==='study':!q.has('boardMetric')&&!q.has('remote')
-  const start=scene!=='dashboard'?scene:home?'meeting':!study?'board':q.get('mode')==='recovery'?q.get('pane')||'map':'annual'
+  const start=scene!=='dashboard'?scene:home?'years':!study?'board':q.get('mode')==='recovery'?q.get('pane')||'map':'annual'
   prepare(start)
   // Start the default dataset alongside the app. Never turn an unchecked
   // value from the address bar into a preload URL.

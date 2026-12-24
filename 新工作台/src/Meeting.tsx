@@ -1,6 +1,5 @@
 import {lazy,Suspense,useEffect,useRef,useState,type ReactNode} from 'react'
 import {Download,Search,X,Layers,List,BookOpen,FilePenLine,Send,Trees} from 'lucide-react'
-import {useNavGuide} from './Aurora'
 import {deltaLabel,eventText,type Context} from './recovery-data.ts'
 import {meetingView,patrolRun} from './recovery-view.ts'
 import {studyWindow,windowLabel} from '../server/study-window.ts'
@@ -158,10 +157,7 @@ export default function Meeting({cx,navigation,onUnsaved,pendingClaimDraft,onCon
     if(pendingCell)focus(pendingCell)
     open(pendingCell?'ledger':'claims')
   }
-  const {explain,guide}=useNavGuide()
-  function selectStage(next:Stage|'patrol',anchor:HTMLElement){
-    const title=next==='patrol'?'巡林预查':stages.find(([id])=>id===next)![1]
-    explain(anchor,title,stepInfo[next][1])
+  function selectStage(next:Stage|'patrol'){
     if(next==='patrol'){
       if(!view.patrol)change({patrol:'site'})
       return
@@ -173,7 +169,6 @@ export default function Meeting({cx,navigation,onUnsaved,pendingClaimDraft,onCon
     download(label+'-'+scope.visible.length+'格-'+info.runId.slice(0,10)+'.csv',exportCells(scope),'text/csv')
   }
   return <div className="meeting" id="mt-evidence">
-    {guide}
     <header className="mt-head">
       <div>
         <h2>本次会审</h2>
@@ -228,17 +223,17 @@ export default function Meeting({cx,navigation,onUnsaved,pendingClaimDraft,onCon
     </div>}
     {t.included>0&&<div className="mt-toolbar">
       <nav className="mt-stages" aria-label="会审环节">
-        <select id="mt-stage-select" aria-label="切换会审环节" value={panel} onChange={e=>selectStage(e.target.value as typeof panel,e.currentTarget)}>
+        <select id="mt-stage-select" aria-label="切换会审环节" value={panel} onChange={e=>selectStage(e.target.value as typeof panel)}>
           {stages.map(([id,label])=><option key={id} value={id}>{label}</option>)}
           {patrolAvailable&&<option value="patrol">巡林预查</option>}
         </select>
         {stages.map(([id,label])=>{
           const Icon=stepInfo[id][0]
           return <button key={id} type="button" id={'mt-stage-'+id} aria-pressed={panel===id}
-            onClick={e=>selectStage(id,e.currentTarget)}><Icon/>{label}</button>
+            onClick={()=>selectStage(id)}><Icon/>{label}</button>
         })}
         {patrolAvailable&&<button type="button" aria-pressed={panel==='patrol'} title="打开玉龙县样区核查单"
-          onClick={e=>selectStage('patrol',e.currentTarget)}><Trees/>巡林预查</button>}
+          onClick={()=>selectStage('patrol')}><Trees/>巡林预查</button>}
       </nav>
       {panel==='patrol'?<span className="mt-scope">玉龙县 · 两格三处</span>:panel==='claims'||panel==='delivery'?<span className="mt-scope">整批 {t.included} 格 · 不受清单筛选影响</span>:
         <div className="mt-counts">

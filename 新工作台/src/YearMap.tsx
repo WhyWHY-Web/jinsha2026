@@ -125,22 +125,21 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
       const stroke=(path:Path2D,color:string,weight:number)=>{
         ctx.lineWidth=weight/scale;ctx.strokeStyle=color;ctx.stroke(path)
       }
-      ctx.fillStyle='rgba(32,103,129,.25)'
+      ctx.fillStyle='rgba(24,106,88,.08)'
       ctx.fill(layers.basin,'evenodd')
       for(const [id,area] of layers.areas){
         if(!support.has(id)){
-          ctx.fillStyle='rgba(3,14,29,.44)'
+          ctx.fillStyle='rgba(180,192,188,.35)'
           ctx.fill(area,'evenodd')
         }
-        stroke(area,'rgba(131,195,216,.65)',.8)
+        stroke(area,'rgba(90,115,112,.45)',.8)
       }
       for(const id of selected.basins){
         const area=layers.areas.get(id)
-        if(area)stroke(area,'#fbc376',1.5)
+        if(area)stroke(area,'#b86a14',1.5)
       }
-      stroke(layers.streams,'rgba(115,205,234,.57)',.85)
-      ctx.shadowBlur=7;ctx.shadowColor='#29cfd9'
-      stroke(layers.river,'#72ede4',2)
+      stroke(layers.streams,'rgba(40,128,161,.45)',.85)
+      stroke(layers.river,'#2880a1',2.2)
     }
     ctx.restore()
     drawAnchors(ctx,markers,7)
@@ -174,7 +173,7 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
       if(Math.abs(ly+rh/2-p.cy)>14||Math.abs(lx+rw/2-p.cx)>rw/2+15||current){
         ctx.beginPath();ctx.moveTo(p.cx,p.cy)
         ctx.lineTo(Math.max(lx,Math.min(lx+rw,p.cx)),Math.max(ly,Math.min(ly+rh,p.cy)))
-        ctx.strokeStyle=current?'#ffc878':'#afd6e4';ctx.lineWidth=1;ctx.stroke()
+        ctx.strokeStyle=current?'#b86a14':'#7e9491';ctx.lineWidth=1;ctx.stroke()
       }
       labels.push({rect,text,point:p,font:ctx.font})
     }
@@ -182,27 +181,27 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
     for(const {rect:{x,y,w,h},point,text,font} of labels){
       const current=point.lit||point.chosen
       ctx.font=font
-      ctx.fillStyle=point.chosen?'#ffd28b':point.lit?'#86e9eb':'rgba(6,21,36,.84)'
+      ctx.fillStyle=point.chosen?'#fef3dc':point.lit?'#e7f3ef':'rgba(255,255,255,.92)'
       ctx.beginPath();ctx.roundRect(x,y,w,h,4);ctx.fill()
-      ctx.fillStyle=current?'#142539':'#edf6ff';ctx.fillText(text,x+w/2,y+h/2)
+      ctx.strokeStyle=point.chosen?'#b86a14':point.lit?'#186a58':'#ccd4ce';ctx.lineWidth=1;ctx.stroke()
+      ctx.fillStyle='#172326';ctx.fillText(text,x+w/2,y+h/2)
     }
     for(const {row,cx,cy,chosen,lit} of order.reverse()){
       const value=row.value,fill=colorScale.color(value)
       ctx.save();ctx.translate(cx,cy)
       const r=chosen||lit?9:7.5
       if(chosen||lit){
-        ctx.lineWidth=2;ctx.strokeStyle=chosen?'#ffd286':'#86e9eb'
+        ctx.lineWidth=2;ctx.strokeStyle=chosen?'#b86a14':'#186a58'
         ctx.beginPath();ctx.arc(0,0,r+5,0,Math.PI*2);ctx.stroke()
       }
-      ctx.shadowColor=fill;ctx.shadowBlur=chosen?13:5
       ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill()
-      ctx.shadowBlur=0;ctx.strokeStyle='#0a1d31';ctx.lineWidth=1.5;ctx.stroke()
-      ctx.fillStyle='#08182d';ctx.font='bold 12px "Segoe UI",sans-serif'
+      ctx.strokeStyle='#ffffff';ctx.lineWidth=1.5;ctx.stroke()
+      ctx.fillStyle='#172326';ctx.font='bold 12px "Segoe UI",sans-serif'
       if(value===null)ctx.fillText('×',0,-.5)
       else if(changed)ctx.fillText(value===0?'=':value>0?'+':'−',0,-.5)
       if(metricAlert(row,metric)){
         ctx.beginPath();ctx.moveTo(0,-r-7);ctx.lineTo(-3.5,-r-2);ctx.lineTo(3.5,-r-2);ctx.closePath()
-        ctx.fillStyle='#ffcf77';ctx.fill()
+        ctx.fillStyle='#b86a14';ctx.fill()
       }
       ctx.restore()
     }

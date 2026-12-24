@@ -12,9 +12,9 @@
 }
 .research-workbench .desk-title :is(button,.button-label):hover{background:var(--ui-hover);border-color:var(--ui-edge)}
 .research-workbench .workbench button.desk-primary{
-  background:var(--ui-accent);color:var(--ui-on-accent);border-color:transparent;font-weight:650
+  background:var(--ui-action);color:var(--ui-on-accent);border-color:transparent;font-weight:600
 }
-.research-workbench .workbench button.desk-primary:enabled:hover{background:#a0f1e3;color:#082c30}
+.research-workbench .workbench button.desk-primary:enabled:hover{background:var(--ui-action-hover);color:var(--ui-on-accent)}
 .research-workbench .workbench button.desk-primary:disabled{opacity:.5;cursor:not-allowed}
 .research-workbench .workbench .desk-title :is(button,.button-label):active{transform:translateY(1px)}
 .research-workbench .workbench :is(.desk-title,.station-order,.sample-line,.inspection-queue,.handoff-actions,.analysis-task-rail) :is(button,input,select):focus-visible{

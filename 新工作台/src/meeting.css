@@ -182,16 +182,16 @@
 .rg-shell .meeting .mt-head>div{display:grid;gap:1px}
 .rg-shell .meeting .mt-head h2{font-size:clamp(28px,2.35vw,42px);letter-spacing:.025em}
 .rg-shell .meeting .mt-head>div>select{font-size:1em;min-height:34px}
-.stage:has(.meeting) .aurora-sky{height:clamp(168px,24vh,275px);opacity:1;mask-image:linear-gradient(#000 69%,transparent)}
-.mt-head .mt-context{font-size:13px;color:#d8e4f1}
-.rg-shell .mt-context button{min-height:28px;text-decoration-color:#72f1c571}
+
+.mt-head .mt-context{font-size:13px;color:var(--ui-ink-2)}
+.rg-shell .mt-context button{min-height:28px;text-decoration-color:var(--ui-edge-2)}
 .rg-shell .mt-context button:hover{text-decoration-color:currentColor}
-.mt-stats{display:flex;align-items:center;text-align:center;gap:0;text-shadow:0 1px 8px #061023}
+.mt-stats{display:flex;align-items:center;text-align:center;gap:0}
 .mt-stats>div{padding:0 2vw;display:flex;flex-direction:column-reverse;gap:4px}
-.mt-stats>div+div{border-left:1px solid #dee4ff42}
-.mt-stats dt{color:#e0e7f2;font-size:14px}
-.mt-stats dd{font-size:clamp(28px,2.3vw,40px);line-height:1.15;font-weight:600}
-.mt-stats small{font-size:.56em;color:#d2ddf1}
+.mt-stats>div+div{border-left:1px solid var(--ui-line)}
+.mt-stats dt{color:var(--ui-muted);font-size:14px}
+.mt-stats dd{font-size:clamp(28px,2.3vw,40px);line-height:1.15;font-weight:600;color:var(--ui-ink)}
+.mt-stats small{font-size:.56em;color:var(--ui-muted)}
 .mt-stats>div:nth-child(3) dd{color:var(--teal)}
 .mt-stats>div:last-child dd{color:var(--ui-missing)}
 .mt-head .rg-nav{align-self:center}
@@ -200,30 +200,30 @@
 .rg-shell .mt-stages button{min-height:38px;padding:0 11px;font-size:14px}
 .mt-counts{margin:0}
 .mt-counts button{font-size:14px;min-height:36px}
-.rg-shell .mt-counts select{background-color:#0a1427a6;color:#e0ecfc;border-color:#8cc9ff47}
-.mt-body{grid-template-columns:clamp(204px,17vw,320px) minmax(0,1fr) clamp(375px,31vw,570px);gap:clamp(12px,1.25vw,24px)}
-.research-workbench .workbench .meeting .mt-queue{background:linear-gradient(155deg,#103532ea,#101f2ce0 40%,#0d1929ef 85%);border-color:#80dfcf40}
+.rg-shell .mt-counts select{background-color:var(--ui-paper);color:var(--ui-ink);border-color:var(--ui-edge)}
+.mt-body{grid-template-columns:clamp(236px,19vw,316px) minmax(0,1fr) clamp(375px,31vw,570px);gap:clamp(12px,1.25vw,24px)}
+.research-workbench .workbench .meeting .mt-queue{background:var(--ui-paper);border-color:var(--ui-edge)}
 .mt-queue{display:flex;flex-direction:column;padding:0 12px 12px;gap:9px}
 .mt-queue header,.mt-filters,.mt-actions,.mt-queue .mt-cells .mt-cell{display:flex;align-items:center;gap:8px}
 .mt-queue header{justify-content:space-between;min-height:50px;padding:6px 5px 0}
 .mt-body>.rg-empty{grid-column:2/-1}
 .mt-queue header input{min-width:0;width:100%}
 .mt-queue header button{padding:0;min-height:34px;width:34px;flex:none}
-.mt-filters{border-radius:9px;background:#07122094;border:1px solid var(--ui-line);padding:3px;gap:3px}
+.mt-filters{border-radius:9px;background:var(--ui-sunk);border:1px solid var(--ui-line);padding:3px;gap:3px}
 .mt-filters button{flex:1;padding:0;font-size:14px;min-height:31px}
 .mt-cells{display:grid;gap:3px;flex:1;grid-auto-rows:minmax(36px,1fr);max-height:clamp(358px,50vh,650px);overflow:auto}
-.mt-queue .mt-cells .mt-cell{min-height:36px;max-height:56px;padding:0 10px;justify-content:flex-start;font-weight:550;font-size:15px}
-.mt-cell svg{color:var(--teal)}
+.mt-queue .mt-cells .mt-cell{min-height:38px;max-height:none;padding:6px 10px;justify-content:flex-start;font-weight:550;font-size:14px;white-space:normal;text-align:left;line-height:1.35}
+.mt-cell svg{color:var(--teal);flex:none}
 .mt-cell svg.lucide-clock-3{color:var(--ui-missing)}
-.mt-cell small{font-size:13px;margin-left:auto}
+.mt-cell small{font-size:12px;margin-left:auto;flex:none;white-space:nowrap}
 .mt-space:not(.mt-full) .rg-zoom{display:flex}
 .rg-shell .mt-space .mt-open-map{top:65px;left:52px;right:auto;font-size:13px;min-height:34px}
 .mt-map header,.mt-map footer,.mt-map .rg-legend{padding:9px 14px;gap:8px}
 .mt-map .rg-legend{padding-bottom:7px;font-size:12px}
 .mt-map footer{font-size:13px}
 .research-workbench .workbench .meeting .mt-evidence{
-  background:linear-gradient(155deg,#292342de,#191e35f5 45%,#171a30ef);border:1px solid #bca8f542;
-  border-radius:14px;padding:16px 19px;gap:11px
+  background:var(--ui-paper);border:1px solid var(--ui-edge);
+  border-radius:12px;padding:16px 19px;gap:11px
 }
 .mt-evidence>h3{margin:0;border-bottom:1px solid var(--line);padding-bottom:10px}
 .meeting .mt-evidence header{gap:8px;justify-content:space-between}
@@ -231,15 +231,15 @@
 .rg-shell .mt-evidence header select{font-size:19px;min-height:36px;font-weight:650;background-color:transparent;border-color:transparent;padding-left:0;color:var(--ink)}
 .mt-evidence .mt-owner{font-size:13px;padding-bottom:9px}
 .mt-evidence .mt-metric{gap:3px 7px}
-.rg-shell .mt-evidence .mt-first-hit{color:var(--teal);min-height:34px;padding-inline:8px;background:#31e5a511;border-radius:7px;text-decoration:none}
+.rg-shell .mt-evidence .mt-first-hit{color:var(--teal);min-height:34px;padding-inline:8px;background:var(--ui-active);border-radius:7px;text-decoration:none}
 .rg-shell .mt-metric select{font-size:13px;min-height:34px}
 .mt-plot text{font-size:17px}
 .mt-plot{max-width:490px}
 .rg-shell .mt-periods button{font-size:13px;min-height:33px}
-.rg-shell .mt-periods button[aria-pressed=true]{background:linear-gradient(115deg,#185448,#3a305a)}
+.rg-shell .mt-periods button[aria-pressed=true]{background:var(--ui-active);border-color:var(--ui-accent);color:var(--ui-accent)}
 .mt-actions{align-items:start;gap:10px}
 .mt-actions>*{flex:1}
-.rg-shell .mt-actions summary{display:flex;justify-content:center;border:1px solid var(--ui-edge);background:var(--key-face);color:#effbff;min-height:40px;font-size:14px}
+.rg-shell .mt-actions summary{display:flex;justify-content:center;border:1px solid var(--ui-edge);background:var(--ui-paper);color:var(--ui-ink);min-height:40px;font-size:14px}
 .mt-actions:has(details[open]){flex-direction:column;align-items:stretch}
 .mt-actions .rg-scroll{overflow:auto}
 @media(min-width:921px) and (max-width:1140px){

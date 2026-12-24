@@ -25,7 +25,6 @@ import { readMonitoringQuery,writeMonitoringQuery } from './monitoring-data'
 import './styles.css'
 import './workbench.css'
 import './workspace-frame.css'
-import {AuroraSettings,useNavGuide} from './Aurora'
 import {isPublicBuild} from './public-mode'
 
 const TerrainMap = lazy(()=>import('./TerrainMap').then(module=>({default:module.TerrainMap})))
@@ -47,12 +46,20 @@ const EcologicalDashboard = lazy(()=>import('./EcologicalDashboard').then(module
 const AssessmentVisual = lazy(()=>import('./AssessmentVisual').then(module=>({default:module.AssessmentVisual})))
 const DemoGuide = lazy(()=>import('./DemoGuide'))
 
-const sceneGroup = (value: Scene) => value==='dashboard'?'简报核查':['overview','ecology','vegetation','forecast','warning'].includes(value)?'流域变化':'数据与成果'
-const navScenes = [
-  {id:'dashboard',name:'简报核查',purpose:'从偏干事件出发，查看森林小格绿度变化，核对生态简报并排查复核记录。',icon:LayoutDashboard},
-  {id:'overview',name:'流域变化',purpose:'查看 20 站历史指标演变，或切换到站点生态评估与两期对比。',icon:ChartNoAxesCombined},
-  {id:'methods',name:'数据与成果',purpose:'核对来源与气候对账，或切换到已保存成果与证据包下载。',icon:Database},
+type NavGroup='流域总览'|'生态评估'|'森林会审'|'数据与成果'
+const sceneGroup=(value:Scene,board?:{view:'charts'|'map'|'study';recovery?:StudyView}):NavGroup=>{
+  if(value==='ecology'||value==='forecast')return '生态评估'
+  if(value==='methods'||value==='results'||value==='data')return '数据与成果'
+  if(value==='dashboard'&&board?.view==='study'&&board.recovery&&board.recovery.page!=='years')return '森林会审'
+  return '流域总览'
+}
+const navScenes=[
+  {id:'dashboard',name:'流域总览',purpose:'查看 2015—2025 年流域 20 站历年变化、监测检索、态势图表与年度选站。',icon:ChartNoAxesCombined},
+  {id:'ecology',name:'生态评估',purpose:'开展站点或区域年度生态评估、两期变化、情景敏感性与未来七天核查。',icon:Leaf},
+  {id:'meeting',name:'森林会审',purpose:'从偏干事件出发，核对森林小格逐期绿度、会审台账、简报核查与签发交接。',icon:LayoutDashboard},
+  {id:'methods',name:'数据与成果',purpose:'核对来源、气候对账、遥感与算法，并管理已保存成果与证据包下载。',icon:Database},
 ] as const
+type NavId=(typeof navScenes)[number]['id']
 const sceneCaptions: Record<Scene,string> = {
   dashboard:'生态态势大屏',overview:'监测检索与指标对比', ecology:'生态评估工作台', vegetation:'植被演变', water:'模型径流', engineering:'梯级工程',
   dispatch:'公开调度事实', flood:'历史洪水案例', quality:'水质报告', emergency:'白格历史案例', warning:'研究核查优先级', data:'数据资源',
@@ -134,7 +141,6 @@ function StationInformation({ station, point }: { station: Station, point?: Poin
 const onlineMapPreference='jinsha-online-map'
 
 export default function App() {
-  const {guide,explain}=useNavGuide()
   const [initialQuery] = useState(()=>{
     let onlineDefault=true
     try {onlineDefault=localStorage.getItem(onlineMapPreference)!=='0'} catch { /* Storage can be restricted. */ }
@@ -272,25 +278,16 @@ export default function App() {
   const ecology = useEcology(eco || future || sheet || agentOpen,selected?.id,initialQuery)
   const trend=yearsOpen?yearContext(boardView.recovery!):null
   const trendId=trend&&data?(data.stations.some(s=>s.id===trend.id)?trend.id:'shigu'):null
-  useEffect(()=>{
-    if(!trend||!trendId)return
-    setSelectedId(trendId)
-    setYear(trend.year)
-    ecology.setScope('station:'+trendId)
-    ecology.setYear(String(trend.year))
-    ecology.setCompareYear(trend.before===null?'':String(trend.before))
-    ecology.setScenario('baseline')
-    setAnalysis(trend.before===null?'current':'change')
-  },[trendId,trend?.year,trend?.before])
   const monitorContext=useCallback((id:string|null,selectedYear:number,scope:MonitoringScope,base:number|undefined,block:'empty'|'noaa'|undefined)=>{
     setMonitorBlock(block)
     setSelectedId(id);setYear(selectedYear)
     if(block)return
+    const fullBasin=Boolean(data?.stations.length && scope.stationIds.length===data.stations.length && !scope.bbox && !scope.region)
     ecology.setYear(String(selectedYear));ecology.setCompareYear(base?String(base):'')
-    ecology.setScope('stations');ecology.setStationIds(scope.stationIds.join(','))
+    ecology.setScope(fullBasin?'basin':'stations');ecology.setStationIds(fullBasin?'':scope.stationIds.join(','))
     ecology.setBbox(scope.bbox);ecology.setRegion(scope.region);ecology.setScenario('baseline')
     setAnalysis(base?'change':'current')
-  },[ecology.setYear,ecology.setCompareYear,ecology.setScope,ecology.setStationIds,ecology.setBbox,ecology.setRegion,ecology.setScenario])
+  },[data?.stations.length,ecology.setYear,ecology.setCompareYear,ecology.setScope,ecology.setStationIds,ecology.setBbox,ecology.setRegion,ecology.setScenario])
   const previousContext=useRef('')
   useEffect(()=>{
     const context=JSON.stringify([ecology.activeScope,ecology.bbox,ecology.stationIds,ecology.region,ecology.year,ecology.compareYear,ecology.scenario])
@@ -360,11 +357,12 @@ export default function App() {
   const year = eco && ecology.year ? Number(ecology.year) : yearOverride ?? years.at(-1) ?? 2025
   useEffect(() => {
     if (!data) return
-    const viewYear = eco || future || sheet ? ecology.year ? Number(ecology.year) : null : flood && replay.event ? Number(replay.event.peakDate.slice(0,4)) : year
+    const viewYear = yearsOpen && trend ? trend.year : eco || future || sheet ? ecology.year ? Number(ecology.year) : null : flood && replay.event ? Number(replay.event.peakDate.slice(0,4)) : year
+    const viewCompareYear = yearsOpen && trend ? (trend.before == null ? '' : ecology.compareYear) : ecology.compareYear
     const view:ViewQuery = {scene,station:selectedId,year:viewYear,metric,relief,rivers,border,expanded,entire,
       dispatchEvent:engineering.data?currentEvent(engineering.data,dispatchEventId)?.id:dispatchEventId,
       mapIndicator,rsei:ecology.rseiLayer,rseiYear:ecology.rseiYear,camera:mapView,scope:ecology.scope,bbox:ecology.bbox,
-      scenario:ecology.scenario,compareYear:ecology.compareYear,analysis,forecastBatch,forecastDay,forecastStation,run:expectedRun,online:onlineImagery,flat:flatMap,model:basinModel,rseiMask:ecology.rseiMask,workspaceView,
+      scenario:ecology.scenario,compareYear:viewCompareYear,analysis,forecastBatch,forecastDay,forecastStation,run:expectedRun,online:onlineImagery,flat:flatMap,model:basinModel,rseiMask:ecology.rseiMask,workspaceView,
       stationIds:ecology.stationIds,region:ecology.region,rseiCompareYear:ecology.rseiCompareYear,dashboard:boardView,stationEvidence:eco && openStationEvidence}
     const url = writeViewQuery(view)
     if(eco&&analysis==='change')url.searchParams.set('pairMetric',pairMetric)
@@ -433,34 +431,81 @@ export default function App() {
     return () => window.removeEventListener('resize', resize)
   }, [])
 
-  useEffect(() => {
-    const shortcut = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || target?.closest('input, textarea, select, dialog:modal, [role="dialog"], [contenteditable="true"]')) return
-      const index = Number(event.key) - 1
-      if (index >= 0 && index < navScenes.length && String(index + 1) === event.key && !helpOpen && !agentOpen) {
-        event.preventDefault()
-        openPrimary(navScenes[index].id)
-      }
+  const shortcutRef=useRef<(event:KeyboardEvent)=>void>(()=>{})
+  shortcutRef.current=(event:KeyboardEvent)=>{
+    const target=event.target as HTMLElement|null
+    if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||target?.closest('input, textarea, select, dialog:modal, [role="dialog"], [contenteditable="true"]'))return
+    const index=Number(event.key)-1
+    if(index>=0&&index<navScenes.length&&String(index+1)===event.key&&!helpOpen&&!agentOpen){
+      event.preventDefault()
+      openPrimary(navScenes[index].id)
     }
-    window.addEventListener('keydown', shortcut)
-    return () => window.removeEventListener('keydown', shortcut)
-  })
+  }
+  useEffect(()=>{
+    const onKey=(event:KeyboardEvent)=>shortcutRef.current(event)
+    window.addEventListener('keydown',onKey)
+    return ()=>window.removeEventListener('keydown',onKey)
+  },[])
 
-  function openPrimary(value:Scene) {
-    if(value==='overview' && (yearsOpen || eco || dashboard&&!recoveryOpen) && selected && inStudyYear(year))openMonitoring()
-    else if(value==='ecology' && studyOpen && selected)assessFromDashboard(selected.id,year)
-    else if(value==='ecology'&&overview){
-      if(monitorBlock){setExportMessage(monitorBlock==='noaa'?'请先切换到项目研究站。':'请先清除空筛选或选择研究站。');return}
-      const monitor=readMonitoringQuery(window.location.search,years,[])
-      if(ecology.compareYear)setPairMetric(monitor.projectMetric)
-      setOpenStationEvidence(false);setExpectedRun('');setWorkspaceView('chart');changeScene('ecology')
+  const overviewTab=overview?'monitoring'
+    :dashboard&&boardView.view==='study'&&!boardView.recovery?'study'
+    :dashboard&&!recoveryOpen?'charts'
+    :yearsOpen?'years':null
+  const lastOverviewTab=useRef<'years'|'monitoring'|'charts'|'study'>('years')
+  useEffect(()=>{if(overviewTab)lastOverviewTab.current=overviewTab},[overviewTab])
+
+  function openOverviewTab(tab:'years'|'monitoring'|'charts'|'study'){
+    if(tab==='monitoring'){changeScene('overview');return}
+    if(tab==='years'){
+      const base=boardView.recovery??lastForest.current??newStudy()
+      const nextRecovery:StudyView={...base,page:'years',trendStation:selectedId??base.trendStation??'shigu',
+        trendYear:base.trendYear??studyWindow.to,trendBase:base.trendBase??studyWindow.from,
+        trendMode:base.trendMode??'difference',trendScope:base.trendScope??'all'}
+      if(!changeScene('dashboard'))return
+      if(dashboard)window.history.pushState(null,'')
+      setBoardView({...boardView,view:'study',recovery:nextRecovery})
+      return
     }
-    else if(value==='dashboard' && boardView.recovery?.page==='years' && selected && (overview || eco && ecology.year)) {
-      const monitoring=overview?readMonitoringQuery(window.location.search,years,[]):null
-      openYears(selected.id,year,monitoring?yearMetricFor(monitoring.projectMetric):undefined,eco?Number(ecology.compareYear):undefined)
+    if(yearsOpen)lastForest.current=boardView.recovery
+    if(!changeScene('dashboard'))return
+    if(dashboard)window.history.pushState(null,'')
+    if(tab==='study'){
+      const nextStation=yearsOpen?(trendId??selectedId):selectedId
+      if(nextStation)setSelectedId(nextStation)
+      if(yearsOpen&&trend)setYear(trend.year)
+      setBoardView({...boardView,view:'study',recovery:undefined,study:boardView.study??'overview'})
     }
-    else changeScene(value)
+    else setBoardView({...boardView,view:boardView.view==='map'?'map':'charts',recovery:undefined})
+  }
+
+  function openPrimary(value:NavId) {
+    if(value==='dashboard'){
+      if(sceneGroup(scene,boardView)==='流域总览'){openOverviewTab('years');return}
+      openOverviewTab(lastOverviewTab.current)
+      return
+    }
+    if(value==='meeting'){
+      const saved=boardView.recovery?.page&&boardView.recovery.page!=='years'?boardView.recovery
+        :lastForest.current?.page&&lastForest.current.page!=='years'?lastForest.current:meetingView()
+      if(!changeScene('dashboard'))return
+      if(dashboard)window.history.pushState(null,'')
+      setBoardView({...boardView,view:'study',recovery:saved})
+      return
+    }
+    if(value==='ecology'){
+      if(yearsOpen&&trendId){assessFromDashboard(trendId,trend?.year??year);return}
+      if(studyOpen&&!yearsOpen&&selected){assessFromDashboard(selected.id,year);return}
+      if(overview&&!monitorBlock){
+        const monitor=readMonitoringQuery(window.location.search,years,[])
+        if(ecology.compareYear)setPairMetric(monitor.projectMetric)
+        setOpenStationEvidence(false);setExpectedRun('');setWorkspaceView('chart');changeScene('ecology')
+        return
+      }
+      if(overview&&monitorBlock){ecology.setScope('basin');ecology.setStationIds('');ecology.setBbox('');ecology.setRegion('')}
+      changeScene('ecology')
+      return
+    }
+    changeScene(value)
   }
 
   function openYears(id:string,selectedYear:number,metric?:YearMetric,base?:number) {
@@ -496,32 +541,42 @@ export default function App() {
     return true
   }
 
-  useEffect(() => {
-    const previous=window.location.href,entry=window.history.state
-    const onRoute = () => {
-      const next=readViewQuery()
-      if(next.scene==='dashboard' && scene==='dashboard' && next.dashboard) {
-        const target=next.dashboard.recovery
-        if((target?.page!=='meeting'||target.runId!==boardView.recovery?.runId)&&!canLeaveMeeting()){
-          window.history.pushState(entry,'',previous)
-          return
-        }
-        setBoardView(next.dashboard)
-        setSelectedId(next.station)
-        setYear(next.year ?? studyWindow.to)
-        ecology.setYear(String(next.year ?? studyWindow.to))
-        ecology.setCompareYear(next.compareYear)
-        ecology.setScope(next.scope)
-        ecology.setBbox(next.bbox)
-        ecology.setStationIds(next.stationIds ?? '')
-        ecology.setRegion(next.region ?? '')
-        return
-      }
-      window.location.reload()
+  const popHandlerRef=useRef<()=>void>(()=>{})
+  const lastUrlRef=useRef({href:window.location.href,state:window.history.state})
+  useEffect(()=>{
+    lastUrlRef.current={href:window.location.href,state:window.history.state}
+  })
+  popHandlerRef.current=()=>{
+    const next=readViewQuery()
+    const leavingMeeting=scene==='dashboard'&&boardView.recovery?.page==='meeting'
+    const enteringSameMeeting=next.scene==='dashboard'&&next.dashboard?.recovery?.page==='meeting'&&next.dashboard.recovery.runId===boardView.recovery?.runId
+    if(leavingMeeting&&!enteringSameMeeting&&!canLeaveMeeting()){
+      window.history.pushState(lastUrlRef.current.state,'',lastUrlRef.current.href)
+      return
     }
+    setScene(next.scene)
+    if(next.dashboard)setBoardView(next.dashboard)
+    setSelectedId(next.station)
+    setYear(next.year)
+    setMetric(next.metric)
+    setAnalysis(next.analysis)
+    setWorkspaceView(next.workspaceView)
+    setOpenStationEvidence(Boolean(next.stationEvidence))
+    ecology.setYear(next.year!==null?String(next.year):'')
+    ecology.setCompareYear(next.compareYear)
+    ecology.setScope(next.scope)
+    ecology.setBbox(next.bbox)
+    ecology.setScenario(next.scenario)
+    ecology.setStationIds(next.stationIds ?? '')
+    ecology.setRegion(next.region ?? '')
+    const dataTab=new URLSearchParams(window.location.search).get('dataTab') as AgentAction['tab']
+    if(dataTab&&!(publicBuild&&dataTab==='compliance'))setManagementTab(dataTab)
+  }
+  useEffect(()=>{
+    const onRoute=()=>popHandlerRef.current()
     window.addEventListener('popstate',onRoute)
-    return () => window.removeEventListener('popstate',onRoute)
-  },[scene])
+    return ()=>window.removeEventListener('popstate',onRoute)
+  },[])
 
   function focusStation(station: Station) {
     setSelected(station)
@@ -544,25 +599,30 @@ export default function App() {
     ecology.setScenario('baseline');ecology.setCompareYear('');setExpectedRun('');setAnalysis('current');changeScene('ecology');setWorkspaceView(showEvidence?'results':'chart')
   }
   function assessFromDashboard(id:string|null,selectedYear:number) {
-    const compare=ecology.compareYear || (studyOpen && selectedYear>studyWindow.from?String(selectedYear-1):'')
-    if(id) {
-      annualAssessment(id,selectedYear,undefined,true)
+    const targetId=id??(yearsOpen?trendId:null)
+    const targetYear=yearsOpen?(trend?.year??selectedYear):selectedYear
+    const compare=yearsOpen?(trend?.before!=null?String(trend.before):''):ecology.compareYear || (studyOpen && targetYear>studyWindow.from?String(targetYear-1):'')
+    if(targetId) {
+      annualAssessment(targetId,targetYear,undefined,true)
       ecology.setCompareYear(compare)
-      if(compare)setAnalysis('change')
+      setAnalysis(compare?'change':'current')
     } else {
-      ecology.setYear(String(selectedYear))
+      ecology.setYear(String(targetYear))
       ecology.setScenario('baseline')
       setAnalysis(ecology.compareYear?'change':'current')
       changeScene('ecology')
       setOpenStationEvidence(false);setWorkspaceView('chart')
     }
   }
-  function openMonitoring() {
+  function openMonitoring(preserveFilters=false) {
     if(!data)return
+    if(preserveFilters){changeScene('overview');return}
     const monitoring=readMonitoringQuery(window.location.search,data.ndvi.map(row=>row.year),data.stations.map(row=>row.zone))
+    const station=selectedId??(yearsOpen?trendId:null)
+    const targetYear=yearsOpen?(trend?.year??year):year
     changeScene('overview')
     const projectMetric=yearsOpen?projectMetricFor(boardView.recovery?.trendMetric):monitoring.projectMetric
-    window.history.replaceState(window.history.state,'',writeMonitoringQuery({...monitoring,network:'project',year,station:selectedId,
+    window.history.replaceState(window.history.state,'',writeMonitoringQuery({...monitoring,network:'project',year:targetYear,station,
       projectMetric,tab:'trend',search:'',zone:'all',quality:'all',bbox:'',lon:'',lat:'',zoom:''},new URL(window.location.href)))
   }
   function startTask(task:'current'|'change'|'future') {
@@ -795,18 +855,15 @@ export default function App() {
     {eco && expectedRun && ecology.report && ecology.report.run.sha256!==expectedRun && <p className="run-mismatch" role="alert">原运行与当前输入不一致，请导入原证据 JSON 核对。当前结果保留独立运行号。</p>}
   </div>
 
-  // The separate three-column study needs the full width on desktop.
-  const desk=recoveryOpen || overview || analysisWorkspace || sheet || studyOpen && bottomNav
-  const showCompanion=!helpOpen && !agentOpen && (dashboard ? boardView.view==='map' : topicMap || analysisWorkspace && !compact && workspaceView==='map')
-  // A failed optional download must leave the map and any edits intact.
+  const desk=recoveryOpen || overview || analysisWorkspace || sheet || dashboard
   const AgentWindow=agentModule?.AgentWindow
   useEffect(()=>{
-    if(AgentWindow || !agentOpen && !showCompanion)return
+    if(AgentWindow || !agentOpen)return
     let active=true
     setAgentFailed(false)
     import('./AgentWindow').then(module=>{if(active)setAgentModule(module)},()=>{if(active)setAgentFailed(true)})
     return ()=>{active=false}
-  },[agentOpen,showCompanion,AgentWindow])
+  },[agentOpen,AgentWindow])
   const timelineCount=dashboard?boardCount:analysisWorkspace?ecology.report?.summary.eligible:data?.stations.length
   return <div className="screen-frame research-workbench">
   {!publicBuild && demoOpen && <Suspense fallback={null}><DemoGuide onClose={()=>toggleDemo(false)} onStep={step=>{
@@ -819,38 +876,41 @@ export default function App() {
   }}/></Suspense>}
   <main className={'workbench workbench-status'+(special && !flood && !warning ? ' workbench-topic' : '')+(warning ? ' workbench-warning' : '')+(comparison && !special ? ' workbench-compare' : '')} data-scene={scene} data-desk={desk || undefined} data-board={dashboard?boardView.view:undefined} inert={helpOpen || agentOpen && agentTool==='correction'}>
     <header className={desk?'desk-rail':'masthead'}>
-      <div className={desk?'desk-brand':'mast-brand'}><svg width="45" height="41" viewBox="0 0 48 42" aria-hidden="true">
-      <defs><linearGradient id="ice" x2=".92" y2="1"><stop stopColor="#c7ffef"/><stop offset=".48" stopColor="#57f0b2"/><stop offset="1" stopColor="#50b7c2"/></linearGradient></defs>
+      <div className={desk?'desk-brand':'mast-brand'}><svg width="38" height="34" viewBox="0 0 48 42" aria-hidden="true">
+      <defs><linearGradient id="ice" x2=".92" y2="1"><stop stopColor="#2b8a74"/><stop offset=".55" stopColor="#186a58"/><stop offset="1" stopColor="#1f6e78"/></linearGradient></defs>
       <path fill="url(#ice)" d="M1 29 16 7l5 6L28 2l19 28-14-12 1 6L23 14l-5 9-1-7Z"/>
       <path fill="url(#ice)" d="M25 20c-7 6-21 7-20 12 2 4 28 0 18 10 22-13-13-9-9-12 2-2 10-5 11-10Z"/>
-      <path fill="#86f6d3" d="M22 27q14-2 22 6-12-5-18-2Z"/>
+      <path fill="#31947c" d="M22 27q14-2 22 6-12-5-18-2Z"/>
     </svg><div><h1>金沙江<span>流域森林生态智能评估</span></h1><small className="app-aigc" title="界面与部分代码使用 Codex 辅助开发；观测值按来源保留，模型建议须人工复核。">部分 AI 生成</small></div></div>
-      <nav className={desk?'desk-nav':'scene-nav primary-navigation'} aria-label="主导航">{navScenes.map(({id,name,purpose,icon:Icon},index)=><button type="button" key={id} data-scene-target={id}
-      aria-keyshortcuts={String(index+1)} aria-current={sceneGroup(scene)===name?'page':undefined} aria-pressed={sceneGroup(scene)===name} onClick={e=>{openPrimary(id);explain(e.currentTarget,name,purpose)}}><Icon size={19} aria-hidden="true"/><span>{name}</span>{!desk && <kbd>{index+1}</kbd>}</button>)}</nav>
+      <nav className={desk?'desk-nav':'scene-nav primary-navigation'} aria-label="主导航">{navScenes.map(({id,name,icon:Icon},index)=><button type="button" key={id} data-scene-target={id}
+      aria-keyshortcuts={String(index+1)} aria-current={sceneGroup(scene,boardView)===name?'page':undefined} aria-pressed={sceneGroup(scene,boardView)===name} onClick={()=>openPrimary(id)}><Icon size={18} aria-hidden="true"/><span>{name}</span>{!desk && <kbd>{index+1}</kbd>}</button>)}</nav>
       <div className={desk?'desk-utilities':'mast-right'}>
         <div className={desk?'desk-actions':'mast-actions'}>
-
           <button type="button" onClick={copyLink} title="复制当前视图链接" aria-label="复制链接"><Copy size={16}/><span>复制链接</span></button>
           {!analysisWorkspace && !sheet && !overview && !dashboard && <><button type="button" onClick={()=>void runExport('png')} disabled={!data || exporting} title="导出当前视图 PNG"><Download size={14}/>PNG</button>
           <button type="button" onClick={()=>void runExport('pdf')} disabled={!data || exporting} title="导出 PDF 简报"><FileText size={14}/>PDF</button></>}
-          <AuroraSettings/>
           <button type="button" className="help-launch" aria-label="功能指南" title="功能指南" onClick={()=>setHelpOpen(true)}><HelpCircle size={16}/><span>功能指南</span></button>
-          <button type="button" className="assistant-launch" onClick={()=>openAgent('assistant')}><Sparkles size={17}/>证据助手</button>
+          <button type="button" className="assistant-launch" onClick={()=>openAgent('assistant')}><Sparkles size={16}/>证据助手</button>
         </div>
         {exportMessage && <span className="export-message" role="status"><span>{exportMessage}</span><button type="button" aria-label="关闭提示" onClick={()=>setExportMessage('')}><X size={15}/></button></span>}
         {!desk && <div className="connection-state"><span>{data ? readOnly ? '浏览器工作台' : '研究数据服务' : response?.error ? '数据连接异常' : '连接数据服务'}</span><small>实际遥测未接入</small></div>}
       </div>
     </header>
-    {guide}
+    {overviewTab && <nav className="overview-subnav" aria-label="流域总览视图">
+      <button type="button" aria-pressed={overviewTab==='years'} onClick={()=>openOverviewTab('years')}>历年变化</button>
+      <button type="button" aria-pressed={overviewTab==='monitoring'} onClick={()=>openOverviewTab('monitoring')}>监测检索</button>
+      <button type="button" aria-pressed={overviewTab==='charts'} onClick={()=>openOverviewTab('charts')}>态势图表</button>
+      <button type="button" aria-pressed={overviewTab==='study'} onClick={()=>openOverviewTab('study')}>年度选站</button>
+    </nav>}
 
     <div className={'stage'+(topicMap?' topic-map':'')+(mutedMap ? ' stage-browsing' : '')}>
-      <div className="aurora-sky" aria-hidden="true"><div/></div>
       {compact && drawer && topicMap && <button type="button" className="drawer-scrim" aria-label="关闭面板" onClick={()=>setDrawer(null)}/>}
       {topicMap && mapCanvas}
       <div className="stage-shade" aria-hidden="true" hidden={!topicMap}/>
       {recoveryOpen && <Suspense fallback={<p className="stage-message" role="status">正在载入森林恢复研究台…</p>}>
         <RecoveryWorkspace view={boardView.recovery!} map={data?.map} update={next=>setBoardView(v=>({...v,recovery:next}))}
-          onMonitor={openMonitoring} onAssess={()=>assessFromDashboard(selectedId,year)} onClimate={()=>openData('methods',true)}
+          onMonitor={()=>openMonitoring(false)} onAssess={()=>assessFromDashboard(selectedId,year)}
+          onClimate={()=>{if(trendId)setSelectedId(trendId);if(trend)setYear(trend.year);openData('methods',true)}}
           canLeaveMeeting={canLeaveMeeting} onUnsaved={setUnsavedMeeting}
           pendingClaimDraft={pendingClaimDraft} onConsumeClaimDraft={()=>setPendingClaimDraft(null)}
           onExit={(view,study)=>{
@@ -1089,7 +1149,7 @@ export default function App() {
     </div>}
 
   </main>
-  {AgentWindow ? <AgentWindow open={agentOpen} hidden={helpOpen || !agentOpen && !showCompanion} modal={agentTool==='correction'} onElement={setAgentElement}
+  {AgentWindow ? <AgentWindow open={agentOpen} hidden={helpOpen || !agentOpen} modal={agentTool==='correction'} onElement={setAgentElement}
     onOpen={()=>openAgent('assistant')} onClose={()=>setAgentOpen(false)} title={agentTool==='assistant'?'证据助手':'区域修正与复核'}
     context={<>{recoveryOpen&&!yearsOpen?'森林恢复 · '+(boardView.recovery?.cell ?? '样区'):selected?.name ?? ecology.report?.scope.name ?? '全流域研究站点'} · {recoveryOpen&&!yearsOpen?windowLabel:ecology.year || '台账基准'} · {readOnly?'浏览器工作台':'研究数据服务'}</>}>
     <Suspense fallback={<p role="status">正在加载研究工具…</p>}><div hidden={agentTool!=='assistant'}>{ecologyPane('assistant')}</div>{agentTool==='correction' && ecologyPane('correction')}</Suspense>
@@ -1101,7 +1161,7 @@ export default function App() {
   {helpOpen && <div className="help-backdrop"><section ref={setHelpElement} role="dialog" aria-modal="true" aria-labelledby="help-title" className="help-dialog">
     <button type="button" className="guide-close" aria-label="关闭功能指南" onClick={closeHelp}><X size={20}/></button>
     <span className="eyebrow">功能指南 · 按问题选择入口</span><h2 id="help-title">你想了解什么？</h2><p>查资料 → 选范围和年份 → 看结论与依据 → 保存成果。计算结果会随条件自动更新。</p>
-    <div className="feature-guide">{navScenes.map(({id,name,purpose,icon:Icon})=><button type="button" key={id} onClick={()=>{closeHelp();changeScene(id)}}><Icon size={20}/><b>{name}</b><span>{purpose}</span><small>{{dashboard:'查看偏干事件，比较森林小格与同季基线，核对生态简报并排查复核记录。',overview:'选择指标和站网查看趋势与对比，并可进入站点生态评估与两期变化。',methods:'核对气候与来源时间、导入现场资料，并可进入成果中心下载证据包。'}[id]}</small></button>)}</div>
+    <div className="feature-guide">{navScenes.map(({id,name,purpose,icon:Icon})=><button type="button" key={id} onClick={()=>{closeHelp();openPrimary(id)}}><Icon size={20}/><b>{name}</b><span>{purpose}</span><small>{{dashboard:'查看 20 站 2015—2025 年历年变化、监测检索与态势图表。',ecology:'查看站点或流域生态评估、两期对比、敏感性与未来七天。',meeting:'核对偏干事件森林小格绿度、台账复核、简报核查与签发交接。',methods:'核对气候与来源时间、遥感与算法，管理已保存成果并导出证据包。'}[id]}</small></button>)}</div>
     <h3>也可以直接开始一个研究任务</h3>
     <div className="help-tasks"><button type="button" onClick={()=>startTask('current')}><Leaf size={25}/><b>了解当前生态状况</b><span>从石鼓站 2025 年历史研究资料开始，查看 EEI 与输入依据。</span></button>
       <button type="button" onClick={()=>startTask('change')}><ChartNoAxesCombined size={25}/><b>比较两期变化</b><span>比较 2020 与 2025 的共同样本，核对固定背景与年度输入。</span></button>
@@ -1111,7 +1171,7 @@ export default function App() {
       <button type="button" className="help-skip" onClick={closeHelp}>返回工作台</button>
       {!publicBuild && <><button type="button" className="help-skip" onClick={()=>{closeHelp();toggleDemo(true);if(changeScene('dashboard'))setBoardView({...boardView,view:'study',recovery:meetingView(patrolRun)})}}>开启 ≤3 分钟连续实录导引</button>
       <button type="button" className="help-skip" onClick={()=>{closeHelp();openData('compliance')}}>合规与权威指标核对</button></>}
-    </div><small>按数字键 1 至 3 可切换主导航。</small>
+    </div><small>按数字键 1 至 4 可切换主导航。</small>
   </section></div>}
   </div>
 }

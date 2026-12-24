@@ -50,12 +50,12 @@ function PairMap({features,caption,areas,period,selected,onSelect}:{
         context!.fillStyle=value==null?missing:period==='change'?changeColors[rseiChangeBounds.filter(v=>value>=v).length]:
           colors[Math.min(4,Math.floor(Math.max(0,value)*5))]
         context!.fill(shape,'evenodd')
-        context!.lineWidth=0.8;context!.strokeStyle='#152f3a';context!.stroke(shape)
+        context!.lineWidth=0.8;context!.strokeStyle='#ffffff';context!.stroke(shape)
       }
       const focused=paths.current.find(row=>row.id===selected)
       if(focused){
-        context!.lineWidth=5;context!.strokeStyle='#0c192b';context!.stroke(focused.shape)
-        context!.lineWidth=2;context!.strokeStyle='#fff0a7';context!.stroke(focused.shape)
+        context!.lineWidth=5;context!.strokeStyle='#ffffff';context!.stroke(focused.shape)
+        context!.lineWidth=2.5;context!.strokeStyle='#b86a14';context!.stroke(focused.shape)
       }
     }
     draw()

@@ -1,5 +1,5 @@
 import { useCallback,useEffect,useRef,useState,type PointerEvent,type KeyboardEvent,type MouseEvent,type ReactNode } from 'react'
-import { Sparkles,GripHorizontal,Maximize2,Minimize2,Minus,PanelLeftClose,PanelRightClose,RotateCcw } from 'lucide-react'
+import { GripHorizontal,Maximize2,Minimize2,Minus,PanelLeftClose,PanelRightClose,RotateCcw } from 'lucide-react'
 import { AgentAvatar } from './AgentAvatar'
 import { constrainAgent,type AgentLayout } from './agent-layout'
 import './agent.css'
@@ -101,10 +101,10 @@ function useAgentPosition(companion=false) {
     resizeHandlers:{onPointerDown:(event:PointerEvent<HTMLElement>)=>down(event,true),onPointerMove:move,onPointerUp:(event:PointerEvent<HTMLElement>)=>up(event),onPointerCancel:(event:PointerEvent<HTMLElement>)=>up(event,true),onLostPointerCapture:(event:PointerEvent<HTMLElement>)=>up(event,true)}}
 }
 
-export function AgentWindow({open,onOpen,onClose,modal,hidden,title,context,children,onElement}:{
-  open:boolean;onOpen:()=>void;onClose:()=>void;modal:boolean;hidden:boolean;title:string;context:ReactNode;children:ReactNode;onElement:(element:HTMLElement|null)=>void
+export function AgentWindow({open,onClose,modal,hidden,title,context,children,onElement}:{
+  open:boolean;onOpen?:()=>void;onClose:()=>void;modal:boolean;hidden:boolean;title:string;context:ReactNode;children:ReactNode;onElement:(element:HTMLElement|null)=>void
 }) {
-  const panel=useAgentPosition(),companion=useAgentPosition(true)
+  const panel=useAgentPosition()
   const attach=useCallback((node:HTMLElement|null)=>{panel.element.current=node;onElement(node)},[onElement])
   const [activated,setActivated]=useState(open)
   const [expanded,setExpanded]=useState(false)
@@ -112,8 +112,6 @@ export function AgentWindow({open,onOpen,onClose,modal,hidden,title,context,chil
   useEffect(()=>{if(open)setActivated(true)},[open])
   useEffect(()=>{if(activated && open && !modal)panel.element.current?.focus({preventScroll:true})},[activated,open,modal])
   return <>
-    {!open && !hidden && <button ref={node=>{companion.element.current=node}} type="button" className="agent-companion agent-positioned" data-dock={companion.layout.dock} style={{left:companion.layout.x,top:companion.layout.y,width:companion.layout.width,height:companion.layout.height}} {...companion.handlers}
-      aria-label="打开证据助手；拖动可移动，M 键进入键盘移动模式" onClick={onOpen}><span id="agent-move-hint">证据助手<small>{companion.moving?'方向键移动 · Escape 完成':'拖动放置 · 轻点打开'}</small></span><AgentAvatar size={64}/><Sparkles className="desk-assistant-icon" size={23} aria-hidden="true"/></button>}
     {modal && open && <div className="agent-modal-backdrop"/>}
     {activated && <section ref={attach} className={'global-agent agent-positioned'+(modal?' agent-modal':'')+(expanded?' agent-expanded':'')} hidden={!open || hidden} style={{left:panel.layout.x,top:panel.layout.y,width:panel.layout.width,height:panel.layout.height}}
       tabIndex={-1} role="dialog" aria-modal={modal?true:undefined} aria-labelledby="global-agent-title" onKeyDown={event=>{if(event.key==='Escape' && !event.nativeEvent.isComposing){event.stopPropagation();onClose()}}}>
@@ -125,7 +123,7 @@ export function AgentWindow({open,onOpen,onClose,modal,hidden,title,context,chil
           <button type="button" onClick={()=>panel.commit({...panel.layout,dock:'left'})} aria-pressed={panel.layout.dock==='left'} aria-label="助手停靠左侧" title="停靠左侧"><PanelLeftClose size={18}/></button>
           <button type="button" onClick={()=>panel.commit({...panel.layout,dock:'right'})} aria-pressed={panel.layout.dock==='right'} aria-label="助手停靠右侧" title="停靠右侧"><PanelRightClose size={18}/></button>
           <button type="button" onClick={()=>panel.commit({...panel.layout,dock:'float'})} aria-pressed={panel.layout.dock==='float'}>悬浮</button>
-          <button type="button" onClick={()=>{panel.reset();companion.reset()}} aria-label="复位助手位置" title="复位助手位置"><RotateCcw size={17}/></button>
+          <button type="button" onClick={()=>panel.reset()} aria-label="复位助手位置" title="复位助手位置"><RotateCcw size={17}/></button>
         </div>}
         <button type="button" className="agent-expand" onClick={()=>setExpanded(value=>!value)} aria-label={expanded?'还原助手窗口':'放大助手窗口'} title={expanded?'还原助手窗口':'放大助手窗口'}>
           {expanded?<Minimize2 size={18}/>:<Maximize2 size={18}/>}<span>{expanded?'还原':'放大'}</span>
