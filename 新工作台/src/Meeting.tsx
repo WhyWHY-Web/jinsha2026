@@ -195,7 +195,7 @@ export default function Meeting({cx,navigation,onUnsaved}:{cx:Context;navigation
       </dl>
       {navigation}
     </header>
-    {t.included>0&&<div className="mt-summary"><div><strong>AI 简报复核</strong><p>整批结局：{outcomeText(batch.visible)}。</p>
+    {t.included>0&&<div className="mt-summary"><div><strong>AI 简报复核</strong><p>对象：流域森林遥感课题组的写稿与复核人员 · 场景：偏干事件后的绿度简报 · 痛点：把“首次达线”写成“完全恢复”、把缺测写成“持续退化”。</p><p>整批结局：{outcomeText(batch.visible)}。</p>
       {info.runId===patrolRun&&<p>构造示例：“5 格已经完全恢复，4 格仍在退化。” · 核对首达反例，按缺期补查影像</p>}
       <small>{catalog.mode==='snapshot'?(offlineReady?'本次离线复核已就绪 · 含原始证据、四景影像和交接工具':cache?.error||'离线材料准备中；请在完成后断网'):'本机资料可离线复核'} · 联网可主动启用智谱</small></div>
       {catalog.mode==='snapshot'&&!offlineReady&&info.runId===patrolRun&&<button type="button" onClick={()=>{

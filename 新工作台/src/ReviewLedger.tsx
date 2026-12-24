@@ -4,6 +4,7 @@ import {matchingControls} from '../server/recovery-review.ts'
 import {briefStatusNames as statusNames} from '../server/brief-facts.ts'
 import type {Context} from './recovery-data.ts'
 import {checkIssue,evidenceLabel,followUp,reviseTask,type LedgerState,type LedgerTask,type SceneCheck} from './review-ledger.ts'
+import {piiHint,piiPattern} from './pii.ts'
 import './review-ledger.css'
 
 type Props={cx:Context;state:LedgerState;onChange:(s:LedgerState)=>void;onPending?:(cell?:string)=>void;disabled?:boolean}
@@ -108,6 +109,10 @@ export default function ReviewLedger({cx,state,onChange,onPending,disabled=false
     edit({task:{...t,...patch}})
   }
   function commit(action:Parameters<typeof reviseTask>[2]){
+    if((action==='提交'||action==='通过')&&(piiPattern.test(t.owner)||piiPattern.test(draft.reviewer))){
+      setNotice({id:key,text:piiHint(t.owner+' '+draft.reviewer),error:true})
+      return
+    }
     try{
       const next=reviseTask(state,t,action,draft.reviewer,draft.opinion)
       onChange(next)
@@ -148,6 +153,7 @@ export default function ReviewLedger({cx,state,onChange,onPending,disabled=false
       <div className="rl-fields">
         <label>领取人
           <input value={t.owner} maxLength={40} placeholder="姓名或组内代号" onChange={e=>update({owner:e.target.value})}/>
+          {piiHint(t.owner)&&<small role="alert" style={{color:'var(--ui-alert,#ffb899)'}}>{piiHint(t.owner)}</small>}
         </label>
         <label>期限
           <input type="date" value={t.due} onChange={e=>update({due:e.target.value})}/>
@@ -176,6 +182,7 @@ export default function ReviewLedger({cx,state,onChange,onPending,disabled=false
     {t.stage==='待复核'&&!disabled&&<div className="rl-fields">
       <label>独立复核人
         <input value={draft.reviewer} maxLength={40} placeholder="须与领取人不同" onChange={e=>edit({reviewer:e.target.value})}/>
+        {piiHint(draft.reviewer)&&<small role="alert" style={{color:'var(--ui-alert,#ffb899)'}}>{piiHint(draft.reviewer)}</small>}
       </label>
       <label className="rl-wide">复核意见
         <input value={draft.opinion} maxLength={600} placeholder="写明通过依据或需补充的内容" onChange={e=>edit({opinion:e.target.value})}/>

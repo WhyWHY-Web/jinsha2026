@@ -4,6 +4,8 @@ import {reviewVersion} from '../server/ai-evidence.ts'
 import {claimPromptVersion} from '../server/claim-analysis.ts'
 import {briefStatusNames as statusNames,normalizeCounts,outcomeText,periodCounts} from '../server/brief-facts.ts'
 import {localOnly,privatePattern} from '../server/agent-analysis.ts'
+import {piiHint,piiPattern} from './pii.ts'
+import {patrolRun} from './recovery-view.ts'
 import type {Context} from './recovery-data.ts'
 import {checkClaims,canIssue,claimInputError,decisions,demoDraft,initialClaims,reviewedText,rulesOnly,sentenceEvidence,validClaims,
   type ClaimRow,type ClaimState,type Decision,type ReviewAttempt} from './claim-review.ts'
@@ -182,7 +184,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     const next=retry?state:{...state,version:state.version+(rows.length?1:0),checkedAt:new Date().toISOString(),rows:checkClaims(cx,draft),meta:rulesOnly}
     if(!retry)onChange(next)
     if(!cloud)return
-    if(privatePattern.test(draft)||localOnly.test(draft)){setNotice(unavailable);return}
+    if(privatePattern.test(draft)||localOnly.test(draft)||piiPattern.test(draft)){setNotice(piiHint(draft)||unavailable);return}
     const controller=new AbortController()
     active.current?.abort()
     active.current=controller
@@ -251,14 +253,23 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
         <label>待审原文 {draft===demoDraft&&<small>· 模拟初稿，含待核实表述</small>}
           <textarea rows={5} maxLength={600} value={draft} readOnly={hasRuling} disabled={dirty||revising} placeholder="粘贴一段脱敏初稿" onChange={e=>edit(e.target.value)}/>
         </label>
+        {piiHint(draft)&&<small role="alert" className="claim-issue">{piiHint(draft)}</small>}
         {hasRuling?<><small>本版已有人工意见。要修改原文，请先归档这版并另起修订。</small>
           <button type="button" onClick={()=>void revise()} disabled={revisionLocked||pending||dirty||revising}>归档并另起审稿修订</button></>:
           <><small>每次最多 600 字。编辑原文后须重新核查。本地规则 0 Token 断网可用；智谱单句上限 400 tokens、12 秒超时回退本地规则。</small>
-          {cx.info.runId==='14bd85748b407ac0b91c13b462f01f43'&&<div className="claim-samples" role="group" aria-label="公开构造测试样句">
-            <button type="button" disabled={pending||dirty||revising} onClick={()=>edit(demoDraft)}>样句 1 · 常见越权初稿</button>
-            <button type="button" disabled={pending||dirty||revising} onClick={()=>edit('5格首次达线，4格缺测未定。R16C11 已完全恢复。缺数据的四格肯定越来越糟。')}>样句 2 · 回落与缺测臆断</button>
-            <button type="button" disabled={pending||dirty||revising} onClick={()=>edit('R16C10 的林地退化完全由本次干旱造成。')}>样句 3 · 事前亮带归因</button>
-          </div>}</>}
+          {cx.visible.length>0&&(()=>{
+            const confirmedCount=cx.visible.filter(cell=>cell.confirm!==null).length
+            const unknownCount=cx.visible.filter(cell=>cell.status==='unknown').length
+            const isShigu=cx.info.runId===patrolRun
+            const s1=isShigu?demoDraft:(confirmedCount?`${confirmedCount}格已经完全恢复。`:'本批林格已经完全恢复。')
+            const s2=isShigu?'5格首次达线，4格缺测未定。R16C11 已完全恢复。缺数据的四格肯定越来越糟。':(unknownCount?`缺测的${unknownCount}格肯定持续退化。`:'缺数据的林格肯定越来越糟。')
+            const s3=isShigu?'R16C10 的林地退化完全由本次干旱造成。':`${unknownCount}格首次达线，${confirmedCount}格缺测未定。`
+            return <div className="claim-samples" role="group" aria-label="公开构造测试样句">
+              <button type="button" disabled={pending||dirty||revising} onClick={()=>edit(s1)}>样句 1 · 越权恢复</button>
+              <button type="button" disabled={pending||dirty||revising} onClick={()=>edit(s2)}>样句 2 · 缺测臆断</button>
+              <button type="button" disabled={pending||dirty||revising} onClick={()=>edit(s3)}>样句 3 · 数量互换</button>
+            </div>
+          })()}</>}
         {aiConfigured&&<label className="claim-consent"><input type="checkbox" disabled={pending} checked={cloud} onChange={e=>setCloud(e.target.checked)}/>将脱敏句子和对应证据发送给智谱复核</label>}
         {cloud&&<details className="claim-send"><summary>发送前预览 · 智谱 BigModel · 仅本次原句与证据</summary>
           <p>用于措辞复核。请确认内容已脱敏且获准发送；取消勾选可只用本地规则。对话历史、个人台账和操作命令不发送。</p>

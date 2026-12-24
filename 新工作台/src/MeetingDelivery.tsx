@@ -6,6 +6,7 @@ import {claimPromptVersion} from '../server/claim-analysis.ts'
 import type {Filter} from '../server/recovery-types.ts'
 import {recomputeFile} from '../server/trial-tools.ts'
 import {ledgerReady,type LedgerTask,type SceneCheck} from './review-ledger.ts'
+import {piiHint,piiPattern} from './pii.ts'
 import {archives,canReplace,ready,startMeeting,verifyHandoff,type MeetingState} from './meeting-state.ts'
 
 function filledCheck(check:SceneCheck){
@@ -102,7 +103,7 @@ export default function Delivery({cx,state,update,locked,pending,resume,viewingF
     <div className="mt-row">
       <label>负责人 <input disabled={!!issued} value={signer} maxLength={50} onChange={e=>update({...state,signer:e.target.value})}/></label>
       <label>接收人 <input disabled={!!issued} value={recipient} maxLength={50} onChange={e=>update({...state,recipient:e.target.value})}/></label>
-      {!issued&&!legacy?<button disabled={busy||locked||!ready(cx,state)} onClick={()=>{
+      {!issued&&!legacy?<button disabled={busy||locked||!ready(cx,state)||piiPattern.test(signer+' '+recipient)} onClick={()=>{
         if(window.confirm('确认已由第二人核查范围、措辞、证据及脱敏情况？签发后冻结本版。'))update({...state,issued:new Date().toISOString()})
       }}>确认签发</button>:<button disabled={locked||busy} onClick={()=>{
         if(!window.confirm('保留原版归档，新建一版并重新核对全部任务与原文？'))return
@@ -111,6 +112,7 @@ export default function Delivery({cx,state,update,locked,pending,resume,viewingF
           ledger:{...ledger,tasks:ledger.tasks.map(t=>({...t,stage:'草稿' as const,revision:0,decisions:[],updatedAt:'',history:undefined}))}},true)
       }}>另起修订版</button>}
     </div>
+    {piiHint(signer+' '+recipient)&&<small role="alert" style={{color:'var(--ui-alert,#ffb899)'}}>{piiHint(signer+' '+recipient)}</small>}
     {legacy&&<p>历史意见按旧规则验证并保留；另起修订版后才能按当前规则新签发。</p>}
     <small>{ledgerReady(ledger)?'任务已通过':'待完成任务和独立复核'} · {canIssue(cx,claims)?'人工逐句意见齐全':'尚有待审或需补证的原句'}。本机保存，签发记录不能替代本人签字。</small>
     <SharePreview state={state} cx={cx} viewingFilter={viewingFilter}/>

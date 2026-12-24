@@ -28,6 +28,8 @@ export function ComplianceCenter({data,report,onOpenMeeting,onStartDemo}:Props){
   const [climateAudit,setClimateAudit]=useState<ClimateReconciliation['summary']|null>(null)
   const [rseiCommonKm2,setRseiCommonKm2]=useState<number|null>(null)
   const [copied,setCopied]=useState('')
+  const [workName,setWorkName]=useState('')
+  const [teamName,setTeamName]=useState('')
 
   useEffect(()=>{
     const controller=new AbortController()
@@ -146,6 +148,15 @@ export function ComplianceCenter({data,report,onOpenMeeting,onStartDemo}:Props){
       `- **界面 AIGC 素材显著标注**：顶栏极光（aurora.webp）、远山剪影（ridgeline.webp）与态势大屏氛围底纹（dashboard-atmosphere.webp）为无文字 AI 生成装饰背景，不承载任何科学读数；顶栏、桌面启动器、实录导引角标及全部导出 PDF/HTML 均显著标注“部分 AI 生成”。`,
       `- **真实数据脱敏规范**：公开遥感与气象站点采用官方公开科学档案；人工审稿初稿、经办代号与现场 CSV 执行“岗位代号化 + 本地存储优先 + 外发私钥/隐私正则拦截 + 发送前原文与证据明文预览 + 交接前脱敏核对”五重保护。`,
       `- **待团队据实补充项（严禁虚构）**：学校与队员实名分工、八项原创与授权签字、真实参与者盲测/试用记录与实付账单（当前尚未开展真实验证，保留 7 文件空白试用工具包）、≤3 分钟无剪辑连续真实运行录屏。`,
+      ``,
+      `## 四、工作量自动化对比（工程可核验，非真人试用数据）`,
+      ``,
+      `| 核查环节 | 纯人工需做 | 工具自动完成 | 仍需人工确认 |`,
+      `| --- | --- | --- | --- |`,
+      `| 逐期读数核对 | 手工逐格逐期翻查 MOD13Q1 与同季参照 | ${s.declined} 格 × ${s.followSteps} 期 = ${s.totalSlots} 条逐期读数由规则自动比对并标注缺测 | 核查异常波动与复核结论 |`,
+      `| 缺测补查候选 | 按时间窗跨目录逐景人工搜片与算覆盖 | ${s.candidateTotal} 项候选预填冻结景号、日期、像元与掩膜 | 核对历史用途并人工判读 |`,
+      `| 跨设备交接校验 | 人工比对表格、文本与文件是否被修改 | 10 份交接文件自动生成 SHA-256 校验与运行号绑定 | 确认脱敏与正式签字 |`,
+      `| 逐句审稿证据绑定 | 逐句翻找各期偏差与缺测出处 | 按句自动绑定对应林格与逐期证据条数及缺口 | 填写裁决与复核理由 |`,
     ].join('\r\n')
   }
 
@@ -253,6 +264,24 @@ export function ComplianceCenter({data,report,onOpenMeeting,onStartDemo}:Props){
 
     <section className="sheet-card">
       <div className="management-section-title">
+        <h3>工作量自动化对比（工程可核验，非真人试用数据）</h3>
+        <span>按当前批次实时核算自动处理项，不冒充真人试用节省时长</span>
+      </div>
+      <div className="research-table">
+        <table aria-label="工作量自动化对比表">
+          <thead><tr><th>核查环节</th><th>纯人工需做</th><th>工具自动完成</th><th>仍需人工确认</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">逐期读数核对</th><td>手工逐格逐期翻查 MOD13Q1 与同季参照</td><td>{metrics.shigu.declined} 格 × {metrics.shigu.followSteps} 期 = {metrics.shigu.totalSlots} 条逐期读数由规则自动比对并标出缺测</td><td>核查异常波动与复核结论</td></tr>
+            <tr><th scope="row">缺测补查候选</th><td>按合成时间窗跨目录人工检索影像并算覆盖</td><td>{metrics.shigu.candidateTotal} 项候选自动预填冻结景号、日期、像元与掩膜</td><td>核对历史用途并人工判读</td></tr>
+            <tr><th scope="row">跨设备交接校验</th><td>人工逐份比对表格、文本与文件一致性</td><td>10 份交接文件自动生成 SHA-256 校验与运行号绑定</td><td>核对脱敏范围与正式签字</td></tr>
+            <tr><th scope="row">逐句审稿证据绑定</th><td>手工逐句翻找对应期次偏差与缺测依据</td><td>按句自动绑定对应林格与逐期证据条数及规则缺口</td><td>确认句意并填写裁决理由</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section className="sheet-card">
+      <div className="management-section-title">
         <h3><Database size={18}/> 四、第三方资产（模型 / 代码 / 数据集 / 接口）与真实数据脱敏台账（对应规则六.4）</h3>
         <span>列明精确名称、版本、来源许可及五重脱敏方式</span>
       </div>
@@ -290,6 +319,17 @@ export function ComplianceCenter({data,report,onOpenMeeting,onStartDemo}:Props){
           <time>2027 年 6 月中上旬（不得换题）</time>
           <p>保持同一森林生态评估与简报证据复核场景、同一技术路线；可在现有 7 文件空白试用工具包基础上补充经授权的真实交叉试用数据、异机接手记录与答辩 PPT（≤30M）。</p>
         </div>
+      </div>
+      <div className="compliance-pack-checker" aria-label="提交包命名与上限自检">
+        <div className="compliance-pack-inputs">
+          <label>作品名称<input maxLength={60} value={workName} onChange={e=>setWorkName(e.target.value)} placeholder="如：金沙江森林绿度简报复核助手"/></label>
+          <label>队伍名称<input maxLength={60} value={teamName} onChange={e=>setTeamName(e.target.value)} placeholder="如：输入报名队伍名称"/></label>
+        </div>
+        <div className="compliance-pack-preview">
+          <span>规范 ZIP 命名：</span>
+          <code>人工智能+公共应用-{workName.trim()||'作品名称'}-{teamName.trim()||'队伍名称'}.zip</code>
+        </div>
+        <small>提交前核对上限：方案说明 50—500 字 · Word 解决方案 ≤20M（A4 小四宋体 1.5 倍行距）· 连续演示视频 MP4（≥720P，≤3 分钟，≤300M）· 选传证明材料 ≤20M · 选拔赛总包 ZIP ≤400M · 总决赛答辩 PPT ≤30M。</small>
       </div>
     </section>
   </div>
