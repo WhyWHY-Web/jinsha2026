@@ -70,7 +70,7 @@ function wrap(ctx:CanvasRenderingContext2D, text:string, x:number, y:number, wid
 
 function footer(ctx:CanvasRenderingContext2D, number:number, url:string) {
   ctx.fillStyle = '#7894aa'; ctx.font = '19px "Microsoft YaHei", sans-serif'
-  ctx.fillText('金沙江流域生态研究 · 当前视图简报',90,1070)
+  ctx.fillText('金沙江流域生态研究 · 当前视图简报 · 部分 AI 生成（图表读数均取自真实研究档案）',90,1070)
   ctx.textAlign = 'right'; ctx.fillText(String(number).padStart(2,'0'),1505,1070);ctx.textAlign='left'
   const address=new URL(url)
   ctx.font = '16px sans-serif';ctx.fillText('完整视图链接：'+address.origin+address.pathname+'（点击打开，分析条件完整保留）',90,1100,1330)

@@ -135,6 +135,18 @@ export default function Meeting({cx,navigation,onUnsaved}:{cx:Context;navigation
       document.getElementById('mt-evidence')?.scrollIntoView({block:'start'})
     })
   }
+  useEffect(()=>{
+    const onDemo=(event:Event)=>{
+      const step=(event as CustomEvent<string>).detail
+      if(step==='baseline'){if(view.patrol)change({patrol:undefined});open('evidence')}
+      else if(step==='relapse'){const idx=info.frames.findIndex(f=>f.phase==='after'&&f.step===3);change({patrol:undefined,cell:'R16C11',...(idx>=0?{frame:idx}:{})});open('evidence')}
+      else if(step==='claims'){if(view.patrol)change({patrol:undefined});open('claims')}
+      else if(step==='patrol'&&patrolAvailable)change({patrol:'gaps'})
+      else if(step==='delivery'){if(view.patrol)change({patrol:undefined});open('delivery')}
+    }
+    window.addEventListener('jinsha-demo-step',onDemo)
+    return ()=>window.removeEventListener('jinsha-demo-step',onDemo)
+  },[info.frames,patrolAvailable,view.patrol])
   function resume(){
     if(pendingCell)focus(pendingCell)
     open(pendingCell?'ledger':'claims')

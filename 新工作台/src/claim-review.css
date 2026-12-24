@@ -24,6 +24,8 @@
 .claim-review :is(input,textarea,select){margin-top:5px}
 .claim-review textarea{resize:vertical}
 .claim-review .claim-consent input{display:inline-block;min-height:auto;width:auto;margin:0 6px 0 0}
+.claim-review .claim-samples{display:flex;flex-wrap:wrap;gap:6px}
+.claim-review .claim-samples button{width:auto;flex:1 1 132px;min-height:34px;padding:5px 8px;font-size:.86em}
 .claim-review button:is(:hover,[aria-pressed=true]){background:var(--ui-active);border-color:var(--ui-accent)}
 .claim-review :focus-visible{outline:2px solid var(--ui-focus);outline-offset:1px}
 .claim-review .claim-action{background:var(--ui-action);border-color:var(--ui-action);font-weight:600;color:white}

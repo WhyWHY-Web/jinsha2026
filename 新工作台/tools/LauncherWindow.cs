@@ -71,6 +71,13 @@ internal sealed class LauncherWindow
         Click("MinimizeButton", delegate { window.WindowState = WindowState.Minimized; });
         Click("CloseButton", delegate { window.Close(); });
         Click("StartButton", async delegate { await Open("/"); });
+        Click("BriefReviewButton", async delegate { await Open("/?board=study&mode=recovery&pane=meeting"); });
+        Click("MeetingCardButton", async delegate { await Open("/?board=study&mode=recovery&pane=meeting"); });
+        Click("DemoGuideButton", async delegate { await Open("/?board=study&mode=recovery&pane=meeting&demo=1"); });
+        Click("DemoModeButton", async delegate { await Open("/?board=study&mode=recovery&pane=meeting&demo=1"); });
+        Click("ComplianceButton", async delegate { await Open("/?scene=methods&dataTab=compliance"); });
+        Click("ComplianceHeroButton", async delegate { await Open("/?scene=methods&dataTab=compliance"); });
+        Click("ComplianceCardButton", async delegate { await Open("/?scene=methods&dataTab=compliance"); });
         Click("MonitoringButton", async delegate { await Open("/?scene=overview"); });
         Click("EcologyButton", async delegate { await Open("/?scene=ecology"); });
         Click("DataButton", async delegate { await Open("/?scene=methods"); });
@@ -109,7 +116,9 @@ internal sealed class LauncherWindow
         tray = new Forms.NotifyIcon { Text = WindowsLauncher.Title, Icon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location), Visible = true };
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("显示启动面板", null, delegate { Show(); });
-        menu.Items.Add("打开工作台", null, async delegate { await Open("/"); });
+        menu.Items.Add("打开本次会审（主流程）", null, async delegate { await Open("/"); });
+        menu.Items.Add("开启 3 分钟连续实录导引", null, async delegate { await Open("/?board=study&mode=recovery&pane=meeting&demo=1"); });
+        menu.Items.Add("赛项合规与指标核对", null, async delegate { await Open("/?scene=methods&dataTab=compliance"); });
         menu.Items.Add("查看已存成果", null, async delegate { await Open("/?scene=results"); });
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("退出并停止服务", null, async delegate { await Quit(); });
@@ -140,7 +149,7 @@ internal sealed class LauncherWindow
     }
     private void Controls(bool enabled)
     {
-        foreach (string name in new [] { "StartButton", "MonitoringButton", "EcologyButton", "DataButton", "ResultsButton", "AlgorithmButton", "FieldButton", "AgentButton" })
+        foreach (string name in new [] { "StartButton", "DemoModeButton", "ComplianceHeroButton", "BriefReviewButton", "DemoGuideButton", "ComplianceButton", "MeetingCardButton", "ComplianceCardButton", "MonitoringButton", "EcologyButton", "DataButton", "ResultsButton", "AlgorithmButton", "FieldButton", "AgentButton" })
             Find<Button>(name).IsEnabled = enabled;
         Find<Button>("StopButton").IsEnabled = enabled && service != null;
         Find<Button>("RestartButton").IsEnabled = enabled && service != null;
@@ -177,7 +186,7 @@ internal sealed class LauncherWindow
             service = candidate; candidate = null;
             startedAt = DateTime.Now; lastSummary = DateTime.MinValue;
             Text("AddressText", WindowsLauncher.Address(service.Port));
-            Text("DataCheck", "校验通过"); Text("PageCheck", "校验通过"); Text("StartLabel", "进入工作台");
+            Text("DataCheck", "校验通过"); Text("PageCheck", "校验通过"); Text("StartLabel", "进入本次会审");
             Text("ActionHint", "收起面板后服务继续运行 · 从托盘可随时返回");
             Status("运行中", WindowsLauncher.Address(service.Port) + "  ·  本机环境已就绪", Green);
         }
@@ -264,7 +273,7 @@ internal sealed class LauncherWindow
         if (service != null) { service.Dispose(); service = null; }
         File.Delete(marker);
         Text("ServiceCheck", "未启动"); Text("DataCheck", "启动时校验"); Text("PageCheck", "启动时校验");
-        Text("StartLabel", "启动并进入工作台");
+        Text("StartLabel", "启动并进入本次会审");
         Text("RuntimeClock", "未启动"); Text("AddressText", "服务地址将在启动后显示");
         Text("StationCount", "—"); Text("RevisionCount", "—"); Text("DataFreshness", "启动后读取");
         Text("ActionHint", "启动后在默认浏览器打开 · 关闭网页后服务继续运行");
@@ -310,7 +319,7 @@ internal sealed class LauncherWindow
     {
         Window preview;
         using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Jinsha.Launcher.xaml")) preview = (Window)XamlReader.Load(stream);
-        foreach (string name in new [] { "StartButton", "AlgorithmButton", "FieldButton", "AgentButton", "RestartButton", "DiagnosticsButton", "DirectoryButton", "StationCount", "DataFreshness", "RuntimeClock", "AddressText" })
+        foreach (string name in new [] { "StartButton", "DemoModeButton", "ComplianceHeroButton", "BriefReviewButton", "DemoGuideButton", "ComplianceButton", "MeetingCardButton", "ComplianceCardButton", "AlgorithmButton", "FieldButton", "AgentButton", "RestartButton", "DiagnosticsButton", "DirectoryButton", "StationCount", "DataFreshness", "RuntimeClock", "AddressText" })
             if (preview.FindName(name) == null) throw new InvalidOperationException("启动器缺少控件 " + name);
         var surface = (FrameworkElement)preview.Content;
         surface.Measure(new Size(preview.Width, preview.Height)); surface.Arrange(new Rect(0,0,preview.Width,preview.Height)); surface.UpdateLayout();

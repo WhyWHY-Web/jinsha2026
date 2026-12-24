@@ -253,7 +253,12 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
         </label>
         {hasRuling?<><small>本版已有人工意见。要修改原文，请先归档这版并另起修订。</small>
           <button type="button" onClick={()=>void revise()} disabled={revisionLocked||pending||dirty||revising}>归档并另起审稿修订</button></>:
-          <small>每次最多 600 字。编辑原文后须重新核查。</small>}
+          <><small>每次最多 600 字。编辑原文后须重新核查。本地规则 0 Token 断网可用；智谱单句上限 400 tokens、12 秒超时回退本地规则。</small>
+          {cx.info.runId==='14bd85748b407ac0b91c13b462f01f43'&&<div className="claim-samples" role="group" aria-label="公开构造测试样句">
+            <button type="button" disabled={pending||dirty||revising} onClick={()=>edit(demoDraft)}>样句 1 · 常见越权初稿</button>
+            <button type="button" disabled={pending||dirty||revising} onClick={()=>edit('5格首次达线，4格缺测未定。R16C11 已完全恢复。缺数据的四格肯定越来越糟。')}>样句 2 · 回落与缺测臆断</button>
+            <button type="button" disabled={pending||dirty||revising} onClick={()=>edit('R16C10 的林地退化完全由本次干旱造成。')}>样句 3 · 事前亮带归因</button>
+          </div>}</>}
         {aiConfigured&&<label className="claim-consent"><input type="checkbox" disabled={pending} checked={cloud} onChange={e=>setCloud(e.target.checked)}/>将脱敏句子和对应证据发送给智谱复核</label>}
         {cloud&&<details className="claim-send"><summary>发送前预览 · 智谱 BigModel · 仅本次原句与证据</summary>
           <p>用于措辞复核。请确认内容已脱敏且获准发送；取消勾选可只用本地规则。对话历史、个人台账和操作命令不发送。</p>

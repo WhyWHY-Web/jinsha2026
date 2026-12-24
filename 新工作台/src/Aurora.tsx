@@ -24,6 +24,7 @@ export function AuroraSettings(){
       <label htmlFor="aurora-light">亮度 <output>{brightness}%</output></label>
       <input type="range" id="aurora-light" value={brightness} step={5} onChange={e=>setBrightness(e.target.valueAsNumber)}/>
       <label>{reduced?'系统已开启减少动态效果':'光带缓动'}<input type="checkbox" role="switch" checked={playing&&!reduced} disabled={reduced} onChange={e=>setPlaying(e.target.checked)}/></label>
+      <small style={{display:'block',marginTop:6,opacity:.82,lineHeight:1.45}}>背景极光与远山剪影为 AI 生成装饰位图，不含观测读数。</small>
     </div>
   </>
 }

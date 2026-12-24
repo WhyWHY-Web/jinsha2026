@@ -36,7 +36,7 @@ export interface AgentAction {
   year?: number
   field?: AmendmentField
   value?: number
-  tab?: 'sources'|'observations'|'remote'|'field'|'algorithms'|'methods'|'history'
+  tab?: 'sources'|'observations'|'remote'|'field'|'algorithms'|'methods'|'history'|'compliance'
   scene?:'dashboard'|'overview'|'ecology'|'forecast'|'results'
   view?:'flat'|'model'|'rivers'|'border'|'online'|'relief'
   enabled?:boolean

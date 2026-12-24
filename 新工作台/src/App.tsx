@@ -2,7 +2,7 @@ import {metricColor} from './chart-palette.ts'
 import {filterQuery} from '../server/recovery-common.ts'
 import {inStudyYear,studyWindow,windowLabel} from '../server/study-window.ts'
 import type {YearMetric} from '../server/year-types.ts'
-import {newStudy,projectMetricFor,stationView,yearContext,yearMetricFor,type StudyView} from './recovery-view'
+import {newStudy,meetingView,patrolRun,projectMetricFor,stationView,yearContext,yearMetricFor,type StudyView} from './recovery-view'
 import type { LearningPrediction } from './learning'
 import type { RemoteResult, RemoteStatus } from '../server/remote-types'
 import { remoteArtifact } from './remote-results'
@@ -44,6 +44,7 @@ const MonitoringOverview = lazy(()=>import('./MonitoringOverview').then(module=>
 const RecoveryWorkspace = lazy(()=>import('./RecoveryWorkspace'))
 const EcologicalDashboard = lazy(()=>import('./EcologicalDashboard').then(module=>({default:module.EcologicalDashboard})))
 const AssessmentVisual = lazy(()=>import('./AssessmentVisual').then(module=>({default:module.AssessmentVisual})))
+const DemoGuide = lazy(()=>import('./DemoGuide'))
 
 const sceneGroup = (value: Scene) => value==='dashboard'?'研究工作台':['ecology','forecast','warning'].includes(value) ? '生态评估' : ['overview','vegetation'].includes(value) ? '监测检索' : value==='results' ? '成果中心' : '数据管理'
 const navScenes = [
@@ -169,6 +170,13 @@ export default function App() {
   const [flatMap,setFlatMap]=useState(initialQuery.flat)
   const [basinModel,setBasinModel]=useState(initialQuery.model)
   const [helpOpen,setHelpOpen]=useState(false)
+  const [demoOpen,setDemoOpen]=useState(()=>new URLSearchParams(window.location.search).get('demo')==='1')
+  function toggleDemo(next:boolean){
+    setDemoOpen(next)
+    const url=new URL(window.location.href)
+    if(next)url.searchParams.set('demo','1');else url.searchParams.delete('demo')
+    window.history.replaceState(window.history.state,'',url)
+  }
   const [agentOpen,setAgentOpen]=useState(()=>new URLSearchParams(window.location.search).get('assistant')==='1')
   const [managementTab,setManagementTab]=useState<AgentAction['tab']>(()=>new URLSearchParams(window.location.search).get('dataTab') as AgentAction['tab'] || 'sources')
   const [agentModule,setAgentModule]=useState<typeof import('./AgentWindow')>()
@@ -786,6 +794,14 @@ export default function App() {
   },[agentOpen,showCompanion,AgentWindow])
   const timelineCount=dashboard?boardCount:analysisWorkspace?ecology.report?.summary.eligible:data?.stations.length
   return <div className="screen-frame research-workbench">
+  {demoOpen && <Suspense fallback={null}><DemoGuide onClose={()=>toggleDemo(false)} onStep={step=>{
+    if(step==='compliance'){openData('compliance');return}
+    if(scene!=='dashboard'||!recoveryOpen||boardView.recovery?.page!=='meeting'||boardView.recovery?.runId!==patrolRun){
+      if(!changeScene('dashboard'))return
+      setBoardView({...boardView,view:'study',recovery:meetingView(patrolRun)})
+      window.setTimeout(()=>window.dispatchEvent(new CustomEvent('jinsha-demo-step',{detail:step})),120)
+    }else window.dispatchEvent(new CustomEvent('jinsha-demo-step',{detail:step}))
+  }}/></Suspense>}
   <main className={'workbench workbench-status'+(special && !flood && !warning ? ' workbench-topic' : '')+(warning ? ' workbench-warning' : '')+(comparison && !special ? ' workbench-compare' : '')} data-scene={scene} data-desk={desk || undefined} data-board={dashboard?boardView.view:undefined} inert={helpOpen || agentOpen && agentTool==='correction'}>
     <header className={desk?'desk-rail':'masthead'}>
       <div className={desk?'desk-brand':'mast-brand'}><svg width="45" height="41" viewBox="0 0 48 42" aria-hidden="true">
@@ -913,7 +929,9 @@ export default function App() {
         }}
         onRemote={(id,result)=>{setContextRemote(result);setContextRemoteVisible(true);setContextRemoteTick(tick=>tick+1);setBoardView({...boardView,remote:id});setSelected(null)}}
         onBacktest={(id,testYear)=>{setYear(testYear);ecology.setYear(String(testYear));focusById(id)}}
-        selectedTab={managementTab} onTab={setManagementTab} data={data ?? null} onNavigate={changeScene} onRefresh={refreshLive} onRetryStatus={live.refresh} onCorrection={()=>openAgent('correction')}/></Suspense>}
+        selectedTab={managementTab} onTab={setManagementTab} data={data ?? null} onNavigate={changeScene} onRefresh={refreshLive} onRetryStatus={live.refresh} onCorrection={()=>openAgent('correction')}
+        onOpenMeeting={()=>{if(changeScene('dashboard'))setBoardView({...boardView,view:'study',recovery:meetingView(patrolRun)})}}
+        onStartDemo={()=>{toggleDemo(true);if(changeScene('dashboard'))setBoardView({...boardView,view:'study',recovery:meetingView(patrolRun)})}}/></Suspense>}
       {scene==='data' && archive && <Suspense fallback={<p className="stage-message">正在加载档案</p>}><ArchivePane key={archive.id} dataset={archive} onClose={()=>setArchive(null)}/></Suspense>}
       {!data && <div className="stage-message data-connection-message" role={response?.error?'alert':'status'}><b>{response?.error ? '未能读取研究资料' : '正在加载流域档案'}</b>{response?.error && <><p>{response.detail}</p><button type="button" onClick={()=>{setDataRetry(value=>value+1);live.refresh()}}>重新连接</button></>}</div>}
 
@@ -1073,7 +1091,11 @@ export default function App() {
       <button type="button" onClick={()=>startTask('change')}><ChartNoAxesCombined size={25}/><b>比较两期变化</b><span>比较 2020 与 2025 的共同样本，核对固定背景与年度输入。</span></button>
       <button type="button" onClick={()=>startTask('future')}><Waves size={25}/><b>查看未来七天压力</b><span>查看有有效期的气象驱动。生态胁迫仍为待校准的研究试验。</span></button></div>
     <p className="research-notice">历史资料、模型预报和假设情景分别标注。当前未接入分钟级遥测；没有有效资料时不输出确定风险。</p>
-    <button type="button" className="help-skip" onClick={closeHelp}>返回工作台</button><small>按数字键 1 至 5 可切换主导航。</small>
+    <div style={{display:'flex',flexWrap:'wrap',gap:10,alignItems:'center'}}>
+      <button type="button" className="help-skip" onClick={closeHelp}>返回工作台</button>
+      <button type="button" className="help-skip" onClick={()=>{closeHelp();toggleDemo(true);if(changeScene('dashboard'))setBoardView({...boardView,view:'study',recovery:meetingView(patrolRun)})}}>开启 ≤3 分钟连续实录导引</button>
+      <button type="button" className="help-skip" onClick={()=>{closeHelp();openData('compliance')}}>合规与权威指标核对</button>
+    </div><small>按数字键 1 至 5 可切换主导航。</small>
   </section></div>}
   </div>
 }

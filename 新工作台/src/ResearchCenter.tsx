@@ -26,12 +26,14 @@ const FieldDataPanel=lazy(()=>import('./FieldDataPanel').then(module=>({default:
 const AlgorithmCenter=lazy(()=>import('./AlgorithmCenter').then(module=>({default:module.AlgorithmCenter})))
 const ReferenceValidationPanel=lazy(()=>import('./ReferenceValidationPanel').then(module=>({default:module.ReferenceValidationPanel})))
 const ClimateReconciliationPanel=lazy(()=>import('./ClimateReconciliationPanel').then(module=>({default:module.ClimateReconciliationPanel})))
+const ComplianceCenter=lazy(()=>import('./ComplianceCenter'))
 
 const managementTabs=[
   {id:'sources',name:'站点复核'}, {id:'ledger',name:'来源与更新'},
   {id:'observations',name:'气象观测'}, {id:'remote',name:'遥感处理'},
   {id:'field',name:'现场资料'}, {id:'algorithms',name:'算法与模型'},
-  {id:'methods',name:'方法与专题'}, {id:'history',name:'采集记录'}
+  {id:'methods',name:'方法与专题'}, {id:'compliance',name:'合规与赛项核对'},
+  {id:'history',name:'采集记录'}
 ] as const
 type ManagementTab=(typeof managementTabs)[number]['id']
 const observationFreshness=(date:string|undefined)=>{
@@ -39,7 +41,8 @@ const observationFreshness=(date:string|undefined)=>{
   const age=Date.now()-Date.parse(date)
   return !Number.isFinite(age) || age< -86_400_000?'时间待核查':age<72*3_600_000?'近三日有资料':'源端延迟'
 }
-export function ResearchCenter({mode,status,error,report,map,mapView,mapControls,onNavigate,onRefresh,onRetryStatus,onCorrection,selectedTab,onTab,data,onRemote,onBacktest,onAssessment,onBacktestPreview,onTestSelect,selectedStation,researchScope,savedId,assessmentError,onRetry}: {
+export function ResearchCenter({mode,status,error,report,map,mapView,mapControls,onNavigate,onRefresh,onRetryStatus,onCorrection,selectedTab,onTab,data,onRemote,onBacktest,onAssessment,onBacktestPreview,onTestSelect,selectedStation,researchScope,savedId,assessmentError,onRetry,onOpenMeeting,onStartDemo}: {
+  onOpenMeeting?:()=>void;onStartDemo?:()=>void
   researchScope:string;savedId:string;assessmentError:string;onRetry:()=>void
   onBacktestPreview:(rows:LearningPrediction[])=>void;onTestSelect:(id:string)=>void;selectedStation:string|null;
   onAssessment:(task?:'current'|'change')=>void;onRemote:(id:string,result:RemoteResult)=>void;onBacktest:(station:string,year:number)=>void;
@@ -264,7 +267,8 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
           {managementTabs.slice(4).map(tab=><option key={tab.id} value={tab.id}>{tab.name}{tab.id==='history'&&status?' · '+status.history.length:''}</option>)}
         </select>
       </nav>}
-      {managementTab!=='sources' && managementTab!=='ledger'&&<DataFreshnessNotice status={status} version={productVersion} error={error ?? undefined} onRefresh={()=>void refresh()}/>}
+      {managementTab!=='sources' && managementTab!=='ledger' && managementTab!=='compliance'&&<DataFreshnessNotice status={status} version={productVersion} error={error ?? undefined} onRefresh={()=>void refresh()}/>}
+      {managementTab==='compliance' && <Suspense fallback={<p role="status">正在读取赛项合规与权威指标核对…</p>}><ComplianceCenter data={data ?? null} report={report} onOpenMeeting={()=>onOpenMeeting?onOpenMeeting():onNavigate('dashboard')} onStartDemo={()=>onStartDemo?.()}/></Suspense>}
       {managementTab==='remote' && <Suspense fallback={<p role="status">正在读取遥感处理工具…</p>}><ConnectionWorkspace onLocate={(id,result)=>{onRemote(id,result);revealModel()}} dashboard={data}/></Suspense>}
       {managementTab==='field' && <Suspense fallback={<p role="status">正在读取现场资料工具…</p>}><FieldDataPanel map={map} stations={data?.stations}/></Suspense>}
       {managementTab==='algorithms' && <Suspense fallback={<p role="status">正在加载算法与模型…</p>}><AlgorithmCenter data={data ?? null} researchScope={researchScope} eligible={report?.summary.eligibleStationIds} scopeName={report?.scope.name} onData={setManagementTab} onAssess={onAssessment} onLocate={(station,year)=>{onBacktest(station,year);revealModel()}} onPreview={onBacktestPreview} onTestSelect={onTestSelect} selectedStation={selectedStation}/></Suspense>}
@@ -293,6 +297,7 @@ export function ResearchCenter({mode,status,error,report,map,mapView,mapControls
       {!status && <p className="research-notice" role="status">{error?'来源状态暂不可用，恢复连接后可重新核对。':'正在读取资料来源与更新状态…'}</p>}
       <ForestSources/>
       <article className="sheet-card algorithm-entry"><div><h3><BrainCircuit size={20}/>机器学习 · 深度学习 · 生态过程</h3><p>查看多源资料如何进入模型，运行真实 NDVI 回测，核对每种算法的训练与接入状态。</p></div><button type="button" onClick={()=>setManagementTab('algorithms')}>进入算法与模型 →</button></article>
+      <article className="sheet-card algorithm-entry"><div><h3>赛项合规 · 第三方资产 · 成本局限与权威指标核对</h3><p>实时核对短文/Word/PPT/视频同源指标，查阅 AI 与 AIGC 声明、开源库/数据集许可及五重脱敏规范。</p></div><button type="button" onClick={()=>setManagementTab('compliance')}>进入合规与赛项核对 →</button></article>
       <p className="research-notice">{snapshot?'本网站展示发布时的资料快照。刷新网页不会更新源数据。':'采集由本机 Node 服务执行，关闭网页后继续；退出工作台服务或关闭电脑后停止。需要全天更新时须部署常驻采集节点。'} 实际传感器、水位、水质实时站网：未接入。</p>
       </>}
       {managementTab==='observations' && <>
