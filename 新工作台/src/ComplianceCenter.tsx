@@ -112,7 +112,7 @@ export function ComplianceCenter({data,report,onOpenMeeting,onStartDemo}:Props){
     ['MapLibre GL JS',dependencies['maplibre-gl'],'BSD-3-Clause','二维/三维流域地形、站点与遥感栅格联动渲染'],
     ['Apache ECharts',dependencies.echarts,'Apache-2.0','SVG 统计图表、无障碍数据表切换与视口自适应'],
     ['fflate',dependencies.fflate,'MIT','浏览器端 10 文件会审交接包与 7 文件试用工具包 ZIP 打包校验'],
-    ['jsPDF / html2canvas',`${dependencies.jspdf} / ${dependencies.html2canvas}`,'MIT','一页会审简报 PDF、生态评估简报与可检索复核附页导出'],
+    ['浏览器打印样式 / html2canvas',`CSS @media print / ${dependencies.html2canvas}`,'W3C / MIT','四块文字层打印简报 PDF（含静态 Noto Sans SC 字体子集）与 PNG 视图导出'],
     ['Lucide React',dependencies['lucide-react'],'ISC','界面语义化无障碍矢量图标（无外部字体外链依赖）'],
     ['Node.js / SQLite / WPF','Node ≥24 · .NET 4.x WPF','MIT / Windows 内置','本机数据服务、状态留痕数据库与 Windows 原生桌面控制中心'],
   ],[]
@@ -230,7 +230,7 @@ export function ComplianceCenter({data,report,onOpenMeeting,onStartDemo}:Props){
         <h3><Scale size={18}/> 二、使用成本与科学局限可控（对应 30 分应用实用性与可行性）</h3>
         <div className="research-table">
           <table aria-label="运行成本与降级模式对照">
-            <thead><tr><th>运行模式</th><th>直接调用成本</th><th>网络与资源门槛</th><th>失败降级与可控措施</th></tr></thead>
+            <thead><tr><th>运行模式</th><th>直接调用成本</th><th>网络与资源门槛</th><th>异常降级与可控措施</th></tr></thead>
             <tbody>
               <tr><th scope="row">桌面便携包 / 本地规则</th><td>0 Token · ¥0</td><td>Windows 10/11 免装环境，离线可用</td><td>全套规则审稿、林格证据、20 站评估、PDF 与 10 文件 ZIP 交接独立运行</td></tr>
               <tr><th scope="row">智谱云端按需协同</th><td>按次主动勾选计量</td><td>Cloudflare Worker 代理（无前端密钥）</td><td>审稿 ≤400 tokens、问答 ≤600 tokens、12s 超时、约 36 次/分限流；异常自动回退本地规则</td></tr>

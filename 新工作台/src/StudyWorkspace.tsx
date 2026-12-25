@@ -294,7 +294,7 @@ export default function StudyWorkspace({data,regions,scopeFailed,retryScope,boar
          {!periodOK?<p role="alert" className="js-empty">年度选站需要早于研究年的基期。
            {year===years[0]?<button onClick={()=>onPeriod(base>year?base:years[1],year)}>以 {year} 为基期，比较 {base>year?base:years[1]} 年</button>:
              <button onClick={()=>onPeriod(year,year-1)}>改用上一年</button>}</p>:
-         failed || scopeFailed?<p role="alert" className="js-empty">研究范围或气候资料读取失败。<button onClick={()=>{retry();retryScope()}}>重新读取</button></p>:
+         failed || scopeFailed?<p role="alert" className="js-empty">研究范围或气候资料暂未就绪。<button onClick={()=>{retry();retryScope()}}>重新读取</button></p>:
          !screen || !regions || !climate?<p role="status" className="js-empty">正在匹配同站、同年的降水和绿度…</p>:
          !active?<p className="js-empty">该范围内没有项目站点。<button onClick={()=>changeScope('basin')}>查看全流域站点</button></p>:
          <>

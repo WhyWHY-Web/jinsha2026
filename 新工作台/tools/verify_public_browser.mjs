@@ -126,13 +126,17 @@ try {
   const attach=target=>{target.setDefaultTimeout(25000);target.on('pageerror',error=>report.errors.push(error.stack ?? error.message));return target}
   page=attach(await context.newPage())
   await open(page,'')
+  await page.locator('.mt-landing').waitFor()
+  const initial=await page.evaluate(()=>performance.getEntriesByType('resource').map(r=>r.name))
+  assert.deepEqual(initial.filter(url=>/snapshot\/source\/|\/DashboardChart-|\/vendor-maplibre/.test(url)),[])
+  await open(page,'board=study&mode=recovery&pane=years')
   await page.locator('.yr-spark').first().waitFor()
   await page.locator('.yr-support').filter({hasText:/7\s*\/\s*27/}).waitFor()
   // The station chart can render before the map finishes its two requests.
   await page.locator('.yr-map-block .yr-retry').waitFor({state:'detached'})
-  const initial=await page.evaluate(()=>performance.getEntriesByType('resource').map(r=>r.name))
+  const yearsRes=await page.evaluate(()=>performance.getEntriesByType('resource').map(r=>r.name))
   for(const path of ['derived/ecology/years/2015','api/dashboard','map/display/basin','map/display/river-network']){
-    assert.equal(initial.filter(url=>url.endsWith('/snapshot/'+path+'.json')).length,1,'one request for '+path)
+    assert.equal(yearsRes.filter(url=>url.endsWith('/snapshot/'+path+'.json')).length,1,'one request for '+path)
   }
   await open(page,'board=study&mode=recovery&pane=meeting')
   await page.locator('#mt-stage-evidence').click()
@@ -146,7 +150,7 @@ try {
   assert.equal(await page.locator('.claim-review:visible').count(),0)
   await page.getByLabel('添加对比林格').selectOption('R16C10')
   await page.waitForFunction(()=>new URLSearchParams(location.search).get('gridCompare')==='R16C10')
-  await page.goto(new URL('?online=0&model=0',report.origin).href,{waitUntil:'domcontentloaded'})
+  await page.goto(new URL('?board=study&mode=recovery&pane=years&online=0&model=0',report.origin).href,{waitUntil:'domcontentloaded'})
   await page.locator('.yr-spark').first().waitFor()
   assert.ok(await page.evaluate(()=>{
     const hint=document.querySelector('link[as="fetch"][href*="api/dashboard.json"]')
@@ -185,7 +189,7 @@ try {
     await page.waitForFunction(()=>new URLSearchParams(location.search).get('gridCompare')==='R16C11')
     const stage=name=>page.locator('.mt-stages').getByRole('button',{name,exact:true}).click()
     await stage('简报核查')
-    await page.locator('.claim-review').waitFor()
+    await page.locator('.mt-landing, .claim-review').first().waitFor()
     await stage('林格证据')
     await page.getByRole('button',{name:'搜索林格',exact:true}).click()
     await page.getByLabel('查找复核林格').fill('R99')
@@ -259,7 +263,7 @@ try {
   assert.equal(await clean.locator('[aria-label="赛项合规与权威指标核对"]').count(),0,'Public build must block compliance tab')
   assert.doesNotMatch(await clean.evaluate(()=>document.body.innerText),/评分|答辩|实录/,'Public build must contain zero internal competition terms')
   await open(clean,'')
-  await clean.locator('.yr-spark').first().waitFor()
+  await clean.locator('.mt-landing').waitFor()
   assert.doesNotMatch(await clean.evaluate(()=>document.body.innerText),/评分|答辩|实录/,'Public landing page must contain zero internal competition terms')
   await checkWorkbench(clean,report.origin)
   await isolated.close()

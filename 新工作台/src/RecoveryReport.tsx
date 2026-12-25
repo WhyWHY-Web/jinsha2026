@@ -21,7 +21,7 @@ export default function RecoveryReport({cx,onData}:{cx:Context;onData:(tab:'algo
     try{
       if(file.size>16_000_000)throw Error('请使用本工作台导出的林格复算包。')
       const payload=JSON.parse(await file.text())
-      if(!await verifyRecovery(payload))throw Error('复算包内容或摘要校验失败。')
+      if(!await verifyRecovery(payload))throw Error('复算包内容或摘要未通过校验。')
       restore(payload)
     }catch{set('无法核对复算包。请使用未编辑的研究导出 JSON。')}
   }

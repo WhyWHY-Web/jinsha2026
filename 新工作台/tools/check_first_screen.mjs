@@ -43,6 +43,9 @@ if (kpi.visited.has(charts) || kpi.visited.has(map) || [...kpi.code].some(file=>
   throw new Error('默认大屏的首批模块包含延迟加载的图表或地图')
 }
 budget('入口 JS/CSS gzip',entry.code,200,true)
+if (entry.visited.has('src/data/station-snapshot-fallback.json') || [...entry.code].some(file=>file.includes('station-snapshot-fallback'))) {
+  throw new Error('入口首批模块不得包含离线兜底 JSON')
+}
 budget('默认大屏首批 JS/CSS gzip',kpi.code,200,true)
 budget('默认大屏首批图像与静态资源',kpi.assets,64)
 budget('默认大屏图表加载完成后 JS/CSS gzip',full.code,420,true)
@@ -51,8 +54,8 @@ if(recovery.visited.has(charts)||recovery.visited.has(map))
   throw Error('林格研究首批模块不能包含图表或三维地图')
 budget('林格空间证据首批 JS/CSS gzip',recovery.code,200,true)
 const meeting=collect([...recovery.visited,'src/Meeting.tsx'])
-if(meeting.visited.has('src/ClaimReview.tsx')||meeting.visited.has('src/ledger-workbook.ts')||[...meeting.code].some(file=>/echarts|maplibre|jspdf|html2canvas/i.test(file)))
-  throw Error('会审首页不得提前加载逐句审稿、图表库、三维地图或 PDF 工具')
+if(meeting.visited.has('src/ClaimReview.tsx')||meeting.visited.has('src/ledger-workbook.ts')||meeting.visited.has('src/YearExplorer.tsx')||meeting.visited.has(dashboard)||[...meeting.code].some(file=>/echarts|maplibre|jspdf|html2canvas|station-snapshot-fallback/i.test(file)))
+  throw Error('会审首页不得提前加载逐句审稿、年度/大屏视图、兜底快照、图表库、三维地图或 PDF 工具')
 budget('会审首页含林格地图与随访曲线 JS/CSS gzip',meeting.code,200,true)
 const annual=collect([...recovery.visited,'src/YearExplorer.tsx'])
 if(annual.visited.has(charts)||annual.visited.has(map)||[...annual.code].some(file=>/echarts|maplibre/i.test(file)))

@@ -6,16 +6,13 @@ import type { StudyRow } from './rain-study'
 import { gold,mint } from './study-charts'
 import { change } from './StudyPanels'
 import {drawAnchors,stationSymbols} from './station-symbols'
-import {useTheme} from './theme'
 import {getChartPalette} from './chart-palette'
 
 
 export default function StudyMap({config,rows,candidates,selected,pick,expanded,low}:{
   expanded:boolean;low:boolean;config:MapConfig;rows:StudyRow[];candidates:StudyRow[];selected?:string;pick:(name:string)=>void
 }) {
-  const theme=useTheme()
-  const dark=theme==='dark'
-  const palette=getChartPalette(theme)
+  const palette=getChartPalette('dark')
   const canvas=useRef<HTMLCanvasElement>(null)
   const [layers,setLayers]=useState(cached)
   const [failed,setFailed]=useState(false)
@@ -69,27 +66,27 @@ export default function StudyMap({config,rows,candidates,selected,pick,expanded,
     ctx.translate(w/2-x*scale,h/2+y*scale)
     ctx.scale(scale,scale)
     ctx.lineJoin='round';ctx.lineCap='round'
-    ctx.fillStyle=dark?'rgba(42,140,128,.14)':'rgba(24,106,88,.08)'
+    ctx.fillStyle='rgba(42,140,128,.14)'
     ctx.fill(layers.basin,'evenodd')
-    ctx.strokeStyle=dark?'rgba(132,180,178,.32)':'rgba(90,115,112,.45)';ctx.lineWidth=unit/scale
+    ctx.strokeStyle='rgba(132,180,178,.32)';ctx.lineWidth=unit/scale
     ctx.stroke(layers.basin)
-    ctx.strokeStyle=dark?'#091117':'#ffffff';ctx.lineWidth=3.9*unit/scale;ctx.stroke(layers.river)
-    ctx.strokeStyle=dark?'#38a8cf':'#2880a1';ctx.lineWidth=2.3*unit/scale;ctx.stroke(layers.river)
+    ctx.strokeStyle='#091117';ctx.lineWidth=3.9*unit/scale;ctx.stroke(layers.river)
+    ctx.strokeStyle='#38a8cf';ctx.lineWidth=2.3*unit/scale;ctx.stroke(layers.river)
     ctx.restore()
-    drawAnchors(ctx,points,5*unit,dark?{stroke:'rgba(166,198,196,.72)',dot:'#9ed6cc'}:undefined)
+    drawAnchors(ctx,points,5*unit,{stroke:'rgba(166,198,196,.72)',dot:'#9ed6cc'})
     const labels:{l:number;r:number;t:number;b:number}[]=[]
     for(const p of points){
       const {left,top,active,flag}=p
       const radius=(active?8.5:flag?7:5.8)*unit
       ctx.save();ctx.translate(left,top)
       if(active){
-        ctx.strokeStyle=dark?'#f2b646':'#b86a14';ctx.lineWidth=1.8*unit
+        ctx.strokeStyle='#f2b646';ctx.lineWidth=1.8*unit
         ctx.beginPath();ctx.arc(0,0,radius+5*unit,0,2*Math.PI);ctx.stroke()
       }
       ctx.beginPath()
       if(flag){ctx.rotate(Math.PI/4);ctx.rect(-radius*.8,-radius*.8,1.6*radius,1.6*radius)}
       else ctx.arc(0,0,radius,0,2*Math.PI)
-      ctx.fillStyle=flag?palette.gold:palette.accent;ctx.strokeStyle=active?'#ffffff':(dark?'#091117':'#ffffff');ctx.lineWidth=2*unit
+      ctx.fillStyle=flag?palette.gold:palette.accent;ctx.strokeStyle=active?'#ffffff':'#091117';ctx.lineWidth=2*unit
       ctx.fill();ctx.stroke();ctx.restore()
     }
     // Place the current and hovered names first, then fit other labels clear of every marker.
@@ -105,17 +102,17 @@ export default function StudyMap({config,rows,candidates,selected,pick,expanded,
         if(l<2 || r>w-2 || t<3 || b>h-4 || labels.some(a=>l<a.r && r>a.l && t<a.b && b>a.t))continue
         if(points.some(a=>a!==p && a.left>l-8*unit && a.left<r+8*unit && a.top>t-8*unit && a.top<b+8*unit))continue
         if(highlight){
-          ctx.fillStyle=dark?'#292112':'#fef3dc';ctx.beginPath();ctx.roundRect(l,t,width,height,5*unit);ctx.fill()
-          ctx.strokeStyle=dark?'#f2b646':'#b86a14';ctx.lineWidth=1;ctx.stroke()
+          ctx.fillStyle='#292112';ctx.beginPath();ctx.roundRect(l,t,width,height,5*unit);ctx.fill()
+          ctx.strokeStyle='#f2b646';ctx.lineWidth=1;ctx.stroke()
         }
         ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round'
-        if(!highlight){ctx.lineWidth=3*unit;ctx.strokeStyle=dark?'rgba(9,17,23,.92)':'rgba(255,255,255,.92)';ctx.strokeText(label,l+width/2,t+height/2)}
-        ctx.fillStyle=highlight?(dark?'#ffe8b6':'#5e3107'):(dark?'#ecf4f2':'#172326');ctx.fillText(label,l+width/2,t+height/2)
+        if(!highlight){ctx.lineWidth=3*unit;ctx.strokeStyle='rgba(9,17,23,.92)';ctx.strokeText(label,l+width/2,t+height/2)}
+        ctx.fillStyle=highlight?'#ffe8b6':'#ecf4f2';ctx.fillText(label,l+width/2,t+height/2)
         labels.push({l:l-2,r:r+2,t:t-2,b:b+2})
         break
       }
     }
-  },[layers,w,h,x,y,scale,hover,rows,candidates,selected,theme])
+  },[layers,w,h,x,y,scale,hover,rows,candidates,selected])
 
   function zoom(factor:number,dx=0,dy=0){
     const next=Math.max(minScale,Math.min(1600*unit,scale*factor))
@@ -158,7 +155,7 @@ export default function StudyMap({config,rows,candidates,selected,pick,expanded,
         if(station && drag.current && !drag.current.moving)pick(station.name)
         drag.current=null
       }}/>
-    {failed?<button className="js-map-retry" onClick={()=>setFailed(false)}>流域图读取失败，重新加载</button>:
+    {failed?<button className="js-map-retry" onClick={()=>setFailed(false)}>流域图补充中，点击重试</button>:
       !layers?<p role="status">正在读取流域边界和河网…</p>:
       <div className="js-map-tools">
         <button title="放大" aria-label="放大地图" onClick={()=>zoom(1.5)}><Plus/></button>
@@ -231,7 +228,7 @@ export function RecoveryAreas({areas,current,pick}:{areas:{area:string;name:stri
     }
   },[layers,w,h,layout,current,inset,areas])
   return <div className="rg-area-map" style={{minHeight:areas.length*58+16}}><canvas ref={ref} aria-label="金沙江流域与样区位置" role="img"/>
-    {error&&<p>流域概览暂不可用，请用样区选择框。</p>}
+    {error&&<p>流域概览补充中，请使用样区选择框。</p>}
     {layout&&<div style={{width:inset-8}}>{layout.positions.map(area=>
       <button key={area.area} aria-pressed={area.area===current} onClick={()=>pick(area.area)} aria-label={area.name+'，'+area.counts.candidates+' 个候选林格'}>
         {area.name}<small>{area.counts.candidates} 格</small>

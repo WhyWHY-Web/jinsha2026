@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto'
-import {readFile,readdir,writeFile} from 'node:fs/promises'
+import {readFile,readdir,stat,writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {studyWindow,studyYears} from '../server/study-window.ts'
 import {defaultMeeting,firstEvidenceCell} from '../src/recovery-entry.ts'
@@ -28,7 +28,7 @@ function prime(pages,first,last,meeting) {
   const scene=q.get('scene')||'dashboard'
   const home=!['board','boardMetric','remote','study','station','year','plan','drop','scope','budget','mode','pane','runId'].some(k=>q.has(k))
   const study=q.has('board')?q.get('board')==='study':!q.has('boardMetric')&&!q.has('remote')
-  const start=scene!=='dashboard'?scene:home?'years':!study?'board':q.get('mode')==='recovery'?q.get('pane')||'map':'annual'
+  const start=scene!=='dashboard'?scene:home?'meeting':!study?'board':q.get('mode')==='recovery'?q.get('pane')||'map':'annual'
   prepare(start)
   // Start the default dataset alongside the app. Never turn an unchecked
   // value from the address bar into a preload URL.
@@ -157,6 +157,9 @@ export async function buildSiteCache(output,boot) {
     if(/^contours-[a-z]+-.+\.json$/.test(name))contours.push('assets/'+name)
   }
   for(const path of contours)if(path.startsWith('assets/contours-'+meeting.area+'-'))files.add(path)
+  for(const font of ['fonts/NotoSansSC-Regular.woff2','fonts/NotoSansSC-Bold.woff2']){
+    if((await stat(join(output,font)).catch(()=>null))?.isFile())files.add(font)
+  }
   const warm=Array.from(files).filter(path=>!/(?:html2canvas|maplibre|\.worker[-.])/i.test(path))
   evidence.required=warm.filter(path=>path==='index.html'||path===boot||/^assets\/.*\.(js|css)$/.test(path)||
     /^assets\/(?:2019-03-29|2021-03-28|2022-03-28|2025-03-27)-.+\.webp$/.test(path)||

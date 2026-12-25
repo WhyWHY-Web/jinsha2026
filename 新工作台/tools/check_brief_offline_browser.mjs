@@ -13,9 +13,9 @@ export async function checkBriefOffline(browser,origin,output,setOriginOffline){
   try{
     const home=new URL('?board=study&mode=recovery&pane=meeting&online=0&model=0',origin).href
     await page.goto(home,{waitUntil:'domcontentloaded'})
-    await page.locator('.mt-summary').waitFor()
+    await page.locator('.mt-landing').waitFor()
     assert.equal(await page.title(),await page.locator('h1').innerText().then(s=>s.replace(/\s+/g,'')))
-    const ai=page.locator('.mt-summary strong').filter({hasText:'三步核查生态简报'})
+    const ai=page.locator('.mt-landing-prop').filter({hasText:'贴一段生态简报'})
     await ai.waitFor();assert.ok((await ai.boundingBox()).y<720)
     await page.evaluate(async()=>{const r=await navigator.serviceWorker.ready;r.active.postMessage('jinsha-warm')})
     await page.waitForFunction(()=>window.__briefCacheReady===true,{},{timeout:90000})
@@ -26,6 +26,7 @@ export async function checkBriefOffline(browser,origin,output,setOriginOffline){
     await page.goto(home,{waitUntil:'domcontentloaded'})
     await page.getByRole('textbox',{name:/待审原文/}).fill('5格首次达线不代表完全恢复。缺测不能判为退化。')
     await page.getByRole('button',{name:'逐句核查',exact:true}).click()
+    await page.locator('.claim-parts button').first().waitFor()
     assert.equal(await page.locator('.claim-parts button').count(),2)
     for(const text of await page.locator('.claim-parts button').allTextContents())assert.match(text,/规则 支持/)
     await page.locator('#mt-stage-evidence').click()

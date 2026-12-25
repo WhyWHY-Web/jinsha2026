@@ -50,7 +50,7 @@
 .yr-modes{border:1px solid var(--ui-edge);border-radius:7px;overflow:hidden}
 .yr-modes button{border:0;min-height:36px;border-radius:0}
 .rg-shell .yr-modes button[aria-pressed=true]{font-weight:650;background:var(--ui-active);color:var(--ui-accent)}
-.yr-time{padding:5px 10px;gap:.6em;background:var(--ui-glass);backdrop-filter:blur(14px);border:1px solid var(--ui-glass-edge);border-radius:12px;box-shadow:var(--ui-panel-highlight)}
+.yr-time{padding:5px 10px;gap:.6em;background:rgba(14,20,26,0.84);backdrop-filter:blur(16px);border:1px solid rgba(232,240,244,0.105);border-radius:14px;box-shadow:inset 0 1px 0 rgba(255,255,255,0.06),0 8px 24px rgba(0,0,0,0.32)}
 .yr-time button{min-width:36px;min-height:36px;font-size:1em;padding-inline:.54em}
 .rg-shell .yr-explorer .yr-time button{border-color:transparent;background-color:transparent}
 .rg-shell .yr-explorer .yr-time .yr-run{background:var(--ui-action);color:var(--ui-on-accent);padding-inline:.85em;font-weight:650}
@@ -65,7 +65,7 @@
 .rg-shell select.yr-pick-year{display:none}
 .yr-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(304px,23vw,356px);gap:var(--gap);height:clamp(540px,62dvh,820px)}
 .yr-explorer[data-wide=true] .yr-body{height:max(540px,calc(100dvh - 240px))}
-.yr-scope,.yr-body aside,.yr-trace{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:var(--ui-shadow);overflow:hidden}
+.yr-scope,.yr-body aside,.yr-trace{display:flex;flex-direction:column;border:1px solid rgba(232,240,244,0.10);border-radius:16px;background:linear-gradient(180deg,rgba(20,27,34,0.94) 0%,rgba(13,18,24,0.96) 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,0.055),var(--ui-shadow);overflow:hidden}
 .yr-scope>header{padding:7px 14px;border-bottom:1px solid var(--line);background:var(--ui-glass);backdrop-filter:blur(14px);flex-wrap:wrap;row-gap:4px}
 .yr-counts{gap:.96em;color:var(--muted);font-size:.94em;flex-wrap:wrap;row-gap:.2em}
 .yr-counts b{font-size:1.12em}
@@ -79,7 +79,6 @@
 .yr-views[data-pair=true] .yr-stamp span{font-size:11px}
 .yr-map{position:relative;flex:1;background:var(--ui-map-bg);overflow:hidden;isolation:isolate;user-select:none}
 .yr-map img{position:absolute;max-width:none;pointer-events:none;opacity:.17;filter:grayscale(1) invert(1) contrast(1.08) brightness(.84);mix-blend-mode:screen;-webkit-mask-image:radial-gradient(ellipse 78% 78% at 50% 50%,#000 58%,transparent 100%);mask-image:radial-gradient(ellipse 78% 78% at 50% 50%,#000 58%,transparent 100%)}
-html[data-theme="light"] .yr-map img{opacity:.22;filter:grayscale(1) contrast(1.1);mix-blend-mode:multiply;-webkit-mask-image:none;mask-image:none}
 .yr-map canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .yr-stamp{position:absolute;pointer-events:none;top:10px;left:12px;display:flex;flex-direction:column;padding:6px 12px;border-radius:10px;background:var(--ui-map-label-bg);border:1px solid var(--ui-map-label-edge);backdrop-filter:blur(6px)}
 .yr-stamp strong{color:var(--ink);font-size:clamp(26px,2.2vw,38px);letter-spacing:.01em;line-height:1.1;font-weight:700;animation:yr-arrive .25s ease-out}
@@ -121,7 +120,7 @@ html[data-theme="light"] .yr-map img{opacity:.22;filter:grayscale(1) contrast(1.
 .yr-list-title select{min-height:31px;font-size:13px;border-radius:6px}
 .yr-rows{overflow:auto;flex:1;overscroll-behavior:contain;scrollbar-gutter:stable}
 .yr-rows table{width:100%;border-collapse:separate;border-spacing:0;font-size:clamp(13px,.94vw,17px);white-space:nowrap}
-.yr-rows thead th{position:sticky;top:0;color:var(--muted);background:var(--ui-soft);z-index:1;font-size:.94em}
+.yr-rows thead th{position:sticky;top:0;color:var(--muted);background:rgba(19,26,33,0.92);backdrop-filter:blur(10px);z-index:1;font-size:.94em}
 .yr-rows :is(th,td){height:34px;padding:2px 6px;text-align:right;font-weight:500;border-bottom:1px solid var(--line)}
 .rg-shell[data-page=years] table :is(td,th){border-color:var(--line);border-top:none;box-shadow:none}
 .rg-shell[data-page=years] table tbody :is(td,th){background:inherit}
@@ -129,9 +128,9 @@ html[data-theme="light"] .yr-map img{opacity:.22;filter:grayscale(1) contrast(1.
 .rg-shell[data-page=years] .ar-check table :is(td,th){padding:5px 4px;height:32px}
 .rg-shell[data-page=years] .ar-check details summary{display:flex;white-space:normal}
 .yr-rows th:first-child{text-align:left;padding-left:14px}
-.yr-rows tbody tr{background:var(--surface);color:var(--ink);cursor:pointer}
+.yr-rows tbody tr{background:transparent;color:var(--ink);cursor:pointer;transition:background-color 140ms ease}
 .yr-rows td:last-child,.yr-rows th:last-child{text-align:center}
-.yr-rows tr[aria-selected=true]{background:var(--ui-active);box-shadow:inset 3px 0 var(--ui-accent);color:var(--ink);font-weight:600}
+.yr-rows tr[aria-selected=true]{background:rgba(22,48,45,0.72);box-shadow:inset 3px 0 var(--ui-accent);color:var(--ink);font-weight:600}
 .yr-rows tr[data-hover=true]:not([aria-selected=true]){background:var(--ui-hover)}
 .rg-shell .yr-explorer .yr-rows button{font-size:1em;min-height:32px;gap:4px;background:transparent;color:inherit;padding:0 2px;border:none}
 .rg-shell .yr-rows td button{font-size:13px;min-width:32px}

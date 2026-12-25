@@ -79,7 +79,7 @@ export function SiteEvidence({data,settings,screen,active,regions,select,climate
       </section>
       <section className="js-card">
         <header><h3>两期逐月降水</h3><span>{settings.source?'台账':'年度档案'}年降水差 {change(active.rain,1)} mm</span></header>
-        {left.failed || right.failed?<button onClick={()=>{left.retry();right.retry()}}>月档案读取失败，重试</button>:left.value && right.value?
+        {left.failed || right.failed?<button onClick={()=>{left.retry();right.retry()}}>月档案未载入，重试</button>:left.value && right.value?
           <><StudyChart label="各月降水，毫米" option={seriesChart(monthLabels,[{name:settings.base+' 年 (mm)',values:a,color:blue},{name:settings.year+' 年 (mm)',values:b,color:gold}],'bar',theme)}/>
           <details><summary>NASA POWER 月档案独立于年值修正 · 缺测 {a.concat(b).filter(v=>v===null).length} 个月次</summary>
             <div className="js-scroll"><table><thead><tr><th>月份</th><th>{settings.base} 年 mm</th><th>{settings.year} 年 mm</th></tr></thead>
@@ -93,7 +93,7 @@ export function SiteEvidence({data,settings,screen,active,regions,select,climate
       </section>
       <section className="js-card"><header><h3>子流域土壤背景</h3>
         <select aria-label="土壤剖面深度" value={depth} onChange={e=>setDepth(e.target.value)}>{['0-5cm','5-15cm','15-30cm'].map(d=><option key={d}>{d}</option>)}</select></header>
-        {!basin?<p>未匹配到所属子流域。</p>:soil.failed?<button onClick={soil.retry}>剖面读取失败，重试</button>:!soil.value?<p role="status">正在读取剖面…</p>:!profile?<p>该深度暂无有效剖面。</p>:<>
+        {!basin?<p>未匹配到所属子流域。</p>:soil.failed?<button onClick={soil.retry}>剖面未载入，重试</button>:!soil.value?<p role="status">正在读取剖面…</p>:!profile?<p>该深度暂无有效剖面。</p>:<>
           <p>SoilGrids · {basin} · 有效覆盖 {display(profile.coverage*100,1,'%')} · {profile.samples} 个网格</p>
           <table><thead><tr><th>属性</th><th>均值</th><th>P10 至 P90</th></tr></thead><tbody>{soil.value.archive.fields.map(f=>{
             const s=profile.properties[f.field]
@@ -172,7 +172,7 @@ function ReviewEditor({saved,commit}:{saved?:Review;commit:(review:Review)=>bool
     <label>依据<input value={note} maxLength={500} placeholder="影像日期、编号和理由" onChange={e=>{setNote(e.target.value);setMessage('')}}/></label>
     <button onClick={()=>{
       if(decision!=='待判读' && !note.trim()){setMessage('请填写判读依据');return}
-      setMessage(commit({decision,note:note.trim(),updated:new Date().toISOString()})?'已保存到本机':'保存失败，请检查浏览器存储')
+      setMessage(commit({decision,note:note.trim(),updated:new Date().toISOString()})?'已保存到本机':'未能保存，请检查浏览器存储')
     }}>保存判读</button><p role="status">{message}</p>
   </details>
 }

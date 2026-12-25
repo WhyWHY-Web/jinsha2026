@@ -35,14 +35,15 @@ export function grounded(text:unknown,refs:EvidenceText[],legacy=false){
   const available=new Set(refs.flatMap(e=>numbers(e.text)))
   if(!numbers(text).every(n=>available.has(n)))return false
   if(legacy)return true
-  const clauses=refs.flatMap(e=>sourceClauses(e.text))
+  const rawClauses=refs.flatMap(e=>sourceClauses(e.text))
+  const clauses=new Set(rawClauses.flatMap(c=>[c,c.replace(/，其中/g,'，')]))
   const parts=text.split(/[。！？；;\n]/).filter(p=>p.trim())
   return parts.length>0&&parts.every(p=>{
     if(!/\p{Script=Han}/u.test(p))return false
     const normalized=sourceClauses(p)[0]
-    if(clauses.includes(normalized))return true
+    if(clauses.has(normalized))return true
     const independent=p.split(/[，,]/).filter(p=>p.trim())
-    return independent.length>1&&independent.every(part=>clauses.includes(sourceClauses(part)[0]))
+    return independent.length>1&&independent.every(part=>clauses.has(sourceClauses(part)[0]))
   })
 }
 export function validFinding(value:unknown,evidence:EvidenceText[],legacy=false):value is Finding{

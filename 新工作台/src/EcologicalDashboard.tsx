@@ -13,7 +13,6 @@ import { NdviHistory } from './NdviHistory'
 import './dashboard.css'
 import { assessmentCsv,downloadText } from './assessment-export'
 import { assessmentEvidence,saveRun } from './saved-runs'
-import { useTheme } from './theme'
 import { getChartPalette } from './chart-palette'
 
 
@@ -67,7 +66,7 @@ function useAnnualResult<T>(url:string|null,year:number,retry:number) {
     const deadline=window.setTimeout(()=>controller.abort(),10_000)
     let active=true
     fetch(url,{signal:controller.signal}).then(response=>{
-      if(!response.ok)throw new Error('资料暂不可读取')
+      if(!response.ok)throw new Error('离线快照')
       return response.json() as Promise<T>
     }).then(value=>{if(active)setResult({url,year,retry,value})})
       .catch(()=>{if(active)setResult({url,year,retry,value:null})})
@@ -87,8 +86,7 @@ export function EcologicalDashboard({data:sourceData,live,year,onYear,onStationC
   camera?:CameraView|null;onCamera?:(value:CameraView)=>void;flat?:boolean;onFlat?:(value:boolean)=>void;model?:boolean;onModel?:(value:boolean)=>void
   expectedRun:string;onRun:(value:string)=>void;stationIds:string;regionId:string
 }) {
-  const theme=useTheme()
-  const themeRiskPalette=getChartPalette(theme).riskPalette
+  const themeRiskPalette=getChartPalette('dark').riskPalette
   const [scopeRetry,setScopeRetry]=useState(0)
   const options=useAnnualResult<EcologyOptions>('/api/ecology/options',0,dataVersion+scopeRetry)
   const region=options?.value?.regions.find(region=>region.id===scope)
@@ -127,7 +125,7 @@ export function EcologicalDashboard({data:sourceData,live,year,onYear,onStationC
   const assessment=useAnnualResult<AssessmentReport>(needsBounds?null:'/api/ecology/assess?'+query,activeYear,reportRetry+dataVersion)
 
   const report=assessment?.value ?? null
-  const assessmentStatus=report?'年度评估已取得':needsBounds?'当前范围为自定义坐标，请切换为全流域或站点':assessment?'年度评估读取失败':'年度评估加载中…'
+  const assessmentStatus=report?'年度评估已就绪':needsBounds?'当前范围为自定义坐标，请切换为全流域或站点':assessment?'年度评估补充中':'年度评估加载中…'
   const [chartsReady,setChartsReady]=useState(false)
   const [full,setFull]=useState(false),[notice,setNotice]=useState('')
   const ndviMode=board.ndvi ?? 'station'
@@ -152,7 +150,7 @@ export function EcologicalDashboard({data:sourceData,live,year,onYear,onStationC
     const included=reviewFilter==='all' || reviewFilter==='high' && row.level==='高' || reviewFilter==='change' && delta!==null && delta<0 || reviewFilter==='gap' && (row.score===null || current?.value?.values[row.station.id]==null)
     return reasons.length && included?[{...row,reasons}]:[]
   }):[]
-  const charts=useMemo(()=>dashboardCharts(data,report,selected,activeYear,level,current?.value?.values ?? {},theme),[data,report,selected,activeYear,level,current,theme])
+  const charts=useMemo(()=>dashboardCharts(data,report,selected,activeYear,level,current?.value?.values ?? {}),[data,report,selected,activeYear,level,current])
   function pickYear(value:number) {
     onYear(value)
     if(value===Number(compareYear))onCompareYear('')
@@ -184,14 +182,14 @@ export function EcologicalDashboard({data:sourceData,live,year,onYear,onStationC
     </header>
     {expectedRun && report && expectedRun!==report.run.sha256 && <p role="alert">分享运行与当前资料版本有差异，请导入原证据核对。</p>}
     <div className="board-context"><span className="board-selection-label">{selected?<><b>{selected.name}</b><span>· 站点画像与排行已联动</span><button type="button" aria-label="清除大屏站点选择" onClick={()=>onSelect(null)}><X size={13}/></button></>:<><b>{region?.name ?? '全流域研究站点'}</b><span>· 点选柱体或右侧排行联动站点画像</span></>}</span><details className="board-methods"><summary>数据与计算口径</summary><div><p>EEI 与风险为同年基准经验模型；均值是站点等权统计。NDVI 年际变化仅使用共同有效站点。固定地形、覆盖背景不随年份变化。</p><p>雷达图各维度为原模型的 0–1 指数，低干扰 = 1−干扰指数；这些代理指标用于相对核查，不代表实测物种、固碳量或灾害概率。</p>{live.status?.sources.map(source=><button type="button" key={source.id} onClick={onManage}><Database size={13}/>{source.label} · {freshnessNames[source.state]}</button>)}<button type="button" onClick={onManage}>打开数据来源与对照 <ArrowRight size={13}/></button></div></details></div>
-    {(live.error || notice) && <div className="dashboard-notice" role="alert">{live.error || notice}<button type="button" onClick={()=>{live.refresh();setNotice('')}}><RefreshCw size={14}/>重试读取</button></div>}
+    {(live.offlineSnapshot || live.error || notice) && <div className="dashboard-notice" role="status">{live.offlineSnapshot ? '离线快照 · 使用预置 20 站基准快照展示' : (live.error || notice)}<button type="button" onClick={()=>{live.refresh();setNotice('')}}><RefreshCw size={14}/>重试读取</button></div>}
     <div className="board-layout">
       <div className={'board-main'+(ndviMode==='history'?' board-main-history':'')}>
         <div className="board-kpis" aria-label="计算指标摘要" aria-live="polite">
-          <article><span>生态综合指数 EEI</span><strong>{fmt(report?.summary.means?.eei)}<small>经验分</small></strong><p>{report?'站点等权，'+report.summary.count+' 站，覆盖 '+report.summary.sampledBasins+'/'+report.summary.totalBasins+' 子流域':assessment?<button type="button" onClick={()=>setReportRetry(n=>n+1)}>评估读取失败 · 重试</button>:'读取年度评估中'}</p></article>
-          <article><span>年度植被指数 NDVI</span><strong>{fmt(summary.mean,3)}</strong><p>{current?.value?summary.valid.length+' 个有效研究站点':current?<button type="button" onClick={()=>setCurrentRetry(n=>n+1)}>本年 NDVI 读取失败 · 重试</button>:'读取本年 NDVI 中'}</p></article>
-          <article><span>NDVI 较{comparisonYear}年变化</span><strong className={change.delta!==null && change.delta<0?'is-negative':''}>{change.delta!==null && change.delta>0?'+':''}{fmt(change.delta,3)}</strong><p>{previous?.value?current?.value?'两期共同有效 '+change.count+' 站':current?'等待本年 NDVI 重试':'读取本年 NDVI 中':previous?<button type="button" onClick={()=>setPreviousRetry(n=>n+1)}>上年 NDVI 读取失败 · 重试</button>:'读取上年 NDVI 中'}</p></article>
-          <article><span>优先复核 · 高敏感性</span><strong className="risk-high">{report?ranked.filter(row=>row.level==='高').length:'—'}<small>站</small></strong><p>{report?'风险敏感性 ≥58 分':assessment?<button type="button" onClick={()=>setReportRetry(n=>n+1)}>风险读取失败 · 重试</button>:'读取年度评估中'}</p></article>
+          <article><span>生态综合指数 EEI</span><strong>{fmt(report?.summary.means?.eei)}<small>经验分</small></strong><p>{report?'站点等权，'+report.summary.count+' 站，覆盖 '+report.summary.sampledBasins+'/'+report.summary.totalBasins+' 子流域':assessment?<button type="button" onClick={()=>setReportRetry(n=>n+1)}>评估补充中 · 重试</button>:'读取年度评估中'}</p></article>
+          <article><span>年度植被指数 NDVI</span><strong>{fmt(summary.mean,3)}</strong><p>{current?.value?summary.valid.length+' 个有效研究站点':current?<button type="button" onClick={()=>setCurrentRetry(n=>n+1)}>本年 NDVI 补充中 · 重试</button>:'读取本年 NDVI 中'}</p></article>
+          <article><span>NDVI 较{comparisonYear}年变化</span><strong className={change.delta!==null && change.delta<0?'is-negative':''}>{change.delta!==null && change.delta>0?'+':''}{fmt(change.delta,3)}</strong><p>{previous?.value?current?.value?'两期共同有效 '+change.count+' 站':current?'等待本年 NDVI 重试':'读取本年 NDVI 中':previous?<button type="button" onClick={()=>setPreviousRetry(n=>n+1)}>上年 NDVI 补充中 · 重试</button>:'读取上年 NDVI 中'}</p></article>
+          <article><span>优先复核 · 高敏感性</span><strong className="risk-high">{report?ranked.filter(row=>row.level==='高').length:'—'}<small>站</small></strong><p>{report?'风险敏感性 ≥58 分':assessment?<button type="button" onClick={()=>setReportRetry(n=>n+1)}>风险补充中 · 重试</button>:'读取年度评估中'}</p></article>
         </div>
         <>
           <section className={'board-panel board-vegetation'+(ndviMode==='history'?' board-history':'')}>

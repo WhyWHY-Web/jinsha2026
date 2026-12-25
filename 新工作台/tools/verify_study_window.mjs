@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {gzipSync} from 'node:zlib'
 import {auditCsv} from '../scripts/release_audit.mjs'
-import {inSavedWindow,savedRuns,saveRun} from '../src/saved-runs.ts'
+import {inSavedWindow,presetArchives,removeRun,savedRuns,saveRun} from '../src/saved-runs.ts'
 import {inStudyDate,inStudyYear,windowIssue} from '../server/study-window.ts'
 import {getEngineeringCatalog} from '../server/operations.ts'
 import {readFile as readArchive} from 'node:fs/promises'
@@ -32,19 +32,31 @@ for(const key of ['trendBase','trendYear','year','compareYear','startYear','rsei
 }
 
 // A previous release might have saved both old and valid work in this browser.
-// Preserve the old objects byte-for-byte while excluding them from views and quotas.
+// Preserve the old objects byte-for-byte while excluding them from views and quotas,
+// and merge non-dismissed preset records with persistent dismissal tracking.
 const run=(id,year)=>({id,schema:'jinsha-evidence-v1',kind:'assessment',title:'archive '+id,
   savedAt:'2025-12-31',viewUrl:'https://example.test/?year='+year,report:{year}})
 const old=Array.from({length:30},(_,i)=>run(String(i),2014))
-let storage=JSON.stringify(old)
+const store=new Map([['jinsha-evidence-v1',JSON.stringify(old)]])
 globalThis.document={documentElement:{dataset:{jinshaMode:'public'}}}
-globalThis.localStorage={getItem:()=>storage,setItem:(key,value)=>{assert.equal(key,'jinsha-evidence-v1');storage=value}}
+globalThis.localStorage={
+  getItem:key=>store.get(key)??null,
+  setItem:(key,value)=>{
+    assert.ok(key==='jinsha-evidence-v1'||key==='jinsha-dismissed-presets-v1')
+    store.set(key,value)
+  },
+}
+const presets=await presetArchives()
+assert.ok(presets.length>=2)
+assert.deepEqual((await savedRuns()).map(r=>r.id),presets.map(p=>p.run.id))
+for(const preset of presets)await removeRun(preset.run.id)
+assert.deepEqual(JSON.parse(store.get('jinsha-dismissed-presets-v1')),presets.map(p=>p.run.id))
 assert.deepEqual(await savedRuns(),[])
 await assert.rejects(saveRun(run('before',2014)),/研究成果/)
 const current=run('in-range',2015)
 await saveRun(current)
 assert.deepEqual(await savedRuns(),[current])
-assert.deepEqual(JSON.parse(storage).slice(1),old)
+assert.deepEqual(JSON.parse(store.get('jinsha-evidence-v1')).slice(1),old)
 const mixed=run('older-baseline',2025)
 mixed.report.comparison={year:2014}
 await assert.rejects(saveRun(mixed),/研究成果/)
@@ -91,4 +103,4 @@ await assert.rejects(stopped,error=>error.name==='AbortError')
 pending.resolve(new Response('{"valid":true}'))
 assert.equal(await live,await readFile(url))
 assert.equal(requests,6)
-console.log('Verified archive dates, hashes, legacy retention, retry and isolated cancellation of shared requests.')
+console.log('Verified archive dates, hashes, legacy retention, preset dismissal, retry and isolated cancellation of shared requests.')

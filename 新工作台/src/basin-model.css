@@ -115,14 +115,3 @@
   background-size: 112px 112px, 112px 112px, 112px 112px, 28px 28px, 28px 28px, 100% 100%, 100% 100%, 100% 100%;
   background-position: center;
 }
-html[data-theme="light"] .map-surface > .terrain {
-  background-image:
-    radial-gradient(circle, rgba(24,106,88,.18) 1px, transparent 1.8px),
-    linear-gradient(90deg, transparent 56px, rgba(90,115,112,.14) 56px, rgba(90,115,112,.14) 57px, transparent 57px),
-    linear-gradient(180deg, transparent 56px, rgba(90,115,112,.14) 56px, rgba(90,115,112,.14) 57px, transparent 57px),
-    linear-gradient(90deg, transparent 14px, #8bd4ef10 14px, #8bd4ef10 15px, transparent 15px),
-    linear-gradient(180deg, transparent 14px, #8bd4ef10 14px, #8bd4ef10 15px, transparent 15px),
-    radial-gradient(ellipse at 63% 22%, #3286a7aa, transparent 68%),
-    radial-gradient(ellipse at 15% 88%, #227c8d88, transparent 61%),
-    linear-gradient(145deg, #f5f6f4, #eaf0ec 55%, #e5ece8);
-}

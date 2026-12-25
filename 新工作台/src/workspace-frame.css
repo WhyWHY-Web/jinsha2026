@@ -1,4 +1,4 @@
-/* Quiet-Luxury Geospatial Observatory (Dark) + Ceramic Light tokens */
+/* Quiet-Luxury Geospatial Observatory (Dark) */
 .research-workbench {
   color-scheme: dark;
   --desk-gutter: clamp(16px, 2vw, 36px);
@@ -49,55 +49,33 @@
   color: var(--ui-ink);
   -webkit-font-smoothing: antialiased;
 }
-html[data-theme="light"] .research-workbench {
-  color-scheme: light;
-  --ui-ground: #f4f5f3;
-  --ui-deep: #ebeeec;
-  --ui-paper: #ffffff;
-  --ui-soft: #f6f8f7;
-  --ui-hover: #ebf0ee;
-  --ui-line: rgba(20, 32, 36, 0.08);
-  --ui-edge: rgba(20, 32, 36, 0.14);
-  --ui-ink: #131d21;
-  --ui-ink-2: #3d4d53;
-  --ui-muted: #617178;
-  --ui-active: #e5f3ee;
-  --ui-accent: #146c56;
-  --ui-action: #146c56;
-  --ui-action-hover: #105745;
-  --ui-on-accent: #ffffff;
-  --ui-focus: #146c56;
-  --ui-negative: #b5382a;
-  --ui-alert: #9a5b13;
-  --ui-warning: #fdf6e9;
-  --ui-warning-line: #e5cb9a;
-  --ui-missing: #6e5ea6;
-  --ui-unavailable: #efedf5;
-  --ui-blue: #1e6288;
-  --ui-info: #ebf4f8;
-  --ui-map-bg: #eef2ef;
-  --ui-map-label-bg: rgba(255, 255, 255, 0.92);
-  --ui-map-label-edge: rgba(20, 32, 36, 0.14);
-  --ui-map-active-bg: #fef3dc;
-  --ui-map-active-edge: #b86a14;
-  --ui-map-basin-fill: rgba(20, 108, 86, 0.07);
-  --ui-map-basin-stroke: rgba(90, 115, 112, 0.40);
-  --ui-map-river: #257fa1;
-  --ui-map-stream: rgba(37, 127, 161, 0.40);
-  --ui-header-bg: rgba(255, 255, 255, 0.88);
-  --ui-glass: rgba(255, 255, 255, 0.84);
-  --ui-glass-edge: rgba(20, 32, 36, 0.10);
-  --ui-sunk: #edf0ee;
-  --ui-edge-2: rgba(20, 32, 36, 0.22);
-  --ui-accent-edge: rgba(20, 108, 86, 0.28);
-  --ui-negative-bg: #fdeceb;
-  --ui-panel-highlight: none;
-  --ui-shadow: 0 8px 28px rgba(16, 26, 30, 0.08), 0 1px 3px rgba(16, 26, 30, 0.05);
+.desk-snapshot-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--ui-ink);
+  background: rgba(232, 179, 73, 0.10);
+  border: 1px solid rgba(232, 179, 73, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  white-space: nowrap;
+}
+.desk-snapshot-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ui-alert);
+  box-shadow: 0 0 8px rgba(232, 179, 73, 0.65);
 }
 .research-workbench .workbench[data-desk] {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 64px minmax(0, 1fr) auto;
-  background: var(--ui-ground);
+  background: transparent;
   color: var(--ui-ink);
   color-scheme: inherit;
   accent-color: var(--ui-accent);
@@ -113,7 +91,7 @@ html[data-theme="light"] .research-workbench {
 .research-workbench .workbench[data-desk] > .stage {
   grid-row: 2;
   min-width: 0;
-  background: var(--ui-ground);
+  background: transparent;
 }
 .research-workbench .workbench[data-desk]:has(.overview-subnav) > .stage {
   grid-row: 3;
@@ -133,12 +111,13 @@ html[data-theme="light"] .research-workbench {
 }
 .desk-rail {
   height: 64px;
-  background: var(--ui-header-bg);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: linear-gradient(180deg, rgba(16, 22, 28, 0.88) 0%, rgba(11, 15, 20, 0.82) 100%);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
   justify-content: space-between;
   padding: 0 var(--desk-gutter);
-  border-bottom: 1px solid var(--ui-line);
+  border-bottom: 1px solid rgba(232, 240, 244, 0.09);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03), 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 .desk-brand {
   gap: 12px;
@@ -325,8 +304,10 @@ html[data-theme="light"] .research-workbench {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 5px var(--desk-gutter);
-  background: var(--ui-ground);
+  padding: 6px var(--desk-gutter);
+  background: rgba(11, 15, 20, 0.72);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--ui-line);
   overflow-x: auto;
   scrollbar-width: none;
@@ -391,13 +372,13 @@ html[data-theme="light"] .research-workbench {
 }
 
 .research-workbench .workbench .stage > :is(.rg-shell, .analysis-workspace, .monitor-overview, .research-workspace-shell, .workspace-sheet, .eco-dashboard:not(:fullscreen)) {
-  background: var(--ui-ground);
+  background: transparent;
 }
 .research-workbench .workbench :is(.rg-surface, .sheet-card, .workspace-summary, .analysis-visual, .management-summary article, .source-status-card) {
-  background: var(--ui-paper);
-  border-color: var(--ui-line);
-  border-radius: 12px;
-  box-shadow: var(--ui-panel-highlight);
+  background: linear-gradient(180deg, rgba(21, 28, 35, 0.94) 0%, rgba(14, 19, 25, 0.96) 100%);
+  border-color: rgba(232, 240, 244, 0.095);
+  border-radius: 14px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.055), 0 10px 28px rgba(0, 0, 0, 0.34);
 }
 .research-workbench :is(.global-agent, .help-dialog, .agent-window) {
   background: var(--ui-paper);

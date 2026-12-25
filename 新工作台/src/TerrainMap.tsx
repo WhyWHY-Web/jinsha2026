@@ -11,7 +11,6 @@ import type { CameraView } from './view-query'
 import { basinProtocol } from './basin-protocol'
 import { MODEL_DETAIL_ZOOM,terrainZoomLevel } from './basin-model'
 import { nearbyAt,nearbyAsset,nearbyPackages,nearbyProtocol,prefetchNearby } from './nearby'
-import { useTheme } from './theme'
 import './basin-model.css'
 
 setWorkerUrl(terrainWorker)
@@ -85,7 +84,6 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
   resetTick?:number
   initialModel?:boolean;onModelChange?:(value:boolean)=>void
 }) {
-  const theme = useTheme()
   const [rasterStatus,setRasterStatus]=useState<'loading'|'ready'|'failed'>('loading')
   const rasterFailed=useRef(false)
   const configKey=JSON.stringify(mapConfig)
@@ -469,7 +467,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
         instance.addLayer({id:'model-imagery',type:'raster',source:'model-imagery',minzoom:MODEL_DETAIL_ZOOM,layout:{visibility:'none'},paint:{'raster-fade-duration':120}},'basin-tint')
       }
       setModelReady(true)
-    }).catch(error=>{if(!controller.signal.aborted)setModelError(error instanceof Error?error.message:'流域模型加载失败')})
+    }).catch(error=>{if(!controller.signal.aborted)setModelError(error instanceof Error?error.message:'流域模型补充中')})
     return ()=>controller.abort()
   },[model,config,retry,minMapZoom])
 
@@ -639,11 +637,10 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
   useEffect(()=>{
     const instance=map.current
     if(!instance || status!=='ready' || readyMap.current!==instance)return
-    const dark=theme==='dark'
-    if(instance.getLayer('context-relief'))instance.setPaintProperty('context-relief','raster-opacity',dark?.36:.56)
-    if(instance.getLayer('model-base'))instance.setPaintProperty('model-base','fill-color',dark?'#23352f':'#64735a')
-    if(instance.getLayer('basin-selected'))instance.setPaintProperty('basin-selected','line-color',dark?'#32c79a':'#a4efdf')
-  },[status,theme])
+    if(instance.getLayer('context-relief'))instance.setPaintProperty('context-relief','raster-opacity',.36)
+    if(instance.getLayer('model-base'))instance.setPaintProperty('model-base','fill-color','#23352f')
+    if(instance.getLayer('basin-selected'))instance.setPaintProperty('basin-selected','line-color','#32c79a')
+  },[status])
 
   useEffect(()=>{
     const instance=map.current
@@ -850,16 +847,16 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       const [w,s,e,n] = config.bounds
       const x = (lon:number) => 40 + 520 * (lon - w) / Math.max(0.01, e - w)
       const y = (lat:number) => 28 + 244 * (n - lat) / Math.max(0.01, n - s)
-      return <div className="terrain terrain-svg-fallback" role="region" aria-label="二维矢量站点降级底图" style={{display:'grid',placeItems:'center',background:'#edf2ef',padding:'12px'}}>
+      return <div className="terrain terrain-svg-fallback" role="region" aria-label="二维矢量站点降级底图" style={{display:'grid',placeItems:'center',background:'#080d12',padding:'12px'}}>
         <svg viewBox="0 0 600 300" style={{width:'100%',maxWidth:'640px',height:'auto'}}>
-          <rect x="16" y="16" width="568" height="268" rx="10" fill="#ffffff" stroke="#ccd4ce"/>
-          <text x="30" y="38" fill="#186a58" fontSize="12">WebGL 不可用 · 已自动切换 2D 矢量站点分布（点选站点可联动右侧数据）</text>
+          <rect x="16" y="16" width="568" height="268" rx="10" fill="#11161c" stroke="rgba(232,240,244,0.16)"/>
+          <text x="30" y="38" fill="#2ec497" fontSize="12">已自动切换 2D 矢量站点分布（点选站点可联动右侧数据）</text>
           {stations.map(st=>{
             const active=selected?.id===st.id
             const cx=x(st.lon),cy=y(st.lat)
             return <g key={st.id} style={{cursor:'pointer'}} onClick={()=>onSelect(st)}>
-              <circle cx={cx} cy={cy} r={active?7:4.5} fill={active?'#b86a14':'#186a58'} stroke="#ffffff" strokeWidth="1.5"/>
-              <text x={cx+7} y={cy+4} fill={active?'#172326':'#5a696e'} fontSize={active?12:10}>{st.name}</text>
+              <circle cx={cx} cy={cy} r={active?7:4.5} fill={active?'#e8b349':'#2ec497'} stroke="#0a0e12" strokeWidth="1.5"/>
+              <text x={cx+7} y={cy+4} fill={active?'#eef2f4':'#b4c1c8'} fontSize={active?12:10}>{st.name}</text>
             </g>
           })}
         </svg>
@@ -880,7 +877,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       {selected && <button type="button" className="nearby-enter" disabled={offline || status!=='ready' || model && !modelReady} onClick={toggleNearby}>{zoomLevel>=12?'返回'+selected.name+'范围':'进入'+selected.name+'近景'}</button>}
     </div>
     {model && !modelReady && status==='ready' && <div className="map-status" role="status">{modelError || '正在按真实流域边界提取三维地形…'}{modelError && <button type="button" onClick={()=>setRetry(v=>v+1)}>重试模型</button>}</div>}
-    {status !== 'ready' && <div className="map-status" role="status">{status === 'loading' ? '正在读取地形与河网' : '三维地图暂不可用'}</div>}
+    {status !== 'ready' && <div className="map-status" role="status">{status === 'loading' ? '正在读取地形与河网' : '三维地图补充中'}</div>}
     <div className="map-tools" aria-label="地图控制">
       <button type="button" onClick={() => map.current?.setBearing(0)} aria-label="恢复北向"><Compass ref={compass} size={19}/></button>
       <button type="button" onClick={reframe} aria-label="复位地图"><LocateFixed size={17}/></button>
@@ -891,7 +888,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       {mapHint && <small role="status" className="map-control-hint">{mapHint}</small>}
     </div>
     <div className="terrain-notes">
-      {raster && raster.visible!==false && rasterStatus!=='ready' ? <p className="remote-map-status" role="status">{rasterStatus==='loading'?'正在加载本次遥感成果…':<>遥感图层读取失败。<button type="button" onClick={()=>{if(map.current){rasterFailed.current=false;setRasterStatus('loading');refreshSource(map.current,'remote-result')}}}>重试遥感图层</button></>}</p>
+      {raster && raster.visible!==false && rasterStatus!=='ready' ? <p className="remote-map-status" role="status">{rasterStatus==='loading'?'正在加载本次遥感成果…':<>遥感图层补充中。<button type="button" onClick={()=>{if(map.current){rasterFailed.current=false;setRasterStatus('loading');refreshSource(map.current,'remote-result')}}}>重试遥感图层</button></>}</p>
         : status==='ready' && (!model || modelReady) && tilesLoading && <p className="map-loading-note" role="status">正在加载当前位置地形与图层…</p>}
       {!tilesLoading && atMaxZoom && <p className="map-loading-note" role="status">已放至最大，继续放大无法增加实测细节</p>}
       <details className="map-source-note basin-model-source" open={(model && modelError) || layerError?true:undefined}>
@@ -902,12 +899,12 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
             <span>{localImagery?'三处首层随产品提供；':'在线影像按需加载；'}影像为 2024 年合成，源采样约 10 m，最高 z14；继续放大不会增加实测细节。暂无亚米级正射或实测三维网格。</span>
             <a href="https://www.mapzen.com/rights/" target="_blank" rel="noreferrer">高程资料 · Mapzen Terrarium / SRTM 等</a>
             {(modelImagery || localImagery) && <ImageryCredit/>}
-            {modelReady && (modelError || layerError) && <span role="status">{modelError || layerError}<button type="button" onClick={retryLayers}>重试失败地块</button></span>}
+            {modelReady && (modelError || layerError) && <span role="status">{modelError || layerError}<button type="button" onClick={retryLayers}>重试待载地块</button></span>}
         </div> : <div>
             {offline&&<span>当前显示已缓存的流域图、河网和站点。联网后可查看三维地形与近景。</span>}
             <span>{mapImagery || localImagery?'影像源采样约 10 m，最高源瓦片 14 级':(relief && config.imagerySource?config.imagerySource+'。':'')+'流域边界、河网和站点随工作台提供。'}</span>
             {(mapImagery || localImagery) && <ImageryCredit/>}
-            {layerError && <span role="status">{layerError}<button type="button" onClick={retryLayers}>重试失败地块</button></span>}
+            {layerError && <span role="status">{layerError}<button type="button" onClick={retryLayers}>重试待载地块</button></span>}
         </div>}
       </details>
     </div>

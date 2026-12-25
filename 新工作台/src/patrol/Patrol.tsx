@@ -73,7 +73,7 @@ export default function Patrol({cx,locate,bring,disabled}:{cx:Context;locate:Loc
         {patrolTabs.map((tab,i)=><button key={tab} aria-pressed={cx.view.patrol===tab}
           onClick={()=>cx.change({patrol:tab})}>{['样区对照','影像补查','岗位任务单'][i]}</button>)}
       </div>
-      <button className="rg-primary" disabled={busy} onClick={getPack}><Download/>{busy?'准备中…':'下载核查包'}</button>
+      <button className="rg-primary" disabled={busy} onClick={getPack}><Download/>{busy?'导出中…':'下载核查包'}</button>
     </div>
     {error&&<p role="alert">{error}</p>}
     {cx.view.patrol==='site'?<Site cells={cx.visible} locate={locate}/>:cx.view.patrol==='gaps'?<GapTable cx={cx} locate={locate} bring={bring} disabled={disabled}/>:<Task/>}

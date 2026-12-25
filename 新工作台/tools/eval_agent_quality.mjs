@@ -149,7 +149,7 @@ const report = {
 const outPath = join(workbenchRoot, 'src', 'data', 'ai-eval-report.json')
 mkdirSync(dirname(outPath), { recursive: true })
 writeFileSync(outPath, JSON.stringify(report, null, 2) + '\n', 'utf8')
-console.log('AI Eval Report:', JSON.stringify(report.metrics), JSON.stringify(byCategory))
+console.log('Rule Regression Eval Report:', JSON.stringify(report.metrics), JSON.stringify(byCategory))
 if (passedCount < total) {
   console.log('Failed cases:', results.filter(r => !r.passed))
 }

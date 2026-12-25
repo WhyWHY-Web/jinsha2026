@@ -34,10 +34,10 @@ export function message(e:unknown):JobError{
   if(e instanceof Error){
     const status=(e as Error&{status?:number}).status
     if(e.name==='TimeoutError')return {message:'读取超时，请检查网络后重试。'}
-    if(e.name==='TypeError')return {message:'连接失败，请检查网络或本地服务。'}
+    if(e.name==='TypeError')return {message:'离线快照或连接中断，请检查网络或本地服务。'}
     return {status,message:e.message}
   }
-  return {message:'研究资料暂不可用'}
+  return {message:'研究资料补充中'}
 }
 export async function readRecovery<T>(url:string,signal?:AbortSignal,body?:unknown):Promise<T>{
   // A public read may wait on shared snapshot downloads. Keep mutations and
@@ -47,7 +47,7 @@ export async function readRecovery<T>(url:string,signal?:AbortSignal,body?:unkno
   const response=await fetch(url,{signal:signal?AbortSignal.any([signal,timeout]):timeout,
     ...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})})
   const data=await response.json().catch(()=>null)
-  if(!response.ok||!data)throw Object.assign(new Error(data?.error??'研究数据暂不可用，请稍后重试。'),{status:response.status})
+  if(!response.ok||!data)throw Object.assign(new Error(data?.error??'研究数据补充中，请稍后重试。'),{status:response.status})
   return data
 }
 export function useRecovery<T>(url:string|null,expected?:string,revision=0){

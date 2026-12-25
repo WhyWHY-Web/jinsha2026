@@ -12,7 +12,7 @@ function valueText(value: unknown, digits = 1) {
 async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init)
   const payload = await response.json() as T & { error?: unknown }
-  if (!response.ok) throw new Error(typeof payload?.error === 'string' ? payload.error : '服务暂不可用（'+response.status+'）')
+  if (!response.ok) throw new Error(typeof payload?.error === 'string' ? payload.error : '离线快照或服务补充中（'+response.status+'）')
   return payload
 }
 

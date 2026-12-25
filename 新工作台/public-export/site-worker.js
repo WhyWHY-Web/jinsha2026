@@ -3,6 +3,7 @@ const scope=self.registration.scope
 const prefix='jinsha-ui:'+scope+':'
 const name=prefix+site.version
 const pending=new Map()
+const revalidating=new Map()
 let warming,preparingMap=false
 const stamp=new URL('evidence-ready',scope).href
 let failure=''
@@ -22,15 +23,33 @@ async function status(){
     count:raw.filter(path=>stored.has(path)).length,missing,time,error:ready?'':failure}
 }
 async function notifyStatus(){
-  const result=await status().catch(()=>({type:'jinsha-status',missing:[],error:'缓存不可用，请检查浏览器权限或可用空间。'}))
+  const result=await status().catch(()=>({type:'jinsha-status',missing:[],error:'缓存写入受限，请检查浏览器权限或可用空间。'}))
   for(const client of await self.clients.matchAll())client.postMessage(result)
 }
 
-async function load(path,background){
+function revalidate(path){
+  if(revalidating.has(path)||navigator.onLine===false)return revalidating.get(path)??Promise.resolve()
+  const url=new URL(path,scope).href
+  const job=(async()=>{
+    const cache=await caches.open(name).catch(()=>null)
+    if(!cache)return
+    const options={credentials:'omit',integrity:site.hashes[path],redirect:'error',
+      priority:'low',cache:'no-cache',signal:AbortSignal.timeout(15000)}
+    const response=await fetch(url,options).catch(()=>null)
+    if(response?.ok)await cache.put(url,response).catch(()=>{})
+  })().finally(()=>revalidating.delete(path))
+  revalidating.set(path,job)
+  return job
+}
+
+async function load(path,background,event){
   const url=new URL(path,scope).href
   const cache=await caches.open(name).catch(()=>null)
   const hit=await cache?.match(url,{ignoreVary:true}).catch(()=>null)
-  if(hit)return hit
+  if(hit){
+    if(!background&&event)event.waitUntil(revalidate(path).catch(()=>{}))
+    return hit
+  }
   // The browser verifies the bytes against this release before caching. The
   // ordinary HTTP cache may have an older snapshot under the same file name.
   const options={credentials:'omit',integrity:site.hashes[path],redirect:'error',
@@ -40,12 +59,12 @@ async function load(path,background){
     return fetch(url,{...options,cache:'reload'})
   })
   if(!response.ok)throw Error('Public resource unavailable: '+path)
-  await cache?.put(url,response.clone()).catch(()=>{failure='缓存写入失败，请检查可用空间后重试。'})
+  await cache?.put(url,response.clone()).catch(()=>{failure='缓存写入未完成，请检查可用空间后重试。'})
   return response
 }
-function file(path,background=false){
+function file(path,background=false,event){
   if(!pending.has(path)){
-    const result=load(path,background).finally(()=>pending.delete(path))
+    const result=load(path,background,event).finally(()=>pending.delete(path))
     pending.set(path,result)
   }
   return pending.get(path).then(r=>r.clone())
@@ -81,7 +100,7 @@ self.addEventListener('fetch',event=>{
   if(!Object.hasOwn(site.hashes,path))return
   // A navigation can recover by loading a new release. Never hand a previous
   // build data or modules from another release after a digest mismatch.
-  event.respondWith(file(path).catch(()=>request.mode==='navigate'?fetch(request):
+  event.respondWith(file(path,false,event).catch(()=>request.mode==='navigate'?fetch(request):
     new Response('请检查网络，或刷新页面以更新工作台',{status:503,headers:{'X-Jinsha-Missing':'1'}})))
 })
 

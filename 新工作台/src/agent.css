@@ -39,7 +39,9 @@
 .global-agent > header {
   flex:none;
   gap:4px;
-  padding:8px 12px 8px 16px;
+  padding:10px 12px 10px 16px;
+  border-bottom:1px solid rgba(232,240,244,0.08);
+  background:rgba(255,255,255,0.02);
 }
 .agent-drag-handle {flex:1;min-width:0;user-select:none}
 .agent-drag-handle[role=button] {cursor:grab;touch-action:none}
@@ -86,7 +88,14 @@
 }
 .global-agent-content .agent-card + .eco-card {margin:12px}
 .desk-assistant-icon{display:none}
-.global-agent.agent-positioned {box-shadow:0 12px 36px rgba(0,0,0,.45);border-color:var(--ui-edge)}
+.research-workbench .global-agent.agent-positioned {
+  background: rgba(12, 17, 23, 0.86);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border: 1px solid rgba(232, 240, 244, 0.14);
+  border-radius: 16px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
 .global-agent .agent-drag-handle h2{font-size:17px;color:var(--ui-ink);letter-spacing:.01em}
 .global-agent>header .agent-window-tools{gap:3px}
 .global-agent>header button{font-size:13px;color:var(--ui-muted);padding:6px}

@@ -1,0 +1,276 @@
+/* Global Quiet-Luxury Geospatial Observatory layer */
+
+.research-workbench {
+  --obs-rim: rgba(232, 240, 244, 0.085);
+  --obs-rim-strong: rgba(232, 240, 244, 0.16);
+  --obs-card-bg: linear-gradient(180deg, rgba(21, 28, 35, 0.94) 0%, rgba(14, 19, 25, 0.96) 100%);
+  --obs-glass-bg: rgba(13, 18, 24, 0.80);
+  --obs-spotlight: rgba(46, 196, 151, 0.56);
+  --obs-spotlight-soft: rgba(73, 176, 214, 0.18);
+  position: relative;
+}
+
+.research-workbench ::selection {
+  background: rgba(46, 196, 151, 0.30);
+  color: #f4fbf8;
+}
+
+.research-workbench *::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.research-workbench *::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.research-workbench *::-webkit-scrollbar-thumb {
+  background: rgba(164, 186, 196, 0.22);
+  border-radius: 999px;
+}
+
+.research-workbench *::-webkit-scrollbar-thumb:hover {
+  background: rgba(46, 196, 151, 0.45);
+}
+
+/* Global topographic contour backdrop behind every workbench stage */
+.observatory-topo {
+  position: fixed;
+  inset: -18px;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  transform: translate3d(var(--px, 0px), var(--py, 0px), 0);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.observatory-topo::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 68% 48% at 50% -6%, rgba(46, 196, 151, 0.115) 0%, rgba(31, 110, 120, 0.045) 45%, transparent 78%),
+    radial-gradient(circle at 86% 84%, rgba(73, 176, 214, 0.065) 0%, transparent 50%),
+    radial-gradient(circle at 12% 76%, rgba(46, 196, 151, 0.045) 0%, transparent 48%);
+}
+
+.observatory-topo svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.72;
+}
+
+.research-workbench .workbench[data-desk] > .desk-rail,
+.research-workbench .workbench[data-desk] > .overview-subnav,
+.research-workbench .workbench[data-desk] > .stage,
+.research-workbench .workbench[data-desk] > .timeline-dock {
+  position: relative;
+  z-index: 1;
+}
+
+/* Spotlight pointer-tracked micro-border */
+:is(
+  .mt-landing,
+  .mt-landing-samples button,
+  .claim-review,
+  .mt-evidence,
+  .mt-queue,
+  .mt-summary,
+  .mt-patrol,
+  .board-panel,
+  .board-kpis,
+  .board-heading,
+  .yr-scope,
+  .yr-body aside,
+  .yr-trace,
+  .yr-time,
+  .sheet-card,
+  .management-summary article,
+  .ai-eval-kpis > div,
+  .eval-failure-item,
+  .trial-records-card,
+  .handoff-preview,
+  .inspection-detail,
+  .assessment-visual,
+  .analysis-trend
+) {
+  position: relative;
+  isolation: isolate;
+}
+
+.global-agent {
+  isolation: isolate;
+}
+
+[data-obs-hover="1"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: radial-gradient(
+    260px circle at var(--mx, 50%) var(--my, 50%),
+    var(--obs-spotlight) 0%,
+    var(--obs-spotlight-soft) 38%,
+    transparent 72%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 3;
+}
+
+[data-obs-hover="1"]:not([data-pending="true"])::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    320px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(46, 196, 151, 0.048) 0%,
+    transparent 68%
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+
+.research-workbench .workbench[data-desk] {
+  position: relative;
+  z-index: 1;
+}
+
+/* Sliding capsule active indicator across navigation bars */
+.desk-nav,
+.overview-subnav,
+.mt-stages,
+.research-mode-switch {
+  position: relative;
+}
+
+.obs-pill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 9px;
+  background: linear-gradient(180deg, rgba(46, 196, 151, 0.16) 0%, rgba(22, 48, 45, 0.72) 100%);
+  border: 1px solid rgba(46, 196, 151, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 4px 14px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms ease;
+}
+
+:is(.desk-nav, .overview-subnav, .mt-stages, .research-mode-switch) > button {
+  position: relative;
+  z-index: 1;
+}
+
+.research-workbench [data-obs-pill-ready="1"] > button:is([aria-current="page"], [aria-pressed="true"]),
+.research-workbench [data-obs-pill-ready="1"] > button:is([aria-current="page"], [aria-pressed="true"]):hover {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.overview-subnav .obs-pill {
+  border-radius: 8px;
+}
+
+.mt-stages .obs-pill {
+  border-radius: 8px;
+}
+
+.research-mode-switch .obs-pill {
+  border-radius: 6px;
+}
+
+/* Precision shortcut keycaps */
+.obs-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--ui-muted);
+  background: rgba(11, 16, 21, 0.72);
+  border: 1px solid rgba(232, 240, 244, 0.14);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.4);
+}
+
+.desk-nav button[aria-current="page"] .obs-kbd {
+  color: var(--ui-accent);
+  border-color: rgba(46, 196, 151, 0.36);
+  background: rgba(22, 48, 45, 0.65);
+}
+
+@media (max-width: 1120px) {
+  .desk-nav .obs-kbd {
+    display: none;
+  }
+}
+
+/* Subtle entrance rise */
+@keyframes obs-rise {
+  from {
+    opacity: 0.01;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.mt-landing,
+.claim-review,
+.board-kpis,
+.eval-split-grid > .sheet-card,
+.trial-records-card {
+  animation: obs-rise 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .observatory-topo,
+  .obs-pill {
+    transition: none;
+  }
+  .observatory-topo {
+    transform: none !important;
+  }
+  .mt-landing,
+  .claim-review,
+  .board-kpis,
+  .eval-split-grid > .sheet-card,
+  .trial-records-card {
+    animation: none;
+  }
+  [data-obs-hover="1"]::before,
+  [data-obs-hover="1"]::after {
+    display: none;
+  }
+}
+
+@media print {
+  .observatory-topo,
+  .obs-pill,
+  .obs-kbd,
+  [data-obs-hover="1"]::before,
+  [data-obs-hover="1"]::after {
+    display: none !important;
+  }
+}

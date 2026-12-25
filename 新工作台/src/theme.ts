@@ -1,47 +1,26 @@
-import { useEffect, useState } from 'react'
-
 export type ThemeMode = 'dark' | 'light'
 
-const STORAGE_KEY = 'jinsha-theme'
-const CHANGE_EVENT = 'jinsha-theme-change'
-
-export function getTheme(): ThemeMode {
-  if (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light') {
-    return 'light'
-  }
+export function getTheme(): 'dark' {
   return 'dark'
 }
 
-export function isDarkTheme(): boolean {
-  return getTheme() === 'dark'
+export function isDarkTheme(): true {
+  return true
 }
 
-export function applyTheme(theme: ThemeMode): void {
+export function applyTheme(_theme: ThemeMode = 'dark'): void {
   if (typeof document === 'undefined') return
-  document.documentElement.dataset.theme = theme
-  document.documentElement.style.colorScheme = theme
+  document.documentElement.dataset.theme = 'dark'
+  document.documentElement.style.colorScheme = 'dark'
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-  if (meta) meta.content = theme === 'dark' ? '#0c1216' : '#f5f6f4'
-  try {
-    localStorage.setItem(STORAGE_KEY, theme)
-  } catch {
-    // Ignore storage quota or private browsing errors.
-  }
-  window.dispatchEvent(new CustomEvent<ThemeMode>(CHANGE_EVENT, { detail: theme }))
+  if (meta) meta.content = '#0a0e12'
 }
 
-export function toggleTheme(): ThemeMode {
-  const next: ThemeMode = getTheme() === 'dark' ? 'light' : 'dark'
-  applyTheme(next)
-  return next
+export function toggleTheme(): 'dark' {
+  applyTheme('dark')
+  return 'dark'
 }
 
-export function useTheme(): ThemeMode {
-  const [theme, setTheme] = useState<ThemeMode>(getTheme)
-  useEffect(() => {
-    const onChange = () => setTheme(getTheme())
-    window.addEventListener(CHANGE_EVENT, onChange)
-    return () => window.removeEventListener(CHANGE_EVENT, onChange)
-  }, [])
-  return theme
+export function useTheme(): 'dark' {
+  return 'dark'
 }

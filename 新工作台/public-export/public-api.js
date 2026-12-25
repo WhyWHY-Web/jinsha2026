@@ -12,7 +12,7 @@ import { researchClimate } from './workflow-core.js'
 import { createBrowserRecords } from './browser-records.js'
 
 const address = new URL(/* @vite-ignore */ '../', import.meta.url)
-const openingCache=enableSiteCache(address).catch(()=>{/* Storage is optional. */})
+const openingCache=new URLSearchParams(location.search).has('print')?Promise.resolve():enableSiteCache(address).catch(()=>{/* Storage is optional. */})
 const dataRoot = new URL('snapshot/', address)
 const apiRoot = new URL('snapshot/api/', address)
 const originalFetch = window.fetch.bind(window)
@@ -91,7 +91,7 @@ async function archivePage(id, params, signal) {
   if (!Number.isInteger(limit) || limit<1 || limit>100 || !Number.isInteger(offset) || offset<0 || offset>1000000
     || year && !/^\d{4}$/.test(year)) return error('请检查年份或分页参数',400)
   const response = await originalFetch(new URL('archives/'+id+'.csv.gz',dataRoot),{signal})
-  if (!response.ok || !response.body) return error('该数据包暂不可用',503)
+  if (!response.ok || !response.body) return error('离线快照未包含该数据包',503)
   const stream = response.body.pipeThrough(new DecompressionStream('gzip')).pipeThrough(new TextDecoderStream())
   const reader = stream.getReader()
   let fragment='', columns = [], dateIndex=-1, matches=0
@@ -236,7 +236,7 @@ async function route(url, method, body, signal) {
     const index=metadata.stations.findIndex(station=>station.id===id)
     if (index<0) return error('未找到该站点的日流量档案',404)
     const response=await originalFetch(new URL('derived/flood/glofas-daily.json.gz',dataRoot),{signal})
-    if (!response.ok || !response.body) return error('日流量档案暂不可用',503)
+    if (!response.ok || !response.body) return error('离线快照未包含日流量档案',503)
     const unzipped = new Response(response.body.pipeThrough(new DecompressionStream('gzip')))
     const grids=await unzipped.json()
     const { time, river_discharge }=grids[index].daily
@@ -334,6 +334,6 @@ window.fetch = async (input, init) => {
   } catch (failure) {
     signal?.throwIfAborted()
     return failure instanceof SyntaxError ? error('请求格式不正确',400)
-      : failure.status ? json({error:failure.message,code:failure.code},failure.status) : error('网页资料暂不可用',503)
+      : failure.status ? json({error:failure.message,code:failure.code},failure.status) : error('当前处于离线快照，该资料未在本地缓存',503)
   }
 }

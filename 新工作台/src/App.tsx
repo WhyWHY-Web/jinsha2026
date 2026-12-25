@@ -2,8 +2,7 @@ import {filterQuery} from '../server/recovery-common.ts'
 import {studyWindow,windowLabel} from '../server/study-window.ts'
 import {newStudy,meetingView,patrolRun,yearContext,type StudyView} from './recovery-view'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, BookOpen, ChartNoAxesCombined, Copy, Database, LayoutDashboard, MapPin, Moon, Search, Sparkles, Sun, X } from 'lucide-react'
-import { toggleTheme, useTheme } from './theme'
+import { ArrowUpRight, BookOpen, ChartNoAxesCombined, Copy, Database, LayoutDashboard, MapPin, Search, Sparkles, X } from 'lucide-react'
 import type { AgentAction } from './ecology-types'
 import { ecologyMarks, useEcology } from './ecology-state'
 import type { Dashboard, RseiLayer, Scene, Station } from './data'
@@ -12,6 +11,8 @@ import { useLiveStatus } from './live-state'
 import './styles.css'
 import './workbench.css'
 import './workspace-frame.css'
+import './observatory-fx.css'
+import { useObservatoryFx } from './observatory-fx'
 
 const TerrainMap = lazy(()=>import('./TerrainMap').then(module=>({default:module.TerrainMap})))
 const EcologyPane = lazy(()=>import('./EcologyPane').then(module=>({default:module.EcologyPane})))
@@ -21,6 +22,7 @@ const RecoveryWorkspace = lazy(()=>import('./RecoveryWorkspace'))
 const EcologicalDashboard = lazy(()=>import('./EcologicalDashboard').then(module=>({default:module.EcologicalDashboard})))
 const AssessmentVisual = lazy(()=>import('./AssessmentVisual').then(module=>({default:module.AssessmentVisual})))
 const GlossaryModal = lazy(()=>import('./GlossaryModal').then(module=>({default:module.GlossaryModal})))
+const PrintBriefPage = lazy(()=>import('./PrintBrief').then(module=>({default:module.PrintBriefPage})))
 
 type NavGroup='森林会审'|'流域总览'|'数据与复核'
 const sceneGroup=(value:Scene,board?:{view:'charts'|'map'|'study';recovery?:StudyView}):NavGroup=>{
@@ -29,8 +31,8 @@ const sceneGroup=(value:Scene,board?:{view:'charts'|'map'|'study';recovery?:Stud
   return '流域总览'
 }
 const navScenes=[
-  {id:'dashboard',name:'流域总览',purpose:'查看 2015—2025 年流域 20 站历年变化、全流域/单站生态评估与态势图表。',icon:ChartNoAxesCombined},
   {id:'meeting',name:'森林会审',purpose:'贴一句简报立即核查，对照森林小格（约 463 m）逐期绿度证据。',icon:LayoutDashboard},
+  {id:'dashboard',name:'流域总览',purpose:'查看 2015—2025 年流域 20 站历年变化、全流域/单站生态评估与态势图表。',icon:ChartNoAxesCombined},
   {id:'methods',name:'数据与复核',purpose:'核对数据来源、EEI 公开数据对照、复核提示、单模型回测与成果归档。',icon:Database},
 ] as const
 type NavId=(typeof navScenes)[number]['id']
@@ -43,7 +45,7 @@ function useJson<T>(endpoint: string | null, retry=0) {
     if (!endpoint) return
     const controller = new AbortController()
     fetch(endpoint, { signal: controller.signal }).then(response => {
-      if (!response.ok) throw new Error('数据服务返回 '+response.status+'，请确认本机服务和数据目录可用。')
+      if (!response.ok) throw new Error('离线快照或等待本机服务连接（状态 '+response.status+'）')
       return response.json() as Promise<T>
     }).then(data => setResult({ endpoint, data, error:false })).catch(error => {
       if (!controller.signal.aborted) setResult({ endpoint, data:null, error:true,detail:String(error.message ?? error) })
@@ -77,19 +79,27 @@ function StationInformation({ station }: { station: Station }) {
 const onlineMapPreference='jinsha-online-map'
 
 export default function App() {
+  if(new URLSearchParams(window.location.search).get('print')==='brief'){
+    return <Suspense fallback={<p className="stage-message">正在整理打印简报…</p>}><PrintBriefPage/></Suspense>
+  }
+  return <WorkbenchApp/>
+}
+
+function WorkbenchApp() {
+  const frameRef=useRef<HTMLDivElement|null>(null)
+  useObservatoryFx(frameRef)
   const [initialQuery] = useState(()=>{
     let onlineDefault=true
     try {onlineDefault=localStorage.getItem(onlineMapPreference)!=='0'} catch { /* Storage can be restricted. */ }
     const q=readViewQuery(window.location.search,onlineDefault)
     if(q.scene==='overview' || !['dashboard','ecology','methods','results'].includes(q.scene)){
       q.scene='dashboard'
-      q.dashboard={...(q.dashboard??{view:'study',metric:'risk',level:'全部'}),view:'study',recovery:{...newStudy(),page:'years',trendStation:'shigu',trendYear:studyWindow.to,trendBase:studyWindow.from,trendMode:'difference',trendScope:'all'}}
+      q.dashboard={...(q.dashboard??{view:'study',metric:'risk',level:'全部'}),view:'study',recovery:meetingView(patrolRun)}
     }else if(q.scene==='dashboard'&&q.dashboard?.view!=='charts'&&!q.dashboard?.recovery){
       q.dashboard={...(q.dashboard??{view:'charts',metric:'risk',level:'全部'}),view:'charts'}
     }
     return q
   })
-  const theme = useTheme()
   const [dataRetry,setDataRetry]=useState(0)
   useEffect(()=>{
     const changed=()=>setDataRetry(value=>value+1)
@@ -456,7 +466,7 @@ export default function App() {
         url:window.location.href,run:eco ? ecology.report ?? undefined : undefined}
       await (kind==='png'?exportPng(view):exportPdf(view))
       setExportMessage(kind==='png'?'PNG 已下载':'PDF 简报已下载')
-    } catch (error) {setExportMessage('导出失败：'+(error instanceof Error ? error.message : String(error)))}
+    } catch (error) {setExportMessage('导出未完成：'+(error instanceof Error ? error.message : String(error)))}
     finally {setExporting(false)}
   }
 
@@ -464,7 +474,7 @@ export default function App() {
     const share=new URL(window.location.href)
     if(recoveryOpen)share.searchParams.delete('review')
     try {await navigator.clipboard.writeText(share.href);setExportMessage('链接已复制')}
-    catch {setExportMessage('复制失败，请从地址栏复制链接')}
+    catch {setExportMessage('请从地址栏复制链接')}
   }
   const mapCanvas=data && <Suspense fallback={<p className="stage-message" role="status">正在加载地图</p>}><TerrainMap config={data.map} stations={data.stations} selected={selected} scene={scene} relief={relief} rivers={rivers}
     border={border} expanded={expanded} entire={entire} onSelect={focusStation}
@@ -528,7 +538,27 @@ export default function App() {
     import('./AgentWindow').then(module=>{if(active)setAgentModule(module)},()=>{if(active)setAgentFailed(true)})
     return ()=>{active=false}
   },[agentOpen,AgentWindow])
-  return <div className="screen-frame research-workbench">
+  return <div ref={frameRef} className="screen-frame research-workbench">
+  <div className="observatory-topo" aria-hidden="true">
+    <svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" fill="none">
+      <g stroke="rgba(130, 196, 184, 0.08)" strokeWidth="1">
+        <path d="M-80 180 C 180 120, 340 260, 560 190 C 780 120, 980 280, 1240 160 C 1360 105, 1460 140, 1540 190"/>
+        <path d="M-80 245 C 160 190, 350 325, 580 250 C 810 175, 990 335, 1260 220 C 1380 168, 1460 205, 1540 250"/>
+        <path d="M-80 315 C 150 265, 360 390, 610 310 C 840 235, 1020 390, 1290 285 C 1400 242, 1470 270, 1540 310"/>
+        <path d="M-80 395 C 170 350, 390 455, 650 378 C 880 310, 1060 445, 1310 355 C 1415 316, 1480 340, 1540 375"/>
+        <path d="M-60 510 C 190 460, 420 565, 680 485 C 920 412, 1100 535, 1350 458 C 1435 432, 1495 450, 1540 480"/>
+        <path d="M-60 610 C 210 565, 450 655, 720 582 C 950 520, 1130 625, 1370 555 C 1450 532, 1505 552, 1540 578"/>
+        <path d="M-60 725 C 220 685, 460 755, 750 695 C 980 645, 1160 730, 1400 668 C 1470 650, 1510 668, 1540 692"/>
+        <path d="M980 -40 C 920 90, 1090 190, 1220 130 C 1340 75, 1380 -10, 1320 -50"/>
+        <path d="M1045 -40 C 995 70, 1110 148, 1210 100 C 1295 60, 1320 0, 1270 -45"/>
+        <path d="M115 890 C 235 770, 395 790, 450 865 C 485 912, 430 960, 330 960"/>
+      </g>
+      <g stroke="rgba(46, 196, 151, 0.055)" strokeWidth="1.2">
+        <path d="M840 920 C 890 760, 1040 700, 1210 745 C 1350 782, 1450 720, 1520 630"/>
+        <path d="M-40 110 C 130 55, 290 165, 480 105 C 660 48, 820 155, 1020 82"/>
+      </g>
+    </svg>
+  </div>
   <main className="workbench workbench-status" data-scene={scene} data-desk="true" data-board={dashboard?boardView.view:undefined} inert={false}>
     <header className="desk-rail">
       <div className="desk-brand"><svg width="40" height="36" viewBox="0 0 48 42" aria-hidden="true">
@@ -540,11 +570,11 @@ export default function App() {
       <nav className="desk-nav" aria-label="主导航">{navScenes.map(({id,name,purpose,icon:Icon},index)=><button type="button" key={id} data-scene-target={id}
       title={purpose} aria-keyshortcuts={String(index+1)} aria-current={sceneGroup(scene,boardView)===name?'page':undefined} aria-pressed={sceneGroup(scene,boardView)===name}
       onPointerEnter={()=>{if(id==='methods')void import('./ResearchCenter');if(id==='dashboard')void import('./YearExplorer')}}
-      onClick={()=>openPrimary(id)}><Icon size={18} aria-hidden="true"/><span>{name}</span></button>)}
+      onClick={()=>openPrimary(id)}><Icon size={18} aria-hidden="true"/><span>{name}</span><kbd className="obs-kbd" aria-hidden="true">{index+1}</kbd></button>)}
       <button type="button" className="nav-assistant-btn assistant-launch" title="基于当前界面和研究数据直接提问与核对依据" onClick={()=>openAgent()}><Sparkles size={18} aria-hidden="true"/><span>证据助手</span></button></nav>
       <div className="desk-utilities">
+        {live.offlineSnapshot && <span className="desk-snapshot-badge" role="status">离线快照</span>}
         <div className="desk-actions">
-          <button type="button" onClick={()=>toggleTheme()} title={theme==='dark'?'切换到浅色纸面风格':'切换到深邃观测台风格'} aria-label={theme==='dark'?'切换到浅色风格':'切换到深色风格'}>{theme==='dark'?<Sun size={16}/>:<Moon size={16}/>}<span>{theme==='dark'?'浅色':'深色'}</span></button>
           <button type="button" onClick={()=>setGlossaryOpen(true)} title="查看常见生态指标与术语通俗说明" aria-label="术语速查"><BookOpen size={16}/><span>术语速查</span></button>
           <button type="button" onClick={copyLink} title="复制当前视图链接" aria-label="复制链接"><Copy size={16}/><span>复制链接</span></button>
         </div>
@@ -571,13 +601,13 @@ export default function App() {
             setBoardView({...boardView,view,recovery:undefined})
           }}/>
       </Suspense>}
-      {dashboard && data && !recoveryOpen && <Suspense fallback={<p className="stage-message" role="status">正在准备态势图表大屏</p>}><EcologicalDashboard data={data} live={live} year={year} onYear={selectYear} onStationCount={()=>{}} selected={selected} onSelect={setSelected}
+      {dashboard && data && !recoveryOpen && <Suspense fallback={<p className="stage-message" role="status">正在加载态势图表大屏</p>}><EcologicalDashboard data={data} live={live} year={year} onYear={selectYear} onStationCount={()=>{}} selected={selected} onSelect={setSelected}
         board={boardView} onBoard={setBoardView} dataVersion={dataRetry}
         scope={ecology.scope} onScope={ecology.setScope} compareYear={ecology.compareYear} onCompareYear={ecology.setCompareYear} bbox={ecology.bbox}
         stationIds={ecology.stationIds} regionId={ecology.region} expectedRun={expectedRun} onRun={setExpectedRun}
         onAssess={assessFromDashboard}
         onManage={()=>changeScene('methods')}/></Suspense>}
-      {eco && <Suspense fallback={<p className="stage-message">正在准备生态评估工作区</p>}><AnalysisWorkspace compact={compact} tasks={ecologicalTasks}
+      {eco && <Suspense fallback={<p className="stage-message">正在加载生态评估工作区</p>}><AnalysisWorkspace compact={compact} tasks={ecologicalTasks}
         context={<>
           {returnToDashboard && <button type="button" onClick={()=>window.history.back()}>返回上级视图</button>}
           <label>范围<select aria-label="工作区分析范围" value={ecology.activeScope==='bbox'?'basin':ecology.activeScope} onChange={event=>{const value=event.target.value;ecology.setScope(value);if(value.startsWith('station:'))focusById(value.slice(8));else setSelected(null)}}>
@@ -606,7 +636,7 @@ export default function App() {
         }} onSave={()=>void saveCurrent()} onExport={kind=>void runExport(kind)} pending={exporting}
         canSave={Boolean(ecology.report)}
         mapControls={<><button type="button" aria-pressed={ecology.rseiLayer} onClick={()=>{if(!ecology.rseiYear)ecology.setRseiYear('2025');ecology.setRseiLayer(!ecology.rseiLayer)}}>RSEI · {ecology.rseiMask==='common'?'三期共同覆盖':'当期覆盖'}</button>
-          {ecology.rseiLayer && <span role="status">{ecology.rseiYear} 年 · {ecologicalLayer?.data ? '全流域有效面积 '+format(ecologicalLayer.data.coverageKm2)+' km²' : ecologicalLayer?.error ? '图层读取失败' : '读取图层中'}</span>}
+          {ecology.rseiLayer && <span role="status">{ecology.rseiYear} 年 · {ecologicalLayer?.data ? '全流域有效面积 '+format(ecologicalLayer.data.coverageKm2)+' km²' : ecologicalLayer?.error ? '图层补充中' : '读取图层中'}</span>}
           <label><input type="checkbox" checked={onlineImagery} onChange={event=>setOnlineImagery(event.target.checked)}/>在线增强</label>
           <button type="button" onClick={()=>{setEntire(!entire);if(!entire){setExpanded(true);setBorder(true)}}}>{entire?'研究窗口':'查看全流域'}</button>
           <details className="workspace-layers"><summary>图层</summary><div>{([['地形影像',relief,setRelief],['河网',rivers,setRivers],['子流域边界',border,setBorder],['扩展河网',expanded,setExpanded]] as const).map(([label,checked,control])=><label key={label}><input type="checkbox" checked={checked} onChange={event=>control(event.target.checked)}/>{label}</label>)}</div></details>
@@ -629,7 +659,7 @@ export default function App() {
           changeScene('ecology');setOpenStationEvidence(false);setWorkspaceView('chart')
         }}
         selectedTab={managementTab} onTab={setManagementTab} data={data ?? null} onNavigate={changeScene}/></Suspense>}
-      {!data && <div className="stage-message data-connection-message" role={response?.error?'alert':'status'}><b>{response?.error ? '未能读取研究资料' : '正在加载流域档案'}</b>{response?.error && <><p>{response.detail}</p><button type="button" onClick={()=>{setDataRetry(value=>value+1);live.refresh()}}>重新连接</button></>}</div>}
+      {!data && !recoveryOpen && <div className="stage-message data-connection-message" role="status"><b>{response?.error ? '离线快照待连接' : '正在加载流域档案'}</b>{response?.error && <><p>{response.detail}</p><button type="button" onClick={()=>{setDataRetry(value=>value+1);live.refresh()}}>重新连接</button></>}</div>}
     </div>
   </main>
   {AgentWindow ? <AgentWindow open={agentOpen} hidden={!agentOpen} modal={false} onElement={setAgentElement}

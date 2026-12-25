@@ -23,7 +23,8 @@
     "test:remote": "node tools/verify_remote.mjs && node tools/verify_field_data.mjs",
     "test:recovery": "node tools/verify_study_window.mjs && node tools/verify_recovery.mjs && node tools/verify_assessment_review.mjs && node tools/verify_claim_review.mjs && node tools/verify_natural_claims.mjs && node tools/verify_brief_improvements.mjs && node tools/verify_review_ledger.mjs && node tools/verify_meeting.mjs && node tools/verify_patrol.mjs",
     "test": "npm run test:recovery && node tools/verify_rain_study.mjs && npm run test:validation && npm run test:web && node tools/verify_first_batch.mjs && node tools/verify_learning_agent.mjs && node tools/verify_assistant_qa.mjs && node tools/verify_agent_tasks.mjs && node tools/verify_agent_analysis.mjs && node tools/verify_agent_forest.mjs && node tools/verify_evidence.mjs && node tools/verify_terrain_cache.mjs && node tools/verify_dashboard_charts.mjs && node tools/verify_dashboard.mjs && node tools/verify_monitoring.mjs && node tools/verify_live.mjs && node tools/verify_research.mjs && node tools/verify_view_query.mjs && node tools/verify_warning.mjs && node tools/verify_workflow.mjs && node tools/verify_basin_model.mjs",
-    "export:web": "tsc --noEmit && node scripts/export_web.mjs"
+    "export:web": "tsc --noEmit && node scripts/export_web.mjs",
+    "export:demo": "node scripts/build_offline_demo.mjs"
   },
   "dependencies": {
     "echarts": "^6.1.0",

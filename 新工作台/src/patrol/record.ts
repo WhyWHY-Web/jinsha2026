@@ -72,7 +72,7 @@ export function reviewNote(r:RecordState,today:string){
     ])
   return [
     ticket+'　石鼓南侧巡林预查意见单　|　内部草稿　'+today,
-    '拟对接玉龙县林长办，实际归属与接收待确认。未经授权不得外传。',
+    '供研究组内部复核留痕，实际归属与接收待确认。未经授权不得外传。',
     'A01　2021 年 3 月北侧亮带早于当年 11 月偏干。九格中五格首次达线、四格随访未定。',
     'B02　'+r.access+'　'+r.basis,
     'C03　观察记录',...points,

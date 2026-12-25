@@ -23,7 +23,7 @@ export default function StudyFooter({scopeName,stationCount,settings,page,active
   const picks=screen && showList?shortlist(screen,plan):null
   const comparable=screen?.valid.filter(row=>!showList || plan!=='low' || row.gap!==null).length
   const missing=page==='site' && active && !active.validPair?active.missing.join('、'):null
-  const issue=failed?'资料读取失败':year<=base?'请核对年份':stationCount===null || revision===undefined?'正在读取资料':
+  const issue=failed?'资料读取未完成':year<=base?'请核对年份':stationCount===null || revision===undefined?'正在读取资料':
     !screen?'年份无档案':stationCount===0?'范围内无站点':missing?'本站资料缺测':!comparable?'无可比站点':null
   return <footer className="study-status" aria-label="研究状态">
     <div className="study-status-context" aria-live="polite" aria-atomic="true">

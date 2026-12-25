@@ -6,7 +6,6 @@ import type {ResultCell} from '../server/recovery-types.ts'
 import {deltaLabel,dateLabel,type Context} from './recovery-data.ts'
 import RecoveryMap from './RecoveryMap'
 import {taskLabel,type LedgerState} from './ledger-state.ts'
-import {useTheme} from './theme'
 
 export function outcome(cx:Context,c:ResultCell){
   if(c.confirm!==null)return '第 '+c.confirm+' 期首次达线'
@@ -15,9 +14,8 @@ export function outcome(cx:Context,c:ResultCell){
   return '第 '+missing.join('、')+' 期缺测 · 未定'
 }
 function Compare({cx,cells}:{cx:Context;cells:ResultCell[]}){
-  const dark=useTheme()==='dark'
-  const palette=dark?['#32c79a','#b09ce8','#f2b646','#46b2d8']:['#186a58','#6e52a8','#b86a14','#216ca8']
-  const warnStroke=dark?'#f2b646':'#b86a14'
+  const palette=['#32c79a','#b09ce8','#f2b646','#46b2d8']
+  const warnStroke='#f2b646'
   const {info,frame,change}=cx
   const periods=info.frames.flatMap((f,i)=>f.step?[{...f,index:i}]:[])
   const values=cells.flatMap(c=>periods.map(p=>c.delta[p.index]??0))
@@ -38,7 +36,7 @@ function Compare({cx,cells}:{cx:Context;cells:ResultCell[]}){
           if(v===null)return null
           return <g key={f.i}>
             {i>0&&prev!==null&&<line x1={x(i-1)} y1={y(prev)} x2={x(i)} y2={y(v)}/>}
-            <circle cx={x(i)} cy={y(v)} r={c.confirm===f.step?6:3} fill={c.confirm===f.step?(dark?'#0c1216':'#ffffff'):palette[k]}>
+            <circle cx={x(i)} cy={y(v)} r={c.confirm===f.step?6:3} fill={c.confirm===f.step?'#0c1216':palette[k]}>
               <title>{c.id} · {dateLabel(f)} · {v}</title>
             </circle>
           </g>
@@ -58,8 +56,7 @@ function Compare({cx,cells}:{cx:Context;cells:ResultCell[]}){
   </div>
 }
 export default function MeetingEvidence({cx,batch,ledger,edit,mobileMap}:{mobileMap:boolean;cx:Context;batch:Context;ledger:LedgerState;edit:()=>void}){
-  const dark=useTheme()==='dark'
-  const palette=dark?['#32c79a','#b09ce8','#f2b646','#46b2d8']:['#186a58','#6e52a8','#b86a14','#216ca8']
+  const palette=['#32c79a','#b09ce8','#f2b646','#46b2d8']
   const {visible,selected:c,info,change,frame}=cx
   const extra=cx.view.compareCells??[]
   const compare=(ids:string[])=>change({compareCells:ids.length?ids:undefined})

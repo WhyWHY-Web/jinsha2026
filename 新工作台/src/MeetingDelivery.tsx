@@ -79,8 +79,10 @@ export default function Delivery({cx,state,update,locked,pending,resume,viewingF
     try{
       const {exportMeeting}=await import('./meeting-export')
       await exportMeeting(cx,version,zip,viewingFilter)
-      note('已生成 V'+version.revision+(version.issued?' 签发版':' 待审稿')+' · '+cx.visible.length+' 格。请核对文件及脱敏情况。')
-    }catch(e){note(e instanceof Error?e.message:'生成失败，请重试。')}
+      note(zip
+        ?'已生成 V'+version.revision+(version.issued?' 签发版':' 待审稿')+'交接包 · '+cx.visible.length+' 格。请核对文件及脱敏情况。'
+        :'已打开 V'+version.revision+' 打印简报预览，请在打印窗口选择「另存为 PDF」。')
+    }catch(e){note(e instanceof Error?e.message:'暂未完成导出，请重试。')}
     finally{wait(false)}
   }
   async function load(file:File){
@@ -124,19 +126,19 @@ export default function Delivery({cx,state,update,locked,pending,resume,viewingF
         const file=e.target.files?.[0];if(file)void load(file);e.target.value=''
       }}/></label>
     </div>
-    <small>交接包含整批简报、台账、17 列空模板、判据、复算数据、审稿与试用表。请先保存任务，导入时选择解压后的 meeting.json。</small>
+    <small>交接包含可打印四块会审简报 HTML、台账、17 列空模板、判据、复算数据、审稿与试用表。请先保存任务，导入时选择解压后的 meeting.json。</small>
     <details><summary>独立试用与接手工具</summary>
       <p><a href={import.meta.env.BASE_URL+'trial/'+recomputeFile} download>下载石鼓九格复算脚本</a>。用 Python 3.9+ 运行 <code>python recompute.py 交接包.zip</code>，按包内的质控标记和基线重算主例九格。</p>
-      <p>先用获准的原稿核实需求，再开展真实对照。工具含访谈和接手记录、6 人 18 轮排班、180 次逐句观察、30 句独立判据空表及 Python 复算。主比较为规则加 AI（C）对规则（B），另比纯人工（A）。没有取得的观察与账单留空。</p>
-      <p>这是一套待执行工具，不代表已经开展试用。开发诊断集与演示句不能当作正式盲测；交接包中的空表也不构成应用证明。</p>
+      <p>先用获准的原稿核实需求，再开展真实对照。工具含访谈和接手记录、6 人 18 轮排班、180 次逐句观察、30 句独立判据空表及 Python 复算。主比较为规则加智能建议（C）对规则（B），另比纯人工（A）。没有取得的观察与账单留空。</p>
+      <p>这是一套待执行工具，不代表已经开展试用。开发诊断集与演示句不能当作正式盲测；交接包中的空表仅作现场记录模板，不作为额外结论依据。</p>
       <button disabled={busy} onClick={async()=>{
         wait(true);note('')
         try{await (await import('./meeting-trial.ts')).downloadTrialKit();note('已生成空白执行工具，请先读手册。')}
-        catch(e){note(e instanceof Error?e.message:'试用工具生成失败。')}
+        catch(e){note(e instanceof Error?e.message:'试用工具暂未生成，请重试。')}
         finally{wait(false)}
       }}>下载真实试用空白工具</button>
     </details>
-    {!isPublicBuild() && <p><small>参赛材料同源核对、AI/AIGC 声明、成本局限与第三方资产脱敏台账见 <a href="?scene=methods&dataTab=compliance">数据管理 → 合规与赛项核对</a>。</small></p>}
+    {!isPublicBuild() && <p><small>参赛材料同源核对、智能工具说明、成本局限与第三方资产脱敏台账见 <a href="?scene=methods&dataTab=compliance">数据管理 → 合规与赛项核对</a>。</small></p>}
     <div className="mt-row">
       <button disabled={busy} onClick={async()=>{
         try{const old=await archives(cx.selection);list(old);note('已归档 '+old.length+' 份。')}

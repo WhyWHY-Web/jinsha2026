@@ -3,7 +3,7 @@
 .workspace-sheet .management-tabs button {background:transparent;border-color:transparent;color:var(--ui-ink);min-height:36px;padding:7px 9px}
 .management-tabs button span {padding:0 6px;border-radius:4px;background:var(--ui-active);font-size:13px}
 .management-summary {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:15px}
-.management-summary article {padding:14px 18px;background:var(--ui-paper);border:1px solid var(--ui-line);border-radius:12px;min-width:0;box-shadow:var(--ui-panel-highlight)}
+.management-summary article {padding:16px 18px;background:linear-gradient(180deg,rgba(20,27,34,0.94) 0%,rgba(13,18,24,0.96) 100%);border:1px solid rgba(232,240,244,0.10);border-radius:16px;min-width:0;box-shadow:inset 0 1px 0 rgba(255,255,255,0.055),0 10px 26px rgba(0,0,0,0.30)}
 .management-summary span {display:block;color:var(--ui-muted);font-size:14px}
 .management-summary strong {display:block;color:var(--ui-accent);font-size:24px;font-weight:600;line-height:1.4;margin:3px 0}
 .management-summary strong small {font-size:14px;color:var(--ui-muted);font-weight:400}
@@ -106,13 +106,15 @@
 
 .research-workspace-shell>.workspace-sheet{border-color:var(--ui-line);border-radius:14px;background:var(--ui-soft);padding:22px 26px;scrollbar-color:var(--ui-edge) transparent;box-shadow:var(--ui-panel-highlight)}
 /* Shared data and saved-result surfaces, scoped away from terrain controls. */
-.workspace-sheet :is(.sheet-card,.source-status-card,.saved-key-metrics article,.architecture-layer,.architecture-models article,.learning-scores article,.learning-plot){background:var(--ui-paper);border-color:var(--ui-line);border-radius:14px}
+.workspace-sheet :is(.sheet-card,.source-status-card,.saved-key-metrics article,.architecture-layer,.architecture-models article,.learning-scores article,.learning-plot){background:linear-gradient(180deg,rgba(20,27,34,0.94) 0%,rgba(13,18,24,0.96) 100%);border-color:rgba(232,240,244,0.10);border-radius:16px;box-shadow:inset 0 1px 0 rgba(255,255,255,0.055),0 10px 26px rgba(0,0,0,0.30)}
 .workspace-sheet :is(h3,h4,.architecture-apps b,.learning-plot figcaption){color:var(--ui-ink)}
 .workspace-sheet :is(.architecture-models p,.sheet-card p,.sheet-card dt,.source-status-card p,.source-status-card dt,.research-table small,.saved-run-list small,.saved-key-metrics span,.saved-key-metrics small,.algorithm-heading p,.algorithm-model-card>header,.architecture-layer>header span,.architecture-models small,.architecture-apps span,.architecture-apps small,.architecture-sources small,.learning-controls label,.learning-scores span,.learning-scores small,.learning-plot small,.process-parameters label,.process-parameters small){color:var(--ui-muted)}
 .workspace-sheet :is(a,summary,.eyebrow,.saved-key-metrics strong,.architecture-arrow,.architecture-core>svg,.architecture-outcome,.architecture-layer>header,.algorithm-badge,.learning-scores strong,.learning-run-meta){color:var(--ui-accent)}
 .workspace-sheet :is(.sheet-card dl>div,.source-status-card dl>div,.research-table td,.saved-metric-details,.process-results,.learning-empty,.algorithm-badge){border-color:var(--ui-line)}
-.workspace-sheet .research-table th,.workspace-sheet .formula,.workspace-sheet .ecology-architecture{background:var(--ui-soft);color:var(--ui-ink);border-color:var(--ui-line)}
-.workspace-sheet .research-table tbody tr:hover{background:var(--ui-soft)}
+.workspace-sheet .research-table thead th,.workspace-sheet .formula,.workspace-sheet .ecology-architecture{background:rgba(19,26,33,0.90);backdrop-filter:blur(8px);color:var(--ui-ink);border-color:var(--ui-line)}
+.workspace-sheet .research-table tbody th{background:transparent;backdrop-filter:none;font-weight:550;color:var(--ui-ink)}
+.workspace-sheet .research-table tbody tr{transition:background-color 140ms ease}
+.workspace-sheet .research-table tbody tr:hover{background:rgba(46,196,151,0.055)}
 .workspace-sheet :is(button,.button-label,.architecture-sources>div):where(:not(.map-surface *,.map-tools *,.map-pin)){background:var(--ui-paper);color:var(--ui-accent);border-color:var(--ui-edge)}
 .workspace-sheet :is(button,.button-label):where(:not(.map-surface *,.map-tools *,.map-pin)):hover,.workspace-sheet button[aria-pressed=true],.workspace-sheet .architecture-models .architecture-core{background:var(--ui-active);border-color:var(--ui-accent-edge);color:var(--ui-accent)}
 .workspace-sheet :is(input,select,textarea):not([type=range],[type=checkbox],[type=radio]){background:var(--ui-paper);color:var(--ui-ink);border-color:var(--ui-edge)}
@@ -168,3 +170,36 @@
 .workspace-sheet .forest-sources{margin:15px 0}
 .forest-sources .research-table{margin:12px 0}
 .forest-sources a{color:var(--ui-accent);text-decoration:underline;text-underline-offset:3px}
+
+/* Split rule regression (40) and LLM eval (30) cards */
+.eval-split-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:16px 0;align-items:start}
+.eval-split-grid>.sheet-card{margin:0;display:flex;flex-direction:column;gap:12px}
+.ai-eval-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:4px 0 8px}
+.ai-eval-kpis>div{background:rgba(10,14,18,0.72);border:1px solid rgba(232,240,244,0.09);border-radius:10px;padding:12px 13px;display:grid;gap:4px;align-content:start;box-shadow:inset 0 1px 0 rgba(255,255,255,0.04)}
+.ai-eval-kpis span{font-size:12px;color:var(--ui-muted)}
+.ai-eval-kpis strong{font-size:24px;color:var(--ui-accent);font-variant-numeric:tabular-nums;line-height:1.2}
+.ai-eval-kpis small{font-size:12px;color:var(--ui-muted);line-height:1.4}
+.eval-tag{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:rgba(46,196,151,0.12);color:var(--ui-accent);border:1px solid rgba(46,196,151,0.30);white-space:nowrap}
+.eval-subtitle{margin:0;font-size:13px;color:var(--ui-muted)}
+.eval-failure-list{display:grid;gap:9px;margin-top:4px}
+.eval-failure-list h4{margin:0;font-size:14px;color:var(--ui-ink)}
+.eval-failure-item{padding:11px 13px;border:1px solid rgba(232,179,73,0.28);border-radius:10px;background:linear-gradient(180deg,rgba(232,179,73,0.085) 0%,rgba(232,179,73,0.045) 100%);display:grid;gap:4px;font-size:13px}
+.eval-failure-item strong{color:var(--ui-alert)}
+.eval-failure-item p{margin:0;color:var(--ui-ink);line-height:1.55}
+.eval-failure-item small{color:var(--ui-muted);line-height:1.5}
+@media(max-width:1100px){.eval-split-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Preset archive badges & 3-person trial slots */
+.preset-badge{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:rgba(46,196,151,0.12);color:var(--ui-accent);border:1px solid rgba(46,196,151,0.30);margin-right:8px}
+.preset-chip{display:inline-block;margin-top:2px;font-size:11px;color:var(--ui-accent)}
+.preset-meta-line{font-size:14px;color:var(--ui-ink);margin:6px 0}
+.preset-replacement-note{padding:10px 14px;border:1px solid rgba(46,196,151,0.26);background:rgba(22,48,45,0.52);border-radius:10px;font-size:13px;color:var(--ui-ink)}
+.trial-records-card{margin-top:16px}
+.trial-slot-editor{margin:14px 0;padding:14px 16px;border:1px solid var(--ui-line);border-radius:8px;background:var(--ui-soft)}
+.trial-slot-editor h4{margin:0 0 10px;font-size:15px}
+.trial-record-form select{padding:6px 8px;border:1px solid var(--ui-edge);border-radius:6px;background:var(--ui-paper);color:var(--ui-ink);font:inherit}
+.trial-span-2{grid-column:1/-1}
+.trial-row-actions{display:flex;gap:6px;align-items:center}
+.trial-form-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.trial-form-actions .button-label{position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--ui-edge);border-radius:7px;cursor:pointer}
+.trial-form-actions .button-label input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer}

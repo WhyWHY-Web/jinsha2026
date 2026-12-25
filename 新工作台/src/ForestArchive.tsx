@@ -1,9 +1,12 @@
+import {useEffect,useState} from 'react'
+import {Play} from 'lucide-react'
 import type {Catalog} from '../server/recovery-types.ts'
 import {windowLabel} from '../server/study-window.ts'
 import {briefStatusNames as statusNames} from '../server/brief-facts.ts'
 import {filterLabel,stageNote,useRecovery} from './recovery-data'
 import {newStudy,writeStudyView,type StudyView} from './recovery-view'
-import type {SavedRecovery} from './saved-runs'
+import {canReplace,readBatch,storeBatch} from './meeting-storage.ts'
+import {presetArchiveMeta,presetArchives,type PresetArchiveEntry,type SavedRecovery} from './saved-runs'
 import {downloadText} from './assessment-export'
 
 function link(view:StudyView){
@@ -35,11 +38,40 @@ export function ForestSources(){
 export function SavedForest({run}:{run:SavedRecovery}){
   const {info,totals,selection,view}=run.packet
   const {value:catalog,error,retry}=useRecovery<Catalog>('/api/recovery/catalog')
+  const [preset,setPreset]=useState<PresetArchiveEntry|undefined>(()=>presetArchiveMeta(run.id))
+  const [replaying,setReplaying]=useState(false)
+  useEffect(()=>{
+    let active=true
+    presetArchives().then(list=>{if(active)setPreset(list.find(e=>e.run.id===run.id))}).catch(()=>{})
+    return ()=>{active=false}
+  },[run.id])
   const area=catalog?.areas.find(a=>a.area===info.spec.area)
   const same=area?.version===info.spec.version&&catalog?.algorithm===info.algorithm
   const replay=area?.choices.find(c=>Object.entries(info.spec).every(([k,v])=>k==='version'||c.spec[k as keyof typeof info.spec]===v))
-  const trial=link({...view,page:'report',runId:same?info.runId:replay?.runId})
+  const targetRunId=same?info.runId:(replay?.runId??info.runId)
+  const trial=link({...view,page:'report',runId:targetRunId})
+  const meetingTrial=link({...newStudy(),page:'meeting',layer:'progress',filter:{status:'drop'},runId:targetRunId})
+  async function replayInMeeting(){
+    setReplaying(true)
+    try{
+      if(preset?.meetingSeed){
+        const batchKey=targetRunId+'?status=drop'
+        const existing=await readBatch(batchKey).catch(()=>undefined)
+        if(!existing||(!existing.state.issued&&canReplace(existing.state,preset.meetingSeed))){
+          await storeBatch(batchKey,existing?.token,preset.meetingSeed).catch(()=>{})
+        }
+      }
+    }finally{
+      setReplaying(false)
+      window.location.search=meetingTrial
+    }
+  }
   return <>
+    <p className="preset-meta-line">
+      <span>范围：{info.name}</span> · <span>期次：{info.event.start} → {info.event.end}</span>
+      {preset&&<> · <span>裁决留痕：{preset.adjudicationLabel}</span></>}
+    </p>
+    {preset?.replacementSlot&&<p className="preset-replacement-note">初始第 2 条占位 · 完成 3 位真人试用并保存新分析后，可点下方「移除本地副本」删除本占位并替换为新归档。</p>}
     <p>{filterLabel(view.filter)} · {totals.rain} 个雨量格 · {totals.soils} 个土点</p>
     <div className="saved-key-metrics">{([['纳入',totals.included],['可判',totals.judged],['持续下降',totals.declined],['确认回升',totals.confirmed]] as const)
       .map(([k,n])=><div key={k}><span>{k}</span><strong>{n} 格</strong></div>)}</div>
@@ -51,8 +83,9 @@ export function SavedForest({run}:{run:SavedRecovery}){
     {catalog?<p>{same?'数据与算法均匹配。':'这是旧版试验。原始快照保留，按当前数据重放会产生新的运行号。'}</p>:
       error?<p role="alert">无法核对当前版本。<button onClick={retry}>重试</button></p>:<p>正在核对试验版本…</p>}
     <div className="research-actions">
-      <button onClick={()=>downloadText('林格复算-'+info.runId+'.json',JSON.stringify(run.packet,null,2),'application/json')}>原始复算包 JSON</button>
-      {same||replay?<button onClick={()=>{window.location.search=trial}}>{same?'打开原试验':'按新版数据重放'}</button>:
+      <button type="button" className="desk-primary" disabled={replaying} onClick={()=>void replayInMeeting()}><Play size={15}/> {replaying?'正在打开会审…':'一键回放'}</button>
+      <button type="button" onClick={()=>downloadText('林格复算-'+info.runId+'.json',JSON.stringify(run.packet,null,2),'application/json')}>原始复算包 JSON</button>
+      {same||replay?<button type="button" onClick={()=>{window.location.search=trial}}>{same?'查看研究报告':'按新版数据重放'}</button>:
         catalog&&<span>当前数据未提供相同判据和事件。</span>}
     </div>
   </>

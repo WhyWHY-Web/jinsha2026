@@ -50,7 +50,7 @@ export function ExportActions({cx}:{cx:Context}){
     finally{wait(false)}
   }
   return <div className="rg-export"><button onClick={()=>download(name+'.csv',exportCells(cx),'text/csv')} disabled={!cx.visible.length}>
-    <Download/>林格 CSV</button><button disabled={busy} onClick={()=>void packet()}>{busy?'准备中…':'复算包 JSON'}</button>
+    <Download/>林格 CSV</button><button disabled={busy} onClick={()=>void packet()}>{busy?'导出中…':'复算包 JSON'}</button>
     {cx.view.page==='report'&&<button disabled={busy} onClick={()=>void packet(true)}>保存到成果中心</button>}
     {notice&&<span role="status">{notice}</span>}</div>
 }

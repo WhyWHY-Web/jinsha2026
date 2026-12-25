@@ -54,7 +54,7 @@ export function SoilProfile({ selection, onChange }: {
       <label>深度 <select value={depth} aria-label="土壤深度" onChange={event=>onChange({...selection,depth:event.target.value as SoilDepth})}>
         {depths.map(value=><option value={value} key={value}>{value.replace('-', '–').replace('cm', ' cm')}</option>)}
       </select></label>
-      <span role="status">{failedBasin===basin ? '剖面统计暂不可用' : profile
+      <span role="status">{failedBasin===basin ? '剖面统计补充中' : profile
         ? units.format(profile.samples)+' 个有效网格 · '+coverageFormat.format(profile.coverage)+' 覆盖'
         : '正在读取土壤剖面'}</span>
     </div>

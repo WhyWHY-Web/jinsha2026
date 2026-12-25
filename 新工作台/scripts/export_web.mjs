@@ -10,7 +10,7 @@ import {projectedFlood,sourceProjection} from './project_release.mjs'
 import {auditRelease} from './release_audit.mjs'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cp, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { stripTypeScriptTypes } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -234,6 +234,7 @@ await browserModule('agent',[
   ['./agent-study.ts','./agent-study.js'],['./ecology.ts','./ecology.js'],['./scientific.ts','./scientific.js'],['./workflow.ts','./snapshot-io.js'],['./agent-knowledge.ts','./agent-knowledge.js'],
   [/process\.env\.JINSHA_AGENT_MODEL\s*\?\?\s*"[^"]+"/g,'"off"'],
 ])
+await rm(join(output,'sw.js'),{force:true})
 await save(join(output,'.nojekyll'),'')
 const sourceFiles=['package.json','package-lock.json','scripts/export_web.mjs','scripts/project_release.mjs','server/archives.ts','server/evidence.ts','server/ecology.ts','server/assessment-integrity.ts','server/agent.ts','server/agent-analysis.ts','server/agent-cloud.ts','server/agent-knowledge.ts','server/agent-sources.ts','server/forecast-model.ts',
   'server/workflow-core.ts','server/field-core.ts','server/observation-csv.ts','server/climate-review-core.ts','server/climate-review-types.ts',
@@ -246,7 +247,11 @@ sourceFiles.push('scripts/release_audit.mjs','scripts/site_cache.mjs','server/op
 sourceFiles.push('server/agent-forest.ts')
 sourceFiles.push('server/brief-facts.ts','server/ai-evidence.ts','server/ai-request.ts','server/claim-analysis.ts','server/trial-tools.ts',
   'worker/index.ts','worker/wrangler.toml','src/patrol/Patrol.tsx','src/patrol/study.ts','src/patrol/observations.json',
+  'public/sw.js','src/data/station-snapshot-fallback.json',
   ...(await readdir(join(workbench,'public','trial'))).map(file=>'public/trial/'+file))
+for(const font of ['public/fonts/NotoSansSC-Regular.woff2','public/fonts/NotoSansSC-Bold.woff2']){
+  if((await exists(join(workbench,font)))?.isFile())sourceFiles.push(font)
+}
 const sourceHashes=Object.fromEntries(await Promise.all(sourceFiles.map(async file=>[file,createHash('sha256').update(await readFile(join(workbench,file))).digest('hex')])))
 const commit=spawnSync('git',['rev-parse','HEAD'],{cwd:workbench,encoding:'utf8'})
 const recovery=await exportRecovery(data,saveJson,commit.status===0?commit.stdout.trim():null)

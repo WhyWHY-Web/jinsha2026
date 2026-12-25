@@ -44,7 +44,7 @@ function save(key:string,value:unknown) {try{if(value===null)localStorage.remove
 async function query(input:Record<string,unknown>,signal:AbortSignal):Promise<AgentReply> {
   const response=await fetch('/api/ecology/agent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input),signal})
   const result=await response.json().catch(()=>{throw new Error('研究服务未返回有效资料，请检查连接后重试。')})
-  if(!response.ok)throw new Error(result.error ?? '研究工具暂不可用')
+  if(!response.ok)throw new Error(result.error ?? '研究工具补充中')
   return result
 }
 function TaskSteps({task}:{task:AgentTask}) {
@@ -360,7 +360,7 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
     <div className="agent-conditions">
       <details className="eco-details"><summary>{currentTitle}</summary>
         {report&&<p className="agent-condition-detail">{report.index} · {report.scope} · 数据 {report.context.version} · {report.algorithm}</p>}
-        {publicMode&&<div className="agent-condition-detail">石鼓南侧默认会审 · {cache?.count??0} 格原始资料 · 缓存 {cache?.version??'未准备'}
+        {publicMode&&<div className="agent-condition-detail">石鼓南侧默认会审 · {cache?.count??0} 格原始资料 · 缓存 {cache?.version??'待缓存'}
           {cache?.time&&' · '+new Date(cache.time).toLocaleString()}
           {cache?.error&&<p>{cache.error}</p>}
           {!!cache?.missing?.length&&<p>缺少 {cache.missing.length} 项 · {cache.missing.slice(0,12).join('、')}</p>}

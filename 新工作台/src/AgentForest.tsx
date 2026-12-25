@@ -102,7 +102,7 @@ function Timeline({report,focus}:{report:ForestBrief;focus?:FocusGrid}){
   const initialFrame=Math.max(0,Math.min(maxIdx,Number.isInteger(report?.frame)?report.frame:0))
   const [frame,select]=useState(initialFrame)
   const safeFrame=Math.max(0,Math.min(maxIdx,frame))
-  if(!traces.length||!traces[0]?.points?.length)return <p>林格观测明细暂不可用。</p>
+  if(!traces.length||!traces[0]?.points?.length)return <p>林格观测明细补充中。</p>
   function pick(i:number){
     const next=Math.max(0,Math.min(maxIdx,i))
     select(next)

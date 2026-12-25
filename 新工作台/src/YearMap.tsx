@@ -5,7 +5,6 @@ import type {YearMetric} from '../server/year-types.ts'
 import {cached,fit,loadNetwork,north,type View,type Bounds,type Layers} from './study-network'
 import {drawAnchors,stationSymbols} from './station-symbols'
 import {annualLabels,metricAlert,reading,scaleFor,type Mode,type YearRow} from './year-series'
-import {useTheme} from './theme'
 
 type Props={
   map?:MapConfig;year:number;before:number|null;rows:YearRow[];active:string;metric:YearMetric;mode:Mode
@@ -22,8 +21,8 @@ const distance=(scale:number,lat:number)=>{
   return {km,width:km/kmPerPx}
 }
 
-function glyphInk(hex:string,dark:boolean){
-  if(!/^#[0-9a-f]{6}$/i.test(hex))return dark?'#ecf4f2':'#172326'
+function glyphInk(hex:string){
+  if(!/^#[0-9a-f]{6}$/i.test(hex))return '#ecf4f2'
   const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16)
   const luma=(0.299*r+0.587*g+0.114*b)/255
   return luma>0.58?'#0c1614':'#f7fbfa'
@@ -65,7 +64,7 @@ export default function YearMap(props:Props){
     <div className="yr-views" data-pair={pair&&!compact}>
       {pair&&(!compact||prior)&&<MapPanel {...shared} year={before} rows={comparison} reference showTools={compact}/>}
       {(!pair||!compact||!prior)&&<MapPanel {...shared}/>}
-      {failed?<button className="yr-retry" onClick={()=>fail(false)}>边界读取失败，重新加载</button>:
+      {failed?<button className="yr-retry" onClick={()=>fail(false)}>边界补充中，点击重试</button>:
         !layers?<span className="yr-retry" role="status">正在读取河网与边界…</span>:null}
     </div>
     <div className="yr-key">
@@ -80,8 +79,6 @@ export default function YearMap(props:Props){
 function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,camera,set,layers,reference=false,showTools=true,wide}:Props&{
   camera:Camera;set:(v:Camera)=>void;layers?:Layers;reference?:boolean;showTools?:boolean
 }){
-  const theme=useTheme()
-  const dark=theme==='dark'
   const ref=useRef<HTMLCanvasElement>(null)
   const [size,resize]=useState({w:1,h:1})
   const [missingRelief,setMissing]=useState(false)
@@ -146,18 +143,18 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
     ctx.translate(w/2-x*scale,h/2+y*scale)
     ctx.scale(scale,scale)
     ctx.lineCap='round';ctx.lineJoin='round'
-    const basinFill=dark?'rgba(46,196,151,.10)':'rgba(20,108,86,.07)'
-    const unsupportedFill=dark?'rgba(110,136,142,.15)':'rgba(180,192,188,.32)'
-    const areaStroke=dark?'rgba(146,186,186,.26)':'rgba(90,115,112,.38)'
-    const selectedBasinColor=dark?'#e8b349':'#b86a14'
-    const streamColor=dark?'rgba(70,188,224,.36)':'rgba(37,127,161,.40)'
-    const riverColor=dark?'#46bce0':'#257fa1'
+    const basinFill='rgba(46,196,151,.10)'
+    const unsupportedFill='rgba(110,136,142,.15)'
+    const areaStroke='rgba(146,186,186,.26)'
+    const selectedBasinColor='#e8b349'
+    const streamColor='rgba(70,188,224,.36)'
+    const riverColor='#46bce0'
     if(layers){
       const stroke=(path:Path2D,color:string,weight:number)=>{
         ctx.lineWidth=weight/scale;ctx.strokeStyle=color;ctx.stroke(path)
       }
       ctx.save()
-      ctx.shadowColor=dark?'rgba(46,196,151,0.16)':'rgba(20,108,86,0.09)'
+      ctx.shadowColor='rgba(46,196,151,0.16)'
       ctx.shadowBlur=14
       ctx.fillStyle=basinFill
       ctx.fill(layers.basin,'evenodd')
@@ -174,13 +171,13 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
         if(area)stroke(area,selectedBasinColor,1.75)
       }
       stroke(layers.streams,streamColor,.9)
-      stroke(layers.river,dark?'rgba(70,188,224,0.20)':'rgba(37,127,161,0.16)',5.5)
+      stroke(layers.river,'rgba(70,188,224,0.20)',5.5)
       stroke(layers.river,riverColor,2.3)
     }
     ctx.restore()
     drawAnchors(ctx,markers,7.5,{
-      stroke:dark?'rgba(166,198,196,.72)':'#6c8280',
-      dot:dark?'#9ed6cc':'#172326'
+      stroke:'rgba(166,198,196,.72)',
+      dot:'#9ed6cc'
     })
     const blocked:Rect[]=[
       {x:0,y:0,w:w<500?112:182,h:w<500?68:78},{x:w-56,y:0,w:56,h:265},
@@ -215,7 +212,7 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
       if(Math.abs(ly+rh/2-p.cy)>15||Math.abs(lx+rw/2-p.cx)>rw/2+16||current){
         ctx.beginPath();ctx.moveTo(p.cx,p.cy)
         ctx.lineTo(Math.max(lx,Math.min(lx+rw,p.cx)),Math.max(ly,Math.min(ly+rh,p.cy)))
-        ctx.strokeStyle=p.chosen?selectedBasinColor:p.lit?(dark?'#32c79a':'#186a58'):(dark?'rgba(158,196,192,.48)':'rgba(108,130,128,.55)')
+        ctx.strokeStyle=p.chosen?selectedBasinColor:p.lit?'#32c79a':'rgba(158,196,192,.48)'
         ctx.lineWidth=p.chosen?1.5:0.9;ctx.stroke()
       }
       labels.push({rect,text,point:p,font:ctx.font})
@@ -224,17 +221,17 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
     for(const {rect:{x,y,w,h},point,text,font} of labels){
       ctx.font=font
       if(point.chosen||point.lit){
-        ctx.fillStyle=point.chosen?(dark?'#292112':'#fef3dc'):(dark?'#14352d':'#e7f3ef')
+        ctx.fillStyle=point.chosen?'#292112':'#14352d'
         ctx.beginPath();ctx.roundRect(x,y,w,h,6);ctx.fill()
-        ctx.strokeStyle=point.chosen?selectedBasinColor:(dark?'#32c79a':'#186a58')
+        ctx.strokeStyle=point.chosen?selectedBasinColor:'#32c79a'
         ctx.lineWidth=point.chosen?1.5:1.2;ctx.stroke()
-        ctx.fillStyle=point.chosen?(dark?'#ffe8b6':'#5e3107'):(dark?'#d7f7ed':'#135547')
+        ctx.fillStyle=point.chosen?'#ffe8b6':'#d7f7ed'
         ctx.fillText(text,x+w/2,y+h/2)
       }else{
         ctx.lineJoin='round';ctx.lineWidth=4
-        ctx.strokeStyle=dark?'rgba(9,17,23,0.92)':'rgba(255,255,255,0.94)'
+        ctx.strokeStyle='rgba(9,17,23,0.92)'
         ctx.strokeText(text,x+w/2,y+h/2)
-        ctx.fillStyle=dark?'#dfecea':'#172326'
+        ctx.fillStyle='#dfecea'
         ctx.fillText(text,x+w/2,y+h/2)
       }
     }
@@ -243,17 +240,17 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
       ctx.save();ctx.translate(cx,cy)
       const r=chosen||lit?13.5:(w<480?9.4:10.8)
       if(chosen||lit){
-        ctx.lineWidth=2.6;ctx.strokeStyle=chosen?selectedBasinColor:(dark?'#32c79a':'#186a58')
+        ctx.lineWidth=2.6;ctx.strokeStyle=chosen?selectedBasinColor:'#32c79a'
         ctx.beginPath();ctx.arc(0,0,r+5.5,0,Math.PI*2);ctx.stroke()
       }
       ctx.save()
-      ctx.shadowColor=dark?'rgba(0,0,0,0.42)':'rgba(16,26,30,0.18)'
+      ctx.shadowColor='rgba(0,0,0,0.42)'
       ctx.shadowBlur=6
       ctx.shadowOffsetY=2
       ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill()
       ctx.restore()
-      ctx.strokeStyle=chosen?'#ffffff':(dark?'#080d12':'#ffffff');ctx.lineWidth=chosen?2.6:2;ctx.stroke()
-      ctx.fillStyle=glyphInk(fill,dark);ctx.font='700 '+(chosen||lit?'15':'13.5')+'px "Segoe UI",sans-serif'
+      ctx.strokeStyle=chosen?'#ffffff':'#080d12';ctx.lineWidth=chosen?2.6:2;ctx.stroke()
+      ctx.fillStyle=glyphInk(fill);ctx.font='700 '+(chosen||lit?'15':'13.5')+'px "Segoe UI",sans-serif'
       if(value===null)ctx.fillText('×',0,-.5)
       else if(changed)ctx.fillText(value===0?'=':value>0?'+':'−',0,-.5)
       if(metricAlert(row,metric)){
@@ -263,7 +260,7 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
       ctx.restore()
     }
     hitBoxes.current=labels.map(l=>({...l.rect,id:l.point.row.id}))
-  },[rows,active,highlight,metric,mode,w,h,x,y,scale,layers,theme])
+  },[rows,active,highlight,metric,mode,w,h,x,y,scale,layers])
   const hitBoxes=useRef<(Rect&{id:string})[]>([])
   function nearest(e:PointerEvent<HTMLCanvasElement>){
     const r=e.currentTarget.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top

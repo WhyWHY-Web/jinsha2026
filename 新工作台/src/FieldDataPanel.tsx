@@ -26,7 +26,7 @@ export function FieldDataPanel({map,stations=[]}:{map?:MapConfig;stations?:Stati
   const audit=preview?[
     {id:'valid',label:'有数值',count:preview.records.filter(row=>row.value!==null).length},
     {id:'missing',label:'缺测',count:preview.records.filter(row=>row.value===null).length},
-    {id:'errors',label:'格式或坐标错误',count:preview.errors.filter(row=>!row.message.startsWith('同一源记录')).length},
+    {id:'errors',label:'格式或坐标待核',count:preview.errors.filter(row=>!row.message.startsWith('同一源记录')).length},
     {id:'conflict',label:'记录冲突',count:preview.errors.filter(row=>row.message.startsWith('同一源记录')).length},
   ]:[]
   const shownErrors=preview?.errors.filter(row=>filter==='all' || (filter==='conflict')===row.message.startsWith('同一源记录') && ['errors','conflict'].includes(filter))
@@ -35,7 +35,7 @@ export function FieldDataPanel({map,stations=[]}:{map?:MapConfig;stations?:Stati
     :focused?.lon!=null && focused.lat!=null?{lon:focused.lon,lat:focused.lat}:null
   useEffect(()=>{
     const controller=new AbortController()
-    fetch('/api/field-data',{signal:controller.signal}).then(response=>{if(!response.ok)throw new Error('现场资料目录暂不可用');return response.json()}).then(value=>setBatches(value.imports)).catch(error=>{if(!controller.signal.aborted)setError(error.message)})
+    fetch('/api/field-data',{signal:controller.signal}).then(response=>{if(!response.ok)throw new Error('现场资料目录补充中');return response.json()}).then(value=>setBatches(value.imports)).catch(error=>{if(!controller.signal.aborted)setError(error.message)})
     return ()=>controller.abort()
   },[version])
   async function file(input?:File) {
@@ -68,7 +68,7 @@ export function FieldDataPanel({map,stations=[]}:{map?:MapConfig;stations?:Stati
       <button type="button" aria-expanded={manualOpen} onClick={()=>setManualOpen(!manualOpen)}>手动添加一条记录</button><label className="button-label"><Upload size={16}/>读取真实 CSV<input aria-label="读取现场资料 CSV" type="file" accept=".csv,text/csv" onChange={event=>{void file(event.target.files?.[0]);event.target.value=''}}/></label><button type="button" disabled={!csv || busy} onClick={()=>void send(false)}>预览导入</button></div>
     {manualOpen && <form className="manual-field-form" onSubmit={event=>void previewManual(event)}><fieldset disabled={busy}><legend>指定点位或区域 · 原值与来源完整保留</legend><label>空间支持<select value={manual.kind} onChange={event=>updateManual({kind:event.target.value})}><option value="sensor">点位 / 传感器记录</option><option value="uav">区域 / 无人机统计</option></select></label><label>参考项目站（可选）<select defaultValue="" onChange={event=>{const station=stations.find(row=>row.id===event.target.value);if(station)updateManual({name:station.name,lon:String(station.lon),lat:String(station.lat)})}}><option value="">手动填写位置</option>{stations.map(station=><option key={station.id} value={station.id}>{station.name}</option>)}</select></label><label>记录号<input required maxLength={100} value={manual.recordId} onChange={event=>updateManual({recordId:event.target.value})}/></label><label>对象名称<input required maxLength={80} value={manual.name} onChange={event=>updateManual({name:event.target.value})}/></label><label>观测时间（带时区 ISO）<input required placeholder="2025-12-01T10:00:00+08:00" value={manual.observedAt} onChange={event=>updateManual({observedAt:event.target.value})}/></label>{manual.kind==='sensor'?<><label>经度 °E<input type="number" min={-180} max={180} step="any" required value={manual.lon} onChange={event=>updateManual({lon:event.target.value})}/></label><label>纬度 °N<input type="number" min={-85} max={85} step="any" required value={manual.lat} onChange={event=>updateManual({lat:event.target.value})}/></label></>:<label>区域范围（西,南,东,北）<input required placeholder="99,27,100,28" value={manual.bounds} onChange={event=>updateManual({bounds:event.target.value})}/></label>}<label>变量<select value={manual.variable} onChange={event=>updateManual({variable:event.target.value})}>{Object.entries(variables).map(([id,row])=><option key={id} value={id}>{row.label} · {row.unit}</option>)}</select></label><label>数值（{variables[manual.variable].unit}，缺测留空）<input type="number" step="any" value={manual.value} onChange={event=>updateManual({value:event.target.value})}/></label><label>真实资料来源<input required minLength={2} maxLength={250} value={manual.source} onChange={event=>updateManual({source:event.target.value})}/></label><button type="submit">校验并预览这条记录</button></fieldset></form>}
     <p className="management-footnote">kind=sensor 使用 lon、lat；kind=uav 使用 west、south、east、north。observed_at 使用带时区 ISO 时间；缺测 value 留空。支持气温、降水、土壤湿度、水位、NDVI 和树冠高度。每批最多 200 行 / 12 KB。</p>
-    {error && <p className="research-error" role="alert">{error}</p>}
+    {error && <p className="research-notice" role="status">{error}</p>}
     {preview && <div className="field-preview">
       <p>可新增 {preview.records.length} 条 · 已有重复 {preview.duplicates} 条</p>
       <div className="field-audit" role="group" aria-label="导入校验筛选">

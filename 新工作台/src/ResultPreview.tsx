@@ -144,7 +144,7 @@ export function SavedAssessment({selected,runs}:{selected:Extract<SavedRun,{kind
           </select></label>
           {against?.kind==='assessment' && (againstVerified
             ?<RunComparison key={against.id} current={selected.report} earlier={against.report}/>
-            :<p role="status">{againstVerified===false?'对照成果完整性校验失败，无法计算差值。':'正在校验对照成果…'}</p>)}
+            :<p role="status">{againstVerified===false?'对照成果完整性核验未通过，无法计算差值。':'正在校验对照成果…'}</p>)}
         </details>}
     </div>
   </>

@@ -79,7 +79,7 @@ export function FloodLeft({ replay,selectedId,onSelectStation }: PanelProps) {
         <ProcessChart event={event} stationId={station.id} index={replay.index} threshold={station.threshold} onSelect={replay.selectFrame}/>
         <div className="flood-chart-key"><span><i/> 模拟流量</span><span><i/> P95 · {formatFlow(station.threshold)} m³/s</span></div>
       </> : <div className="flood-state" role="status">{replay.failed ? <>
-        历史流量档案读取失败 <button type="button" onClick={replay.retry}>重试</button>
+        历史流量档案补充中 <button type="button" onClick={replay.retry}>重试</button>
       </> : '正在读取历史流量档案…'}</div>}
     </section>
     {archive && <section className="hud flood-panel">

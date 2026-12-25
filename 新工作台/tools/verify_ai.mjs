@@ -3,8 +3,10 @@ import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 import worker from '../worker/index.ts'
 import {createRecoveryStore} from '../server/recovery-store.ts'
-import {answerVersion,extractVersion,reviewVersion,services,validFinding,timeoutMs,workerTimeoutMs} from '../server/ai-evidence.ts'
-import {checkClaims,initialClaims,sentenceEvidence,validClaims,canIssue,reviewedText} from '../src/claim-review.ts'
+import {answerVersion,extractVersion,grounded,reviewVersion,services,validFinding,timeoutMs,workerTimeoutMs} from '../server/ai-evidence.ts'
+import {checkClaims,initialClaims,sentenceEvidence,validClaims,canIssue,reviewedText,demoDraft} from '../src/claim-review.ts'
+import {countSentences,dedupeConsecutiveClauses,postProcessRewrite,splitClausesByPeriod} from '../src/ai-rewrite.ts'
+import {extractClaims,reviewSentence,reviewTimeoutMs,warmupBriefExample} from '../src/ai-client.ts'
 
 const store=await createRecoveryStore(fileURLToPath(new URL('../data/',import.meta.url)))
 const {info,cells}=store.run('14bd85748b407ac0b91c13b462f01f43')
@@ -103,7 +105,11 @@ try{
     assert.equal(sent.url,'https://open.bigmodel.cn/api/paas/v4/chat/completions')
     const {task,model,...data}=input
     assert.deepEqual(JSON.parse(sent.body.messages[1].content),data)
-    assert.ok(sent.body.max_tokens<=600)
+    assert.equal(sent.body.temperature,0.1)
+    assert.equal(sent.body.max_tokens,input.task==='review-sentence'?350:600)
+    if(input.task==='review-sentence'){
+      assert.match(sent.body.messages[0].content,/按输入句序号逐句改写.*120%.*删去重复表述/)
+    }
     assert.deepEqual(await response.json(),{model,promptVersion:input.sentence?reviewVersion:answerVersion,result:output})
   }
   const attempts=[]
@@ -139,4 +145,78 @@ state.rows[0].finding={...finding,rewrite:'已经完全恢复。'}
 assert.ok(!canIssue(cx,state))
 state.rows[0].ai={...ai,evidenceIds:['fake']}
 assert.ok(!validClaims(cx,state))
-console.log('证据与数字校验、三句请求、代理边界、助手、超时、人工裁决与签发回归通过（模拟上游）。')
+// M2: rewrite post-processing, grounding reconciliation, 9.5s deadline, 502 retry and joint sessionStorage cache
+assert.deepEqual(splitClausesByPeriod('5 格首次达线。5 格首次达线。'),['5 格首次达线','5 格首次达线'])
+assert.equal(dedupeConsecutiveClauses('5 格首次达线。5 格首次达线。'),'5 格首次达线。')
+assert.equal(countSentences('5 格首次达线，4 格随访缺测未定；历史观测仅显示同期变化。'),1)
+assert.equal(countSentences('5 格首次达线。4 格随访缺测未定。'),2)
+assert.equal(postProcessRewrite('五处已经完全恢复，四处仍在退化','5 格首次达线，4 格随访缺测未定。'),'5 格首次达线，4 格随访缺测未定。')
+assert.equal(postProcessRewrite('五处已经完全恢复，四处仍在退化','5 格首次达线。5 格首次达线。'),'5 格首次达线。')
+assert.equal(postProcessRewrite('五处已经完全恢复，四处仍在退化','5 格首次达线。4 格随访缺测未定。'),null)
+assert.equal(postProcessRewrite('五处已经完全恢复，四处仍在退化','5 格首次达线，4 格随访缺测未定，当前试验未提供独立因果对照。'),null)
+
+const demoRows=checkClaims(cx,demoDraft)
+const demoEv=sentenceEvidence(cx,demoRows)
+assert.ok(grounded('9 格持续降绿，5 格首次达线，4 格缺测未定；历史观测仅显示同期变化。',demoEv))
+assert.ok(postProcessRewrite(demoDraft,'9 格持续降绿，5 格首次达线，4 格缺测未定；历史观测仅显示同期变化。')!==null)
+assert.equal(reviewTimeoutMs,9500)
+
+const storeMap=new Map()
+globalThis.sessionStorage={
+  getItem:k=>storeMap.get(k)??null,
+  setItem:(k,v)=>storeMap.set(k,String(v)),
+  removeItem:k=>storeMap.delete(k),
+  clear:()=>storeMap.clear(),
+  key:i=>[...storeMap.keys()][i]??null,
+  get length(){return storeMap.size}
+}
+globalThis.__JINSHA_TEST_AI_URL__='https://worker.example/'
+const origFetch=globalThis.fetch
+try{
+  let networkCalls=0
+  let failOnce=true
+  globalThis.fetch=async(_,options)=>{
+    networkCalls++
+    const req=JSON.parse(options.body)
+    if(req.task==='extract-claims'){
+      return Response.json({model:req.model,promptVersion:extractVersion,result:{claims:[
+        {quote:'五处已经完全恢复',scope:'declined_batch',cells:[],count:5,claim:'complete_recovery',negated:false,period:null}
+      ]},usage:{tokens:111}})
+    }
+    if(req.task==='review-sentence'){
+      if(failOnce&&req.sentence===demoDraft){
+        failOnce=false
+        return new Response(null,{status:502})
+      }
+      const res=req.sentence===demoDraft
+        ?{type:'越权结论',evidenceIds:['summary','limits'],rewrite:'5 格首次达线，4 格随访缺测未定；历史观测仅显示同期变化。',confidence:0.9}
+        :{type:'越权结论',evidenceIds:['summary'],rewrite:'5 格首次达线。4 格随访缺测未定。',confidence:0.9}
+      return Response.json({model:req.model,promptVersion:reviewVersion,result:res,usage:{tokens:222}})
+    }
+    throw new Error('unexpected task '+req.task)
+  }
+  await warmupBriefExample(demoDraft,demoEv,info.runId)
+  assert.equal(networkCalls,3,'预热应包含 1 次 extract + 1 次 502 后单次重试 review')
+  // Repeat checks of same text must trigger 0 network requests
+  const extCached=await extractClaims(demoDraft,new AbortController().signal,info.runId)
+  const revCached=await reviewSentence(demoDraft,demoEv,new AbortController().signal,info.runId)
+  assert.equal(networkCalls,3,'同文重复核查必须 0 次网络请求')
+  assert.ok(extCached&&extCached.claims.length===1)
+  assert.equal(revCached.finding?.rewrite,'5 格首次达线，4 格随访缺测未定；历史观测仅显示同期变化。')
+  // Rewrite with sentence count mismatch is discarded cleanly without breaking validClaims
+  const badLenSentence='五处已经完全恢复，四处仍在退化'
+  const badRev=await reviewSentence(badLenSentence,cases[0].evidence,new AbortController().signal,info.runId)
+  assert.equal(badRev.finding,undefined)
+  assert.deepEqual(badRev.ai.evidenceIds,[])
+  assert.equal(networkCalls,4)
+  // Second check on discarded sentence also hits cache (0 network requests)
+  const badRev2=await reviewSentence(badLenSentence,cases[0].evidence,new AbortController().signal,info.runId)
+  assert.equal(badRev2.finding,undefined)
+  assert.equal(networkCalls,4)
+}finally{
+  globalThis.fetch=origFetch
+  delete globalThis.__JINSHA_TEST_AI_URL__
+  delete globalThis.sessionStorage
+}
+
+console.log('证据与数字校验、三句请求、代理边界、助手、超时、502退避、缓存预热、后处理、人工裁决与签发回归通过（模拟上游）。')

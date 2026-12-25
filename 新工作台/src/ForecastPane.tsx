@@ -31,7 +31,7 @@ export function ForecastPane({side,ecology,stations,reply,error,day,scoped,analy
   const span=Math.max(.01,high-low)
   if(side==='summary')return <div className="workspace-summary forecast-summary">
     <b>{scopeName} · 未来气象驱动 · {scoped.length} 个研究格点</b>
-    {error && <p role="alert">预报读取失败，请重新读取批次，或在数据管理检查采集状态。</p>}
+    {error && <p role="status">预报补充中，请重新读取批次，或在数据管理检查采集状态。</p>}
     {!usable ? <p role="status">暂无有效预报。批次已过期或资料未就绪，停止计算。<button type="button" onClick={onLatest}>读取最新批次</button></p>:<>
       {!fresh && <p className="research-notice" role="status">当前批次仍在预报有效期内，但抓取时间超过 12 小时。以下内容只读展示，更新批次后才能保存或导出正式证据。</p>}
       {period && <div className="workspace-metrics forecast-period-kpis"><div><span>{day || '全部剩余时段'} · 降水</span><strong>{fmt(period.precipitation)}</strong><small>mm · 有效 {period.precipitationCount}/{period.hours}h</small></div><div><span>参考蒸散 ET₀</span><strong>{fmt(period.et0)}</strong><small>mm · 有效 {period.et0Count}/{period.hours}h</small></div><div><span>累计 P−ET₀</span><strong>{fmt(period.balance)}</strong><small>mm · 气象供需差值</small></div><div><span>最高气温</span><strong>{fmt(period.maxTemperature)}</strong><small>°C · 有效 {period.temperatureCount}/{period.instantCount} 个采样</small></div></div>}
@@ -53,9 +53,9 @@ export function ForecastPane({side,ecology,stations,reply,error,day,scoped,analy
       </select></label>
       <button type="button" onClick={onLatest}><RefreshCw size={14}/>{locked?'解除锁定，跟随最新':'重新检查最新批次'}</button>
       {!locked && <button type="button" disabled={!usable} onClick={onLock}>锁定当前批次</button>}
-      {error && <p className="research-error" role="alert">预报服务读取失败，可到数据与方法检查采集状态。</p>}
+      {error && <p className="research-notice" role="status">预报服务补充中，可到数据与方法检查采集状态。</p>}
       {!snapshot && <p className="research-notice" role="status">暂无有效预测资料。首次采集可能需要约一分钟；断网时请检查网络并在数据与方法重试。</p>}
-      {snapshot && !usable && <p className="research-error" role="alert">该批次已过期，停止展示未来压力。仍可导出原始快照作复核，请获取新的有效批次。</p>}
+      {snapshot && !usable && <p className="research-notice" role="status">该批次已过期，停止展示未来压力。仍可导出原始快照作复核，请获取新的有效批次。</p>}
       {snapshot && <dl><div><dt>抓取时间</dt><dd>{dateTime(snapshot.retrievedAt)}</dd></div>
         <div><dt>源起报时间</dt><dd>源接口未提供</dd></div><div><dt>有效期</dt><dd>{dateTime(snapshot.validFrom)} 至 {dateTime(snapshot.validTo)}</dd></div>
         <div><dt>当前来源 / 本批次</dt><dd>{reply.sourceStatus ? freshnessNames[reply.sourceStatus.state] : '离线快照'} · {fresh?'可保存':'只读回看'}</dd></div></dl>}
@@ -68,7 +68,7 @@ export function ForecastPane({side,ecology,stations,reply,error,day,scoped,analy
           const value=row[chart],count=chart==='maxTemperature'?row.temperatureCount+' 个采样':row.hours+' 小时'
           return <button key={row.date} type="button" aria-pressed={day===row.date} aria-label={'选择 '+row.date+'，'+chartNames[chart]+' '+fmt(value)+' '+chartUnit+'，'+count} onClick={()=>onDay(day===row.date?'':row.date)}><b>{fmt(value)}</b><span className="forecast-bar-plot"><i className="forecast-bar-zero" style={{bottom:-low/span*100+'%'}}/>{value!==null && <i className={'forecast-bar-value'+(value<0?' negative':'')} style={{height:Math.abs(value)/span*100+'%',bottom:(value>=0?-low:value-low)/span*100+'%'}}/>}{value===null && <em>缺测</em>}</span><small>{row.date.slice(5)}</small><small>{count}</small></button>
         })}</div>
-        {day && !chosen && <p className="research-error" role="alert">所选日期不在本批次的剩余有效时段内，请选择下方日期。未自动替换成其他日期。</p>}
+        {day && !chosen && <p className="research-notice" role="status">所选日期不在本批次的剩余有效时段内，请选择下方日期。未自动替换成其他日期。</p>}
         <div className="forecast-selection-control"><button type="button" aria-pressed={!day} onClick={()=>onDay('')}>查看全部剩余时段</button><span>{day?'已选择 '+day:'图表显示全部剩余有效日期'} · 点击图柱查看当天，再次点击取消。</span></div>
         {chosen && <><h3>{station.name} · {chosen.date}</h3><dl>
           <div><dt>最高气温（{chosen.temperatureCount}/{chosen.instantCount} 个采样）</dt><dd>{fmt(chosen.maxTemperature)} °C</dd></div><div><dt>降水 / 参考蒸散 ET₀</dt><dd>{fmt(chosen.precipitation)} / {fmt(chosen.et0)} mm</dd></div>

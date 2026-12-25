@@ -1,6 +1,19 @@
 import {Component,type ReactNode} from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import { installStationFallback } from './station-fallback'
+
+installStationFallback()
+
+if (
+  document.documentElement.dataset.jinshaMode !== 'public' &&
+  'serviceWorker' in navigator &&
+  window.isSecureContext
+) {
+  navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(() => {
+    /* Offline shell cache is optional. */
+  })
+}
 
 // A missing chunk after a release or interrupted download must not leave a
 // blank screen. Keep the current link and let the user choose when to reload.

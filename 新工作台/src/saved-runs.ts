@@ -3,6 +3,7 @@ import type {StudyView} from './recovery-view.ts'
 import type { AssessmentReport, RseiPair } from './ecology-types'
 import type { ForecastSnapshot } from '../server/live-types'
 import type { ForecastAnalysis } from '../server/forecast-model'
+import type { MeetingState } from './meeting-storage.ts'
 import { assessmentDigest } from '../server/assessment-integrity.ts'
 import { inSavedWindow } from '../server/evidence.ts'
 import { windowLabel } from '../server/study-window.ts'
@@ -20,12 +21,46 @@ type SavedForecast=SavedBase & {kind:'forecast';snapshot:ForecastSnapshot;select
 type SavedRsei=SavedBase & {kind:'rsei';pair:RseiPair;areaId:string;sensors:{start:string;end:string}}
 export type SavedRun=(SavedBase & {kind:'assessment';report:AssessmentReport}) |
   SavedForecast | SavedRsei | SavedRecovery
+
+export type PresetArchiveEntry={
+  run:SavedRecovery
+  presetBadge:'示例记录，可删除'
+  replacementSlot?:boolean
+  adjudicationLabel:string
+  meetingSeed:MeetingState
+}
+
 export function recoveryEvidence(packet:RecoveryPacket):SavedRecovery{
   const {name,event,spec}=packet.info
   return {schema:'jinsha-evidence-v1',kind:'recovery',id:packet.digest,packet,viewUrl:packet.source,savedAt:new Date().toISOString(),
     title:name+' · '+event.start+' 至 '+event.end+' · '+spec.index+' · '+packet.totals.included+' 格'}
 }
 const key='jinsha-evidence-v1'
+const dismissedKey='jinsha-dismissed-presets-v1'
+let presetCache:PresetArchiveEntry[]|null=null
+
+export async function presetArchives():Promise<PresetArchiveEntry[]>{
+  if(presetCache)return presetCache
+  const mod=await import('./data/preset-archives.json',{with:{type:'json'}})
+  presetCache=(mod.default??mod) as unknown as PresetArchiveEntry[]
+  return presetCache
+}
+export function presetArchiveMeta(id:string):PresetArchiveEntry|undefined{
+  return presetCache?.find(entry=>entry.run.id===id)
+}
+function dismissedPresetIds():string[]{
+  try{
+    const raw=localStorage.getItem(dismissedKey)
+    if(!raw)return []
+    const parsed=JSON.parse(raw)
+    return Array.isArray(parsed)&&parsed.every(item=>typeof item==='string')?parsed:[]
+  }catch{return []}
+}
+function dismissPreset(id:string){
+  const current=dismissedPresetIds()
+  if(current.includes(id))return
+  try{localStorage.setItem(dismissedKey,JSON.stringify([...current,id]))}catch{/* ignore storage limits */}
+}
 export function assessmentEvidenceUrl(report:AssessmentReport,viewUrl:string) {
   const url=new URL(viewUrl),p=report.run.parameters
   for(const [key,value] of Object.entries({scene:'ecology',scope:p.scope,year:p.year===null?'baseline':String(p.year),
@@ -79,22 +114,28 @@ function browserRuns():SavedRun[] {
 const staticMode=()=>document.documentElement.dataset.jinshaMode==='public'
 async function writeEvidence(body:{action:'save';run:SavedRun}|{action:'remove';id:string}) {
   const response=await fetch('/api/evidence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-  if(!response.ok)throw new Error((await response.json().catch(()=>null))?.error ?? '本机成果写入失败，请重试。')
+  if(!response.ok)throw new Error((await response.json().catch(()=>null))?.error ?? '本机成果写入未成功，请重试。')
+}
+async function mergePresets(base:SavedRun[]):Promise<SavedRun[]>{
+  const dismissed=new Set(dismissedPresetIds())
+  const existing=new Set(base.map(r=>r.id))
+  const presets=(await presetArchives()).filter(entry=>!dismissed.has(entry.run.id)&&!existing.has(entry.run.id)&&inSavedWindow(entry.run)).map(entry=>entry.run)
+  return [...base,...presets].sort((a,b)=>b.savedAt.localeCompare(a.savedAt))
 }
 export async function savedRuns():Promise<SavedRun[]> {
-  if(staticMode())return browserRuns().filter(inSavedWindow)
+  if(staticMode())return mergePresets(browserRuns().filter(inSavedWindow))
   const response=await fetch('/api/evidence',{cache:'no-store'})
-  if(!response.ok)throw new Error('本机成果读取失败，请重试。')
+  if(!response.ok)throw new Error('本机成果读取未成功，请重试。')
   const runs=(await response.json() as SavedRun[]).filter(inSavedWindow)
   let previous:SavedRun[]
-  try {previous=browserRuns()} catch {return runs}
+  try {previous=browserRuns()} catch {return mergePresets(runs)}
   for(const run of previous) {
     if(!inSavedWindow(run)||runs.some(item=>item.id===run.id))continue
     try {await writeEvidence({action:'save',run});runs.push(run)} catch { /* Retain the browser copy if migration fails. */ }
   }
   const pending=previous.filter(run=>!inSavedWindow(run)||!runs.some(item=>item.id===run.id))
   try {if(previous.length)localStorage.setItem(key,JSON.stringify(pending))} catch { /* The original copies remain available. */ }
-  return [...runs,...pending.filter(inSavedWindow)].sort((a,b)=>b.savedAt.localeCompare(a.savedAt))
+  return mergePresets([...runs,...pending.filter(inSavedWindow)])
 }
 export async function saveRun(run:SavedRun) {
   if(!inSavedWindow(run))throw new Error('只能保存 '+windowLabel+' 年内的研究成果。')
@@ -106,6 +147,8 @@ export async function saveRun(run:SavedRun) {
   catch {throw new Error('浏览器存储空间不足，请先下载证据 JSON 备份。')}
 }
 export async function removeRun(id:string) {
+  const presets=await presetArchives().catch(()=>[])
+  if(presets.some(entry=>entry.run.id===id))dismissPreset(id)
   if(!staticMode())await writeEvidence({action:'remove',id})
   let rows:SavedRun[]
   try {rows=browserRuns()} catch(error) {if(staticMode())throw error;return}

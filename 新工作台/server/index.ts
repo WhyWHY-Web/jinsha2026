@@ -256,7 +256,9 @@ function reply(
   response.end(request.method === "HEAD" ? undefined : body);
 }
 
-async function sendFile(request: IncomingMessage, response: ServerResponse, path: string, cacheSeconds = 0) {
+async function sendFile(
+  request: IncomingMessage, response: ServerResponse, path: string, cacheSeconds = 0, contentType?: string,
+) {
   const entry = await stat(path).catch(() => null);
   if (!entry?.isFile()) return false;
   const modified = entry.mtime.toUTCString();
@@ -268,7 +270,7 @@ async function sendFile(request: IncomingMessage, response: ServerResponse, path
     return true;
   }
   response.writeHead(200, {
-    "Content-Type": contentTypes[extname(path)] || "application/octet-stream",
+    "Content-Type": contentType || contentTypes[extname(path)] || "application/octet-stream",
     "Content-Length": entry.size,
   });
   if (request.method === "HEAD") response.end();
@@ -856,6 +858,14 @@ createServer(async (request, response) => {
       return;
     }
     if (path === "/" && await sendFile(request, response, join(frontDist, "index.html"))) return;
+    if (path === "/sw.js" && (
+      await sendFile(request, response, join(frontDist, "sw.js"), 0, "application/javascript; charset=utf-8") ||
+      await sendFile(request, response, join(workbenchRoot, "public", "sw.js"), 0, "application/javascript; charset=utf-8")
+    )) return;
+    if (/^\/fonts\/[a-zA-Z0-9_.-]+\.woff2$/.test(path) && (
+      await sendFile(request, response, resolve(frontDist, "." + path), 3600) ||
+      await sendFile(request, response, resolve(workbenchRoot, "public", "." + path), 3600)
+    )) return;
     if (path === "/RELEASE.json" && await sendFile(request,response,join(frontDist,'RELEASE.json'))) return;
     if (/^\/assets\/[a-zA-Z0-9_.-]+$/.test(path) && await sendFile(request, response, resolve(frontDist, "." + path), 3600)) return;
     if (path === "/") {

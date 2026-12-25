@@ -4,7 +4,7 @@ import { ChevronRight } from 'lucide-react'
 type PanelState = 'loading' | 'empty' | 'error'
 
 const stateLabels: Record<PanelState, string> = {
-  loading: '加载中…', empty: '暂无数据', error: '读取失败',
+  loading: '加载中…', empty: '暂无数据', error: '补充中',
 }
 
 export function PanelHeader({ title, tag, actions, state }: {

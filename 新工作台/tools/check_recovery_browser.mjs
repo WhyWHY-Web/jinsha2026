@@ -72,7 +72,11 @@ export async function checkRecovery(browser,origin,output,{snapshot=false,isolat
     let id,info
     await step('森林会审双页与证据交互',async()=>{
       await use(selectedQuery)
-      await page.locator('.claim-review').waitFor()
+      await page.locator('.mt-landing, .claim-review').first().waitFor()
+      if(await page.locator('.mt-landing').isVisible()){
+        await page.locator('.mt-landing-actions button[type="submit"]').click()
+        await page.locator('.claim-review').waitFor()
+      }
       await ready('runId')
       id=new URL(page.url()).searchParams.get('runId')
       report.runId=id

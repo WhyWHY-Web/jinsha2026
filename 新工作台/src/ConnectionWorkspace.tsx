@@ -19,7 +19,7 @@ export function ConnectionWorkspace({onLocate,dashboard}:{onLocate:(id:string,re
   useEffect(()=>{
     if(dashboard)return
     const controller=new AbortController()
-    fetch('/api/dashboard',{signal:controller.signal}).then(response=>{if(!response.ok)throw new Error('站点台账暂不可用');return response.json()}).then(setData).catch(error=>{if(!controller.signal.aborted)setError(error.message)})
+    fetch('/api/dashboard',{signal:controller.signal}).then(response=>{if(!response.ok)throw new Error('站点台账补充中');return response.json()}).then(setData).catch(error=>{if(!controller.signal.aborted)setError(error.message)})
     return ()=>controller.abort()
   },[dashboard])
   useEffect(()=>{
@@ -29,7 +29,7 @@ export function ConnectionWorkspace({onLocate,dashboard}:{onLocate:(id:string,re
       let delay=30_000
       try {
         const response=await fetch('/api/remote-sensing',{signal:controller.signal,cache:'no-store'})
-        if(!response.ok)throw new Error('遥感处理服务暂不可用')
+        if(!response.ok)throw new Error('遥感处理服务补充中')
         const value=await response.json() as RemoteStatus
         if(!controller.signal.aborted){setState(value);setSourceError('')}
         if(value.jobs.some(job=>job.status==='queued' || job.status==='running'))delay=3000
@@ -60,7 +60,7 @@ export function ConnectionWorkspace({onLocate,dashboard}:{onLocate:(id:string,re
   async function automatic(area:RemoteArea) {
     try {
       const response=await fetch('/api/remote-sensing/areas/'+area.id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({automatic:!area.automatic})})
-      const value=await response.json();if(!response.ok)throw new Error(value.error ?? '更新设置失败');setVersion(v=>v+1)
+      const value=await response.json();if(!response.ok)throw new Error(value.error ?? '未能更新设置');setVersion(v=>v+1)
     }catch(error){setError((error as Error).message)}
   }
   function exportAoi() {
@@ -76,9 +76,9 @@ export function ConnectionWorkspace({onLocate,dashboard}:{onLocate:(id:string,re
     {readOnly?<p className="research-notice">公开版浏览随发布固定的真实成果。新增 AOI 处理与自动更新可在本机服务运行。</p>:<div className="connection-form"><label>项目站<select aria-label="遥感项目站" value={stationId} onChange={event=>setStationId(event.target.value)}>{data?.stations.map(station=><option value={station.id} key={station.id}>{station.name}</option>)}</select></label>
       <label>自定义范围（可选）<input aria-label="遥感范围坐标" placeholder="西经度,南纬度,东经度,北纬度" value={bounds} onChange={event=>setBounds(event.target.value)}/></label>
       <button type="button" disabled={busy || !data || !state?.processor.available} onClick={()=>void submit()}><RefreshCw size={16}/>{busy?'正在提交':'检索并计算 NDVI'}</button><button type="button" onClick={exportAoi}><Download size={16}/>导出 AOI</button></div>}
-    <p className="management-footnote">单任务最多 0.3° × 0.3°，处理网格 20 m。选站默认生成约 10 km 的周边矩形，均值按有效像元计算。低覆盖或失败时保留最后可用影像。</p>
+    <p className="management-footnote">单任务最多 0.3° × 0.3°，处理网格 20 m。选站默认生成约 10 km 的周边矩形，均值按有效像元计算。低覆盖或异常时保留最后已就绪影像。</p>
     {state && !state.processor.available && <p className="research-notice" role="status">{state.processor.detail}</p>}
-    {(error || sourceError) && <p className="research-error" role="alert">{error || sourceError}</p>}
+    {(error || sourceError) && <p className="research-notice" role="status">{error || sourceError}</p>}
     {Boolean(state?.areas.length) && <label className="source-filter">检索 AOI <input value={areaSearch} onChange={event=>setAreaSearch(event.target.value)} placeholder="区域、站点或任务范围"/></label>}
     <div className="remote-area-tabs">{state?.areas.filter(area=>[area.name,area.bbox.join(',')].some(text=>text.toLowerCase().includes(areaSearch.trim().toLowerCase()))).map(item=><button type="button" key={item.id} data-area-id={item.id} title={'范围 '+item.bbox.map(value=>value.toFixed(5)).join('，')} aria-pressed={item.id===area?.id} onClick={()=>{setSelectedId(item.id);setFocusedJob('')}}>{item.name} · {item.result?.quality==='valid'?'有可核查成果':'待处理 / 覆盖不足'}</button>)}</div>
     {area && !readOnly && <p className="remote-schedule">{area.automatic && automaticEnabled?'自动检查已开启':'自动检查已关闭'} · 最近检查 {dateTime(check?.at ?? area.lastCheckedAt)} · 下次检查 {area.automatic && automaticEnabled?dateTime(area.nextCheckAt):'未安排'} <button type="button" onClick={()=>void automatic(area)}>{area.automatic?'暂停此区域':'开启此区域自动检查'}</button></p>}
@@ -94,11 +94,11 @@ export function ConnectionWorkspace({onLocate,dashboard}:{onLocate:(id:string,re
     {!readOnly && <section className="remote-jobs"><h4>遥感任务时间轴 · {visibleJobs.length} 次</h4>
       {job ? <>
         <label className="source-filter">检查记录 <select aria-label="遥感任务记录" value={job.id} onChange={event=>setFocusedJob(event.target.value)}>
-          {visibleJobs.map(item=><option key={item.id} value={item.id}>{dateTime(item.createdAt)} · {item.name} · {{queued:'排队中',running:'处理中',succeeded:'处理完成',failed:'失败'}[item.status]}</option>)}
+          {visibleJobs.map(item=><option key={item.id} value={item.id}>{dateTime(item.createdAt)} · {item.name} · {{queued:'排队中',running:'处理中',succeeded:'已就绪',failed:'未完成'}[item.status]}</option>)}
         </select></label>
         <ol className="task-timeline">{(job.events?.length?job.events:[{at:job.createdAt,stage:'创建任务'},{at:job.updatedAt,stage:job.stage}]).map((event,index)=>
           <li key={event.at+'-'+index}><time>{dateTime(event.at)}</time><b>{event.stage}</b></li>)}</ol>
-        {job.error && <p className="research-error" role="alert">{job.error}</p>}
+        {job.error && <p className="research-notice" role="status">{job.error}</p>}
         {job.result && <div className="remote-coverage">
           <p>本次有效面积 {fmt(job.result.statistics.validAreaKm2,2)} / {fmt(job.result.statistics.aoiAreaKm2,2)} km² · 有效覆盖 {fmt(job.result.statistics.coverage*100,1)}% · 发布阈值 5%</p>
           <meter min={0} max={100} low={5} optimum={100} value={job.result.statistics.coverage*100} aria-label="遥感任务有效覆盖率"/>
