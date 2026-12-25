@@ -40,9 +40,13 @@
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
+  contain: strict;
   transform: translate3d(var(--px, 0px), var(--py, 0px), 0);
   transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
+}
+
+.research-workbench:has(.maplibregl-canvas) > .observatory-topo {
+  display: none;
 }
 
 .observatory-topo::before {

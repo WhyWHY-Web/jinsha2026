@@ -111,7 +111,7 @@ try {
     await page.getByRole('button',{name:'进入'+name+'近景',exact:true}).click()
     await page.waitForFunction(()=>Number(document.querySelector('.terrain')?.dataset.zoom)>=12.9)
     await page.waitForFunction(()=>document.querySelector('.map-source-note')?.textContent.includes('随包 Mapzen / SRTM 高程'))
-    await page.screenshot({path:join(output,id+'-nearby.png')})
+    await page.screenshot({path:join(output,id+'-nearby.png'),animations:'disabled',timeout:45000})
     report.nearby.push({id,firstViewMs,zoom:await page.locator('.terrain').getAttribute('data-zoom'),externalNetwork:'blocked'})
     console.log(`Rendered ${name} first view in ${firstViewMs} ms and packaged elevation at z13 with external network blocked.`)
   }
