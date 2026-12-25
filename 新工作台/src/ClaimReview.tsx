@@ -337,7 +337,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
         {piiHint(draft)&&<small role="alert" className="claim-issue">{piiHint(draft)}</small>}
         {hasRuling?<><small>本版已有人工意见。要修改原文，请先归档这版并另起修订。</small>
           <button type="button" onClick={()=>void revise()} disabled={revisionLocked||pending||dirty||revising}>归档并另起审稿修订</button></>:
-          <><small>每次最多 600 字。编辑原文后须重新核查。本地规则 0 Token 断网可用{aiConfigured?'；联网智能核查首字 3 秒超时静默回退本地规则。':'。'}</small>
+          <><small>每次最多 600 字。编辑原文后须重新核查。本地规则 0 Token 断网可用{aiConfigured?'；联网智能核查超时自动静默回退本地规则。':'。'}</small>
           {cx.visible.length>0&&(()=>{
             const confirmedCount=cx.visible.filter(cell=>cell.confirm!==null).length
             const unknownCount=cx.visible.filter(cell=>cell.status==='unknown').length
