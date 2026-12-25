@@ -5,7 +5,7 @@ import {csvField} from './assessment-export.ts'
 import {changeColors,metricColor} from './chart-palette.ts'
 
 export type Mode=NonNullable<StudyView['trendMode']>
-export const modes={previous:'同比',level:'年度值',difference:'定基差',pair:'双图'}
+export const modes={previous:'较上年',level:'当年值',difference:'对比基年',pair:'双年对比'}
 export const annualLabels={
   ndvi:{name:'植被绿度',short:'NDVI',unit:'',digits:4,color:metricColor.ndvi,source:'MODIS 年度 NDVI · 站点缓冲区，非森林小格结果'},
   precip:{name:'年降水量',short:'降水',unit:'mm',digits:1,color:metricColor.precip,source:'NASA POWER 年度档案 · 站点对应的再分析值'},

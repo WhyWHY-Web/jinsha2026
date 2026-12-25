@@ -168,20 +168,21 @@ export default function Meeting({cx,navigation,onUnsaved,pendingClaimDraft,onCon
         </div>
       </div>
       <dl className="mt-stats">
-        <div><dt>林格（约 463 m 森林小格）</dt><dd>{total.judged}<small> / {total.included}</small></dd></div>
-        <div><dt>持续下降批（≤ −0.03）</dt><dd>{t.included}</dd></div>
-        <div><dt>首达线（≥ −0.02 连续两期）</dt><dd>{t.confirmed}<small> / {t.included}</small></dd></div>
-        <div><dt>随访缺测未定</dt><dd>{t.statuses.unknown}</dd></div>
+        <div title="事件期间拥有足够有效观测的 463 m 森林小格数"><dt>可判林格</dt><dd>{total.judged}<small> / {total.included}</small></dd></div>
+        <div title="事件期间 NDVI 同季偏差连续两期 ≤ −0.03"><dt>持续下降批</dt><dd>{t.included}</dd></div>
+        <div title="随访期间连续两期偏差 ≥ −0.02 首次回到参考线附近"><dt>首次达线</dt><dd>{t.confirmed}<small> / {t.included}</small></dd></div>
+        <div title="随访期因云雪质量掩膜缺测暂无法判定"><dt>缺测未定</dt><dd>{t.statuses.unknown}</dd></div>
       </dl>
       {navigation}
     </header>
     {t.included>0&&<div className="mt-summary">
       <div className="mt-summary-intro">
-        <strong>旱后森林恢复了吗？贴一句话→核查你的简报有没有说过头</strong>
-        <p>主例：{info.name} 持续下降批 {t.included} 个森林小格（约 463 m），其中 {outcomeText(batch.visible)}。站点缓冲区 ≠ 森林小格，结论不可互推。</p>
-        <small>{catalog.mode==='snapshot'?(offlineReady?'已就绪 · 离线可用':'联网中……'):'已就绪 · 离线可用'}</small>
+        <strong>{panel==='claims'?'三步核查生态简报：① 粘贴或点选示例句 → ② 点击「逐句核查」比对证据 → ③ 查看判定与改写建议':'贴一句话，对照森林小格绿度证据核查有没有说过头'}</strong>
+        <p>{info.name} 持续下降批共 {t.included} 个森林小格（约 463 m），其中 {outcomeText(batch.visible)}。</p>
       </div>
-      <form className="mt-quick-check" onSubmit={e=>{
+      {panel==='claims'?<div className="mt-quick-actions">
+        <button type="button" onClick={()=>selectStage('evidence')}><Layers size={15}/> 查看林格地图</button>
+      </div>:<form className="mt-quick-check" onSubmit={e=>{
         e.preventDefault()
         const text=quickDraft.trim()||'5格已经完全恢复，4格仍在退化。'
         setQuickPending({id:Date.now(),text})
@@ -194,7 +195,7 @@ export default function Meeting({cx,navigation,onUnsaved,pendingClaimDraft,onCon
           <button type="submit" className="rg-primary">立即核查</button>
           <button type="button" onClick={()=>{setQuickDraft('5格已经完全恢复，4格仍在退化。')}}>填入示例句</button>
         </div>
-      </form>
+      </form>}
     </div>}
     {t.included>0&&<div className="mt-toolbar">
       <nav className="mt-stages" aria-label="会审环节">

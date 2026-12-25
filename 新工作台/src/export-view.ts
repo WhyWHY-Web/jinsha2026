@@ -1,5 +1,6 @@
 import type { AssessmentReport } from './ecology-types'
 import { assessmentMeans } from './assessment-export'
+import { isDarkTheme } from './theme'
 export type ExportRow = [string,string,string]
 export type ExportView = {
   element:HTMLElement; topic:string; station:string; year:number | string; metric:string;
@@ -19,7 +20,7 @@ function download(blob:Blob, filename:string) {
 
 async function screenshot(element:HTMLElement) {
   const {default:html2canvas} = await import('html2canvas')
-  return html2canvas(element,{backgroundColor:'#f5f6f4',useCORS:true,scale:Math.min(2,window.devicePixelRatio || 1),logging:false,
+  return html2canvas(element,{backgroundColor:isDarkTheme()?'#0c1216':'#f5f6f4',useCORS:true,scale:Math.min(2,window.devicePixelRatio || 1),logging:false,
     onclone:document=>{
       const style = document.createElement('style')
       // html2canvas cannot parse CSS relative colors used by the map pin glow and can paint collapsed <details> bodies overlapping.

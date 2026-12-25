@@ -241,7 +241,7 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
   const navigation=<nav aria-label="森林研究导航" className="rg-nav">
       <details ref={destination} onKeyDown={e=>{if(e.key==='Escape'){destination.current!.open=false;destination.current?.querySelector('summary')?.focus()}}}
         onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false}}>
-        <summary aria-label={years?'生态研究':'研究工具'}><Trees/>{years?'生态研究':<><span className="mt-menu-prefix">研究</span>工具</>}<ChevronDown/></summary>
+        <summary aria-label="更多研究工具" title="切换至历年地图、站点分布或方法与导出"><Trees/><span>更多工具</span><ChevronDown/></summary>
         <div>
           <button data-scene-target="years" onClick={()=>jump('years')}><Orbit/>历年变化</button>
           <button data-scene-target="board" onClick={()=>onExit('map')}><MapPinned/>站点地图</button>
@@ -280,12 +280,11 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
         {advanced&&<Suspense fallback={<p>正在打开判据…</p>}><Criteria cx={context} meta={meta!} close={()=>toggle(false)}/></Suspense>}
       </>}
     </div>
-    <footer className="rg-foot">
+    {!years&&<footer className="rg-foot">
       <span className="rg-period"><Check/>{windowLabel} 年</span><span className="rg-source-mode">{catalog?.mode==='snapshot'?'公开只读快照':catalog?.canReview?'本机研究服务':'只读研究服务'}</span>
       {across?<span className="rg-scope">跨区对照 · P20 · NDVI 主试验</span>:meta&&<span className="rg-scope">{meta.name} · {meta.periods} 期 · {meta.months} 个月</span>}
       {returnToMeeting&&<button className="rg-resume" onClick={()=>window.history.back()}>返回会审{view.cell&&' · '+view.cell}</button>}
       {!across&&info&&<button onClick={()=>jump('report')} title={info.runId}><Download/>运行 {info.runId.slice(0,10)}</button>}
-      <button onClick={onAssistant}><Sparkles/>核对证据</button>
-    </footer>
+    </footer>}
   </section>
 }

@@ -6,6 +6,7 @@ import type {StudyView} from './recovery-view.ts'
 import {dateLabel,deltaLabel,display,layerLabel,phaseName,useRecovery,type Context} from './recovery-data.ts'
 import {changeColors as ramp} from './chart-palette'
 import {referenceLabel} from '../server/study-window.ts'
+import {useTheme} from './theme'
 
 const breaks=[-.08,-.04,-.01,.01,.04,.08]
 const progressColors=['#56dca8','#2aa688','#137269'],greens=['#eef0c8','#bccf93','#75ab87','#378470','#124e49']
@@ -78,6 +79,8 @@ type GridProps={cx:Context;base?:BaseMap;boxing:boolean;boxed:()=>void;reference
 const limit=(n:number,max:number)=>Math.max(-max,Math.min(max,n))
 type Move={origin:Point;start:Point;end:Point;boxing:boolean}
 function Grid({cx,base,boxing,boxed,reference=false}:GridProps){
+  const theme=useTheme()
+  const dark=theme==='dark'
   const {info,view,change,frame,rows,visible,selected,choose}=cx
   const canvas=useRef<HTMLCanvasElement>(null)
   const [hover,setHover]=useState<string>()
@@ -112,7 +115,7 @@ function Grid({cx,base,boxing,boxed,reference=false}:GridProps){
     if(el.width!==Math.round(w*ratio))el.width=Math.round(w*ratio)
     if(el.height!==Math.round(h*ratio))el.height=Math.round(h*ratio)
     ctx.setTransform(ratio,0,0,ratio,0,0)
-    ctx.fillStyle='#edf2ef'
+    ctx.fillStyle=dark?'#091117':'#edf2ef'
     ctx.fillRect(0,0,w,h)
     if(base?.image){
       const t=base.terrain
@@ -136,24 +139,24 @@ function Grid({cx,base,boxing,boxed,reference=false}:GridProps){
       const path=new Path2D()
       c.xy.forEach((p,i)=>i?path.lineTo(...project(p)):path.moveTo(...project(p)))
       path.closePath()
-      ctx.strokeStyle='#ffffff'
+      ctx.strokeStyle=dark?'rgba(214,232,228,.22)':'#ffffff'
       if(enabled.has(c.id)){
         const color=mark(c,view.layer,f,frame,reference)
-        ctx.strokeStyle='#5a696e'
+        ctx.strokeStyle=dark?'rgba(214,232,228,.24)':'#5a696e'
         if(base?.outline&&color){
           ctx.lineWidth=4;ctx.stroke(path)
           ctx.lineWidth=2;ctx.strokeStyle=color
         }else{
           ctx.fillStyle=color??pattern
-          ctx.globalAlpha=base?.outline ? .38 : scale>.08 ? .72 : .93
+          ctx.globalAlpha=base?.outline ? .38 : scale>.08 ? .74 : .93
           ctx.fill(path)
           ctx.globalAlpha=1
           ctx.lineWidth=1.1
         }
       }else{
-        ctx.fillStyle='rgba(180,192,188,.32)'
+        ctx.fillStyle=dark?'rgba(110,136,142,.18)':'rgba(180,192,188,.32)'
         ctx.fill(path)
-        ctx.lineWidth=.6;ctx.strokeStyle='rgba(90,105,110,.35)'
+        ctx.lineWidth=.6;ctx.strokeStyle=dark?'rgba(132,180,178,.24)':'rgba(90,105,110,.35)'
       }
       ctx.stroke(path)
       return {c,path}
@@ -161,18 +164,18 @@ function Grid({cx,base,boxing,boxed,reference=false}:GridProps){
     ctx.lineJoin='round'
     for(const {c,path} of paths.current){
       if(!enabled.has(c.id)||c.id!==selected?.id&&c.id!==hover)continue
-      ctx.strokeStyle='#ffffff';ctx.lineWidth=4.8;ctx.stroke(path)
-      ctx.strokeStyle=c.id===selected?.id?'#172326':'#186a58';ctx.lineWidth=2.2;ctx.stroke(path)
+      ctx.strokeStyle=dark?'#091117':'#ffffff';ctx.lineWidth=4.8;ctx.stroke(path)
+      ctx.strokeStyle=c.id===selected?.id?(dark?'#f2b646':'#172326'):(dark?'#32c79a':'#186a58');ctx.lineWidth=2.2;ctx.stroke(path)
       const [x,y]=center(c)
-      ctx.beginPath();ctx.arc(x,y,4,0,2*Math.PI);ctx.fillStyle=c.id===selected?.id?'#b86a14':'#186a58';ctx.fill()
+      ctx.beginPath();ctx.arc(x,y,4,0,2*Math.PI);ctx.fillStyle=c.id===selected?.id?(dark?'#f2b646':'#b86a14'):(dark?'#32c79a':'#186a58');ctx.fill()
       ctx.lineWidth=1.4;ctx.strokeStyle='#ffffff';ctx.stroke()
     }
     if(move?.boxing){
-      ctx.lineWidth=1.6;ctx.strokeStyle='#186a58';ctx.fillStyle='rgba(24,106,88,.14)'
+      ctx.lineWidth=1.6;ctx.strokeStyle=dark?'#32c79a':'#186a58';ctx.fillStyle=dark?'rgba(50,199,154,.18)':'rgba(24,106,88,.14)'
       const area=[...move.start,move.end[0]-move.start[0],move.end[1]-move.start[1]] as const
       ctx.fillRect(...area);ctx.setLineDash([5,3]);ctx.strokeRect(...area);ctx.setLineDash([])
     }
-  },[w,h,view.page,view.layer,frame,rows,enabled,hover,selected?.id,move,base,reference,scale,cx0,cy0])
+  },[w,h,view.page,view.layer,frame,rows,enabled,hover,selected?.id,move,base,reference,scale,cx0,cy0,theme])
   const local=(e:PointerEvent<HTMLCanvasElement>):Point=>{
     const r=e.currentTarget.getBoundingClientRect()
     return [e.clientX-r.left,e.clientY-r.top]

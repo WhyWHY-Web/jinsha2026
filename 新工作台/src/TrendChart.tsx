@@ -1,13 +1,16 @@
-import {axisInk as ink,gridLine,tooltipStyle} from './chart-palette.ts'
+import {getChartPalette} from './chart-palette.ts'
 import { lazy, Suspense, useMemo } from 'react'
 import type { EChartsOption } from 'echarts'
 import type { Point } from './data'
+import {useTheme} from './theme'
 
 const AnnualChart=lazy(()=>import('./DashboardChart').then(module=>({default:module.DashboardChart})))
 
 export function TrendChart({ points, year, color, onSelect, label='年度趋势', unit }: {
   points: Point[], year: number, color: string, onSelect: (year: number) => void; label?:string; unit?:string
 }) {
+  const theme=useTheme()
+  const {axisInk:ink,gridLine,tooltipStyle}=getChartPalette(theme)
   const {samples,years,validYears}=useMemo(()=>{
     const samples=new Map(points.flatMap(p=>Number.isInteger(p.year) && p.value!=null && Number.isFinite(p.value)?[[p.year,p.value] as const]:[]))
     const validYears=[...samples.keys()].sort((a,b)=>a-b)
@@ -29,7 +32,7 @@ export function TrendChart({ points, year, color, onSelect, label='年度趋势'
         markLine:{silent:true,symbol:'none',label:{show:false},lineStyle:{color:ink,type:'dashed'},
           data:years.includes(year)?[{xAxis:String(year)}]:[]}}]
     }
-  },[samples,years,year,color,label,unit])
+  },[samples,years,year,color,label,unit,theme])
   if (!samples.size) return <div className="empty-chart" role="status">{label}：所选范围暂无可绘制的年值</div>
   const valueText = selected!==undefined ? `${year}年：${selected.toLocaleString('zh-CN',{maximumFractionDigits:3})}${unit?' '+unit:''}` : `${year}年暂无有效值，使用方向键选择有效年份`
   return <div className="annual-trend" role="slider" tabIndex={0} aria-label={label+(unit?'，单位'+unit:'')+'，点击或使用左右方向键、Home、End选择年份'}

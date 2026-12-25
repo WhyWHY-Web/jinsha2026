@@ -11,6 +11,7 @@ import type { CameraView } from './view-query'
 import { basinProtocol } from './basin-protocol'
 import { MODEL_DETAIL_ZOOM,terrainZoomLevel } from './basin-model'
 import { nearbyAt,nearbyAsset,nearbyPackages,nearbyProtocol,prefetchNearby } from './nearby'
+import { useTheme } from './theme'
 import './basin-model.css'
 
 setWorkerUrl(terrainWorker)
@@ -84,6 +85,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
   resetTick?:number
   initialModel?:boolean;onModelChange?:(value:boolean)=>void
 }) {
+  const theme = useTheme()
   const [rasterStatus,setRasterStatus]=useState<'loading'|'ready'|'failed'>('loading')
   const rasterFailed=useRef(false)
   const configKey=JSON.stringify(mapConfig)
@@ -633,6 +635,15 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     instance.setLayoutProperty('basin-selected','visibility',basinId?'visible':'none')
     if (basinId) instance.setFilter('basin-selected',['==',['to-string',['get','HYBAS_ID']],basinId])
   },[status,basinId,rsei,sampledBasinIds])
+
+  useEffect(()=>{
+    const instance=map.current
+    if(!instance || status!=='ready' || readyMap.current!==instance)return
+    const dark=theme==='dark'
+    if(instance.getLayer('context-relief'))instance.setPaintProperty('context-relief','raster-opacity',dark?.36:.56)
+    if(instance.getLayer('model-base'))instance.setPaintProperty('model-base','fill-color',dark?'#23352f':'#64735a')
+    if(instance.getLayer('basin-selected'))instance.setPaintProperty('basin-selected','line-color',dark?'#32c79a':'#a4efdf')
+  },[status,theme])
 
   useEffect(()=>{
     const instance=map.current

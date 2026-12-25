@@ -1,6 +1,6 @@
 
 .research-workbench .analysis-workspace{
-  grid-template-rows:auto minmax(0,1fr);padding:clamp(12px,1.9vh,26px) var(--desk-gutter) 16px;background:var(--ui-ground);color:var(--ui-ink);color-scheme:light
+  grid-template-rows:auto minmax(0,1fr);padding:clamp(12px,1.9vh,26px) var(--desk-gutter) 16px;background:var(--ui-ground);color:var(--ui-ink);color-scheme: inherit
 }
 .research-workbench .workbench .analysis-workspace .desk-title{
   padding-bottom:14px;margin:0;gap:10px 22px;border-bottom:1px solid var(--ui-line)

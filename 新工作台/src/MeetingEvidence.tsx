@@ -6,6 +6,7 @@ import type {ResultCell} from '../server/recovery-types.ts'
 import {deltaLabel,dateLabel,type Context} from './recovery-data.ts'
 import RecoveryMap from './RecoveryMap'
 import {taskLabel,type LedgerState} from './ledger-state.ts'
+import {useTheme} from './theme'
 
 export function outcome(cx:Context,c:ResultCell){
   if(c.confirm!==null)return '第 '+c.confirm+' 期首次达线'
@@ -13,8 +14,10 @@ export function outcome(cx:Context,c:ResultCell){
   const missing=cx.info.frames.flatMap((f,i)=>f.step&&f.step<=c.followed&&c.delta[i]===null?[f.step]:[])
   return '第 '+missing.join('、')+' 期缺测 · 未定'
 }
-const palette=['#186a58','#6e52a8','#b86a14','#216ca8']
 function Compare({cx,cells}:{cx:Context;cells:ResultCell[]}){
+  const dark=useTheme()==='dark'
+  const palette=dark?['#32c79a','#b09ce8','#f2b646','#46b2d8']:['#186a58','#6e52a8','#b86a14','#216ca8']
+  const warnStroke=dark?'#f2b646':'#b86a14'
   const {info,frame,change}=cx
   const periods=info.frames.flatMap((f,i)=>f.step?[{...f,index:i}]:[])
   const values=cells.flatMap(c=>periods.map(p=>c.delta[p.index]??0))
@@ -26,8 +29,8 @@ function Compare({cx,cells}:{cx:Context;cells:ResultCell[]}){
     <svg viewBox="-50 -12 610 220" role="img" aria-label={info.spec.index+' 随访同季偏差，间断表示缺测，虚线为回升线'}>
       {[high,0,low].filter(n=>Math.abs(y(n)-y(line))>34).map(n=><g key={n}><path d={'M54 '+y(n)+'H550'} stroke="currentColor" opacity=".2"/>
         <text x="46" y={y(n)+5} textAnchor="end">{n.toFixed(2)}</text></g>)}
-      <path d={'M54 '+y(line)+'H550'} stroke="#b86a14" strokeDasharray="6 5"/>
-      <text x="46" y={y(line)+5} textAnchor="end" style={{fill:'#b86a14'}}>{line}</text>
+      <path d={'M54 '+y(line)+'H550'} stroke={warnStroke} strokeDasharray="6 5"/>
+      <text x="46" y={y(line)+5} textAnchor="end" style={{fill:warnStroke}}>{line}</text>
       {periods.map((f,i)=>frame===f.index&&<rect key={f.i} x={x(i)-15} y={6} width="30" height="190" fill="currentColor" opacity=".1"/>)}
       {cells.map((c,k)=><g key={c.id} stroke={palette[k]} strokeWidth="2.5">
         {periods.map((f,i)=>{
@@ -35,7 +38,7 @@ function Compare({cx,cells}:{cx:Context;cells:ResultCell[]}){
           if(v===null)return null
           return <g key={f.i}>
             {i>0&&prev!==null&&<line x1={x(i-1)} y1={y(prev)} x2={x(i)} y2={y(v)}/>}
-            <circle cx={x(i)} cy={y(v)} r={c.confirm===f.step?6:3} fill={c.confirm===f.step?'#ffffff':palette[k]}>
+            <circle cx={x(i)} cy={y(v)} r={c.confirm===f.step?6:3} fill={c.confirm===f.step?(dark?'#0c1216':'#ffffff'):palette[k]}>
               <title>{c.id} · {dateLabel(f)} · {v}</title>
             </circle>
           </g>
@@ -55,6 +58,8 @@ function Compare({cx,cells}:{cx:Context;cells:ResultCell[]}){
   </div>
 }
 export default function MeetingEvidence({cx,batch,ledger,edit,mobileMap}:{mobileMap:boolean;cx:Context;batch:Context;ledger:LedgerState;edit:()=>void}){
+  const dark=useTheme()==='dark'
+  const palette=dark?['#32c79a','#b09ce8','#f2b646','#46b2d8']:['#186a58','#6e52a8','#b86a14','#216ca8']
   const {visible,selected:c,info,change,frame}=cx
   const extra=cx.view.compareCells??[]
   const compare=(ids:string[])=>change({compareCells:ids.length?ids:undefined})

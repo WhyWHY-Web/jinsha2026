@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
-import {ArrowUpRight,ChartNoAxesCombined,ChevronLeft,ChevronRight,ClipboardList,Download,MapPinned,Maximize2,Minimize2,Pause,Play,TriangleAlert} from 'lucide-react'
+import {ArrowUpRight,ChartNoAxesCombined,ChevronLeft,ChevronRight,ClipboardList,Download,Info,MapPinned,Maximize2,Minimize2,Pause,Play,TriangleAlert} from 'lucide-react'
 import {studyWindow,studyYears,windowLabel} from '../server/study-window.ts'
 import {assessPeriod,type PeriodAssessment as Summary,type PeriodScope} from '../server/period-assessment.ts'
 import type {EcologyHistory,YearMetric} from '../server/year-types.ts'
@@ -19,6 +19,12 @@ import './year-explorer.css'
 type Props={view:StudyView;change:ChangeView;map?:MapConfig;areas?:AreaInfo[]
   onAssess:()=>void;onMonitor:()=>void;onClimate:()=>void;onAnnual?:()=>void;onSample:(area:AreaInfo)=>void}
 const {to,from}=studyWindow
+const modeHints:Record<Mode,string>={
+  previous:'对比相邻前一年的变化幅度',
+  level:'查看当年原始监测读数',
+  difference:'对比固定基年（如 2015 年）的累计变化',
+  pair:'左右并排显示两个年份，支持联动缩放与拖拽'
+}
 const side=(n:number|null)=>n===null?'missing':n<0?'down':n>0?'up':'same'
 
 function TimeRail({year,mode,seek,playing,play,history,summary,metric}:{
@@ -108,6 +114,12 @@ function Explorer({view,change,map,history,mode,onAssess,onMonitor,onClimate,onA
   const [highlight,hover]=useState<string>()
   const [open,show]=useState(false)
   const [overview,setOverview]=useState(false)
+  const [caliberOpen,setCaliberOpen]=useState(false)
+  const [toast,setToast]=useState('')
+  const showToast=(msg:string)=>{
+    setToast(msg)
+    window.setTimeout(()=>setToast(cur=>cur===msg?'':cur),3200)
+  }
   const filter=view.trendFilter??'all'
   const selectFilter=(next:StationFilter)=>{setPlaying(false);hover(undefined);change({trendFilter:next==='all'?undefined:next})}
   const [wide,expand]=useState(false)
@@ -169,25 +181,28 @@ function Explorer({view,change,map,history,mode,onAssess,onMonitor,onClimate,onA
   },[wide,open,overview])
   const audit=(trendStation:string)=>{setPlaying(false);change({trendStation});show(true)}
   const source='数据截至 '+to+' 年（MOD13Q1 年度合成） · '+meta.source+(history.revision?' · 修订版 '+history.revision:'')
+  const hasStationIssue=Boolean(warning||conflicts.length>0||matchesStation(s,'missing')||!s.review)
   return <section className="yr-explorer" aria-label={windowLabel+' 生态环境评估'} data-wide={wide}>
     <header className="yr-heading">
-      <div><h2><MapPinned/>{windowLabel} 生态环境评估</h2><small>{source} · 站点缓冲区 ≠ 森林小格，结论不可互推</small></div>
+      <div><h2><MapPinned/>{windowLabel} 生态环境评估</h2><small>20 站历年演变 · 滚轮缩放地图，点击圆点联动趋势</small></div>
       <div className="yr-controls">
-        <button className="yr-period" onClick={()=>{setPlaying(false);setOverview(true)}}><ChartNoAxesCombined/>全期评估</button>
+        <button className="yr-period" title="查看全流域 2015–2025 全期综合对比与子流域覆盖" onClick={()=>{setPlaying(false);setOverview(true)}}><ChartNoAxesCombined/>全期评估</button>
         <select aria-label="地图年度指标" value={metric} onChange={e=>select(e.target.value as YearMetric)}>
           {(['ndvi','precip','temp','eei'] as const).map(m=><option key={m} value={m}>{annualLabels[m].name}{m==='ndvi'?' NDVI':''}</option>)}
         </select>
         <div className="yr-modes">{mapModes.map(m=><button key={m} aria-pressed={m===mode}
-          title={m==='pair'?'两年同图幅、同色阶，可联动拖动与缩放':undefined}
+          title={modeHints[m]}
           onClick={()=>{setPlaying(false);change({trendMode:m,
             ...(m==='pair'&&view.trendBase===undefined?{trendBase:before??to}:{})})}}>{modes[m]}</button>)}</div>
         {fixedReference(mode)&&<select aria-label="固定基年" value={view.trendBase??from} onChange={e=>{setPlaying(false);change({trendBase:+e.target.value})}}>
           {studyYears.map(y=><option key={y} value={y}>相对 {y}</option>)}
         </select>}
-        <button title={'导出全部档案 · '+archive.length+' 站 × '+history.frames.length+' 年'} aria-label="导出历年 CSV" onClick={()=>downloadText('金沙江站点-'+windowLabel+'.csv',annualCsv(history,mode),'text/csv;charset=UTF-8')}><Download/></button>
+        <button title="查看数据口径、尺度和指标反向说明" aria-label="口径说明" onClick={()=>{setPlaying(false);setCaliberOpen(true)}}><Info/></button>
+        <button title={'导出全部档案 · '+archive.length+' 站 × '+history.frames.length+' 年'} aria-label="导出历年 CSV" onClick={()=>{downloadText('金沙江站点-'+windowLabel+'.csv',annualCsv(history,mode),'text/csv;charset=UTF-8');showToast('已导出全期 CSV 档案（'+archive.length+' 站 × '+history.frames.length+' 年）')}}><Download/></button>
         <button ref={expandButton} title="放大或还原地图" aria-label={wide?'还原年度地图':'放大年度地图'} onClick={()=>expand(!wide)}>{wide?<Minimize2/>:<Maximize2/>}</button>
       </div>
     </header>
+    {toast&&<div className="yr-note-toast" role="status">{toast}</div>}
     <TimeRail year={year} mode={mode} seek={seek} playing={playing} play={play} history={history} summary={summary} metric={metric}/>
     {view.trendStation&&view.trendStation!==anchor.id&&<p role="alert">链接站点不在档案中，当前展示 {anchor.name}。</p>}
     <div className="yr-body">
@@ -208,7 +223,7 @@ function Explorer({view,change,map,history,mode,onAssess,onMonitor,onClimate,onA
         {rows.length>0&&<div className="yr-focus">
           <div className="yr-locale">
             <h3>{s.name}<small>{s.zone} · {s.elevation.toLocaleString('zh-CN')} m</small></h3>
-            <button onClick={()=>audit(s.id)}><ClipboardList/>站点资料核查</button>
+            <button onClick={()=>audit(s.id)}><ClipboardList/>资料核查</button>
           </div>
           <div className="yr-numbers">
             <span>{year} 年 {meta.short}<b>{reading(metric,s.current)} <small>{meta.unit}</small></b></span>
@@ -216,27 +231,30 @@ function Explorer({view,change,map,history,mode,onAssess,onMonitor,onClimate,onA
             <span>同站差值<b data-sign={side(s.delta)}>{reading(metric,s.delta,true)}</b></span>
           </div>
           {warning&&<div className="yr-caution"><TriangleAlert/>{warning.message}</div>}
-          <div className="yr-caution">{s.review?'资料冲突 '+conflicts.length+' 项 · '+(matchesStation(s,'missing')?'观测不足':'未触发缺测规则'):'缺少资料核查记录'}</div>
+          {hasStationIssue&&<div className="yr-caution">{s.review?(conflicts.length?'资料冲突 '+conflicts.length+' 项':'')+(conflicts.length&&matchesStation(s,'missing')?' · ':'')+(matchesStation(s,'missing')?'存在缺测月份或记录不足':''):'缺少资料核查记录'}</div>}
         </div>}
         <StationTable rows={rows} year={year} before={before} metric={metric} active={s.id} pick={pick} hover={hover} highlight={highlight} review={audit}
-          filter={filter} selectFilter={selectFilter} download={sorted=>downloadText('金沙江站点-'+year+'-'+stationFilters[filter]+'-'+sorted.length+'站.csv',annualCsv(history,mode,{year,filter,metric,rows:sorted}),'text/csv;charset=UTF-8')}/>
+          filter={filter} selectFilter={selectFilter} download={sorted=>{downloadText('金沙江站点-'+year+'-'+stationFilters[filter]+'-'+sorted.length+'站.csv',annualCsv(history,mode,{year,filter,metric,rows:sorted}),'text/csv;charset=UTF-8');showToast('已导出当前 '+sorted.length+' 站对照表 CSV')}}/>
         <div className="yr-audit-count">
           <button title="同步筛选地图、站点表和当前导出" aria-pressed={filter!=='all'} onClick={()=>selectFilter(filter==='all'?'flagged':'all')}>
-            {filter!=='all'?'显示全部站':(before??year)+' → '+year+'：'+counts.alerts+' 站需复核'}</button>
-          <button disabled={!rows.length} onClick={onMonitor}>本站监测<ArrowUpRight/></button>
-          <button disabled={!rows.length} onClick={onAssess}>打开本站评估<ArrowUpRight/></button>
-          {onAnnual&&<button disabled={!rows.length} onClick={onAnnual}>年度选站<ArrowUpRight/></button>}
+            {filter!=='all'?'显示全部 '+archive.length+' 站':(before??year)+' → '+year+'：'+counts.alerts+' 站需复核'}</button>
+          {sample&&rows.length>0&&<button onClick={()=>onSample(sample)} title="切换到独立林格试验，事件年份与年度站点数据分开">查看{sample.name}林格<ArrowUpRight/></button>}
         </div>
       </aside>
     </div>
     {!wide&&<section className="yr-shelf">
       <header><ScopePicker scope={scope} station={s} choose={choose}/>
         <h3>年度序列</h3><span>{scope!=='station'&&'全期同站等权 · '}实线为当前年，虚线为对照年</span>
-        {!!comparable.length&&before!==year&&<span className="yr-opposite-note">图中 {opposite}/{comparable.length} 站 NDVI 与 EEI 变化反向（EEI 由降水与气温驱动，NDVI 仅反映植被绿度，两者维度不同）</span>}
-        {sample&&rows.length>0&&<button onClick={()=>onSample(sample)} title="切换到独立林格试验，事件年份与年度站点数据分开">查看{sample.name}林格<ArrowUpRight/></button>}
+        {!!comparable.length&&before!==year&&opposite>0&&<button type="button" onClick={()=>setCaliberOpen(true)} title="查看植被绿度与 EEI 指标反向原因">{opposite}/{comparable.length} 站 NDVI 与 EEI 反向 · 口径</button>}
       </header>
       <YearTraces history={history} summary={summary} year={year} metric={metric} select={select} seek={seek}/>
     </section>}
+    {caliberOpen&&<Modal title="历年监测数据口径说明" close={()=>setCaliberOpen(false)}>
+      <p><b>数据来源与修订：</b>{source}。</p>
+      <p><b>空间尺度边界：</b>此处站点值为站周缓冲区观测，森林小格（约 463 m）为独立网格追踪，两者尺度不同，结论不可直接互推；站点读数也不代表全子流域整体均值。</p>
+      {!!comparable.length&&before!==year&&<p><b>指标差异提示：</b>图中 {opposite}/{comparable.length} 站出现植被绿度（NDVI）与 EEI 生态筛查指数变化反向。原因是 EEI 主要由降水和气温驱动，而 NDVI 仅反映地表植被绿度，两者反映的生态维度不同。</p>}
+      <p><b>图例与摘要校验：</b>带小三角的站点代表触发本指标年度突变提示；当前帧 SHA-256 <code>{frame.sha256??'缺失'}</code>。</p>
+    </Modal>}
     {overview&&<PeriodAssessment summary={summary} station={s} choose={choose} locate={locate} close={()=>setOverview(false)}/>}
     {open&&<Modal title={s.name+' · '+year+' 年站点资料核查'} close={()=>show(false)}>
       {s.review?<StationCheck record={s.review} rainSha256={history.rainSha256}/>:<p>评估或对照输入不完整，无法核验该期变化。</p>}

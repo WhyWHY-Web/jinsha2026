@@ -1,15 +1,30 @@
 <!doctype html>
-<html lang="zh-Hans">
+<html lang="zh-Hans" data-theme="dark">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f5f6f4">
+    <meta name="theme-color" content="#0c1216">
+    <script>
+      (function(){
+        var theme='dark';
+        try{if(localStorage.getItem('jinsha-theme')==='light')theme='light';}catch(e){}
+        document.documentElement.dataset.theme=theme;
+        document.documentElement.style.colorScheme=theme;
+        var m=document.querySelector('meta[name="theme-color"]');
+        if(m)m.content=theme==='dark'?'#0c1216':'#f5f6f4';
+      })();
+    </script>
     <style>
-      html,body{margin:0;background:#f5f6f4;color:#172326}
-      .site-start{padding:20px 3%;font:14px/1.6 "Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif;color:#5a696e}
-      .site-start strong{display:flex;align-items:center;gap:10px;color:#172326;font-size:18px;font-weight:650}
-      .site-start p{border-top:1px solid #e2e6e2;padding-top:16px}
-      .site-start a{color:#186a58;text-underline-offset:4px}
+      html,body{margin:0;background:#0c1216;color:#ecf4f2}
+      html[data-theme="light"],html[data-theme="light"] body{background:#f5f6f4;color:#172326}
+      .site-start{padding:20px 3%;font:14px/1.6 "Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif;color:#849a96}
+      .site-start strong{display:flex;align-items:center;gap:10px;color:#ecf4f2;font-size:18px;font-weight:650}
+      .site-start p{border-top:1px solid rgba(214,232,228,.12);padding-top:16px}
+      .site-start a{color:#32c79a;text-underline-offset:4px}
+      html[data-theme="light"] .site-start{color:#5a696e}
+      html[data-theme="light"] .site-start strong{color:#172326}
+      html[data-theme="light"] .site-start p{border-top-color:#e2e6e2}
+      html[data-theme="light"] .site-start a{color:#186a58}
     </style>
     <meta name="description" content="金沙江流域生态监测与智能评估平台：站点总览、生态评估、数据管理和可追溯成果。">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23186a58'/%3E%3Cpath d='M4 24 12 7l5 10 5-7 6 14Z' fill='none' stroke='%23ffffff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">

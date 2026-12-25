@@ -7,7 +7,7 @@
 .agent-drag-handle:focus-visible,.agent-window-tools button:focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px;border-radius:4px}
 .agent-companion{touch-action:none;user-select:none}.agent-companion:active{cursor:grabbing}
 .agent-resize-handle{position:absolute;right:1px;bottom:1px;width:18px;height:18px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 65%,#77a89c 66%,transparent 73%,#77a89c 74%,transparent 81%);border-radius:0 0 10px}
-.agent-modal-backdrop{position:fixed;inset:0;z-index:109;background:rgba(23,35,38,.4);backdrop-filter:blur(3px)}
+.agent-modal-backdrop{position:fixed;inset:0;z-index:109;background:rgba(0,0,0,.45);backdrop-filter:blur(3px)}
 
 .agent-companion{justify-content:center}
 .agent-companion .agent-avatar{width:50px;height:50px;box-shadow:0 5px 20px #0005;border-radius:15px}
@@ -21,12 +21,12 @@
 .global-agent-content :is(.eco-suggestions button,.eco-text-button,.agent-command) {
   background:var(--ui-soft);color:var(--ui-ink);border-color:var(--ui-line)
 }
-.global-agent-content .eco-content .eco-primary,.global-agent-content .agent-command {background:var(--ui-action);border-color:var(--ui-action);color:white}
+.global-agent-content .eco-content .eco-primary,.global-agent-content .agent-command {background:var(--ui-action);border-color:var(--ui-action);color:var(--ui-on-accent)}
 .global-agent :is(.eco-suggestions,.agent-window-tools) button:hover {background:var(--ui-active);color:var(--ui-accent)}
 .global-agent .eco-content .eco-notice {color:var(--ui-accent)}
 .global-agent .eco-content .eco-error {color:var(--ui-alert)}
 .global-agent .eco-content button:not(.eco-primary,.agent-command):not(:disabled):hover {background:var(--ui-active);color:var(--ui-accent)}
-.global-agent .eco-content .eco-primary:not(:disabled):hover {background:var(--ui-action-hover);color:white}
+.global-agent .eco-content .eco-primary:not(:disabled):hover {background:var(--ui-action-hover);color:var(--ui-on-accent)}
 .global-agent :focus-visible,.help-dialog :focus-visible {outline:2px solid var(--ui-focus);outline-offset:1px}
 .global-agent .eco-form :is(input,textarea)::placeholder {color:var(--ui-muted)}
 .research-workbench:has(.analysis-inspector.inspector-open) .agent-companion {visibility:hidden}
@@ -86,7 +86,7 @@
 }
 .global-agent-content .agent-card + .eco-card {margin:12px}
 .desk-assistant-icon{display:none}
-.global-agent.agent-positioned {box-shadow:0 12px 36px rgba(23,35,38,.16);border-color:var(--ui-edge)}
+.global-agent.agent-positioned {box-shadow:0 12px 36px rgba(0,0,0,.45);border-color:var(--ui-edge)}
 .global-agent .agent-drag-handle h2{font-size:17px;color:var(--ui-ink);letter-spacing:.01em}
 .global-agent>header .agent-window-tools{gap:3px}
 .global-agent>header button{font-size:13px;color:var(--ui-muted);padding:6px}

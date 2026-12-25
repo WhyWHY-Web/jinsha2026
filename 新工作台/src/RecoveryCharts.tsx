@@ -1,4 +1,4 @@
-import {axisInk as axis,chartInk as ink,cursorInk,gridLine,metricColor,tooltipStyle} from './chart-palette.ts'
+import {getChartPalette} from './chart-palette.ts'
 import {useMemo} from 'react'
 import {use as register} from 'echarts/core'
 import {MarkAreaComponent,MarkPointComponent} from 'echarts/components'
@@ -6,23 +6,28 @@ import type {EChartsOption,LineSeriesOption} from 'echarts'
 import {DashboardChart} from './DashboardChart'
 import type {Evidence,RunInfo} from '../server/recovery-types.ts'
 import {display,deltaLabel} from './recovery-data.ts'
+import {useTheme} from './theme'
 
 register([MarkAreaComponent,MarkPointComponent])
-const negative='#ff986a',positive='#64e1cb'
-const base:EChartsOption={
-  animation:false,aria:{enabled:true},textStyle:{fontFamily:'Segoe UI, Microsoft YaHei, sans-serif',fontSize:13,color:axis},
-  tooltip:{...tooltipStyle,trigger:'axis',confine:true,renderMode:'richText',axisPointer:{type:'line',lineStyle:{color:cursorInk,type:'solid'}}},
-}
-const labels={color:axis,fontSize:13,hideOverlap:true}
-const yAxis={type:'value' as const,axisLabel:labels,splitLine:{lineStyle:{color:gridLine,type:'dashed' as const}},splitNumber:3}
-const selected=(i:number):LineSeriesOption['markLine']=>({
-  silent:true,symbol:'none',lineStyle:{type:'solid',width:1.7,color:cursorInk},label:{show:false},data:[{xAxis:i}],
-})
 const axisTicks={show:false}
-const xLine={show:true,onZero:false,lineStyle:{color:'#506781'}}
 const shortMonth=(v:string)=>v.slice(2,4)+'/'+v.slice(5,7)
 type Props={e:Evidence;info:RunInfo;frame:number;pick:(i:number)=>void}
 export default function RecoveryCharts({e,info,frame,pick}:Props){
+  const theme=useTheme()
+  const palette=getChartPalette(theme)
+  const {axisInk:axis,chartInk:ink,cursorInk,gridLine,metricColor,tooltipStyle}=palette
+  const dark=theme==='dark'
+  const negative=dark?'#ff986a':'#c95b2b',positive=dark?'#4be2b0':'#186a58'
+  const base:EChartsOption={
+    animation:false,aria:{enabled:true},textStyle:{fontFamily:'Segoe UI, Microsoft YaHei, sans-serif',fontSize:13,color:axis},
+    tooltip:{...tooltipStyle,trigger:'axis',confine:true,renderMode:'richText',axisPointer:{type:'line',lineStyle:{color:cursorInk,type:'solid'}}},
+  }
+  const labels={color:axis,fontSize:13,hideOverlap:true}
+  const yAxis={type:'value' as const,axisLabel:labels,splitLine:{lineStyle:{color:gridLine,type:'dashed' as const}},splitNumber:3}
+  const selected=(i:number):LineSeriesOption['markLine']=>({
+    silent:true,symbol:'none',lineStyle:{type:'solid',width:1.7,color:cursorInk},label:{show:false},data:[{xAxis:i}],
+  })
+  const xLine={show:true,onZero:false,lineStyle:{color:dark?'#506781':'#8da19b'}}
   const {observations:obs,months}=e
   const period=obs[frame]
   const month=period.end.slice(0,7)
@@ -41,18 +46,18 @@ export default function RecoveryCharts({e,info,frame,pick}:Props){
     yAxis:{...yAxis,min:0,max:info.axes.rain,interval:info.axes.rain/(info.axes.rain%400===0?4:2)},
     series:[
       {name:'近三月累计',type:'bar',barMaxWidth:30,barWidth:'66%',data:rows.map(r=>({
-        value:r.p3,itemStyle:{color:r.dry?negative:r.month===month?metricColor.precip:'#579ed4',borderRadius:[2,2,0,0]},
+        value:r.p3,itemStyle:{color:r.dry?negative:r.month===month?metricColor.precip:(dark?'#579ed4':'#3d88ba'),borderRadius:[2,2,0,0]},
       })),tooltip:{valueFormatter:v=>display(v as number,1)+' mm'},
       markPoint:{silent:true,label:{show:false},symbol:'triangle',symbolRotate:180,symbolSize:8,symbolOffset:[0,-6],
-        itemStyle:{color:negative,borderWidth:1,borderColor:'#fff'},data:rows.flatMap((m,i)=>m.dry?[{name:'偏干触发',coord:[i,m.p3!]}]:[])}},
+        itemStyle:{color:negative,borderWidth:1,borderColor:dark?'#0c1216':'#ffffff'},data:rows.flatMap((m,i)=>m.dry?[{name:'偏干触发',coord:[i,m.p3!]}]:[])}},
       {name:ref,type:'line',data:rows.map(r=>r.threshold),symbol:'diamond',symbolSize:6,
         itemStyle:{color:ink},lineStyle:{width:2,type:'dashed'},markLine:selected(rows.indexOf(rain)),
         tooltip:{valueFormatter:v=>display(v as number,1)+' mm'}},
     ],
-  }),[rows,rain,ref,info.axes.rain])
+  }),[rows,rain,ref,info.axes.rain,theme])
   const vi=useMemo<EChartsOption>(()=>{
     const x=obs.map(v=>v.start),ids=obs.flatMap((o,i)=>o.phase==='event'?[i]:[])
-    const span=ids.length?{silent:true,itemStyle:{color:'rgba(178,85,38,.075)'},data:[[{xAxis:ids[0]},{xAxis:ids.at(-1)!}]]}:undefined
+    const span=ids.length?{silent:true,itemStyle:{color:'rgba(178,85,38,.12)'},data:[[{xAxis:ids[0]},{xAxis:ids.at(-1)!}]]}:undefined
     const xAxis={type:'category' as const,axisLine:xLine,axisTick:axisTicks,data:x,boundaryGap:true}
     const limit=info.axes.delta
     return {...base,axisPointer:{link:[{xAxisIndex:'all'}]},
@@ -65,15 +70,15 @@ export default function RecoveryCharts({e,info,frame,pick}:Props){
         {name:info.spec.index,type:'line',data:obs.map(o=>o.value),connectNulls:false,symbol:'circle',symbolSize:6,
           showAllSymbol:true,lineStyle:{width:2.6},itemStyle:{color:positive},markArea:span as LineSeriesOption['markArea'],markLine:selected(frame)},
         {name:'同季参照',type:'line',data:obs.map(o=>o.baseline),symbol:'emptyCircle',symbolSize:5,
-          connectNulls:false,lineStyle:{width:2,type:'dashed'},itemStyle:{color:'#afc1da'}},
+          connectNulls:false,lineStyle:{width:2,type:'dashed'},itemStyle:{color:dark?'#afc1da':'#6e7f94'}},
         {name:'偏差',type:'bar',xAxisIndex:1,yAxisIndex:1,barMaxWidth:17,
           data:obs.map(o=>({value:o.delta,itemStyle:{color:(o.delta??0)<0?negative:positive}})),
           markLine:selected(frame),markPoint:{silent:true,label:{show:false},symbolSize:9,
             symbol:'path://M0,2 L2,0 L5,3 L8,0 L10,2 L7,5 L10,8 L8,10 L5,7 L2,10 L0,8 L3,5 Z',
-            itemStyle:{color:'#d9baf9'},data:obs.flatMap((o,i)=>o.delta===null?[{name:'缺测',coord:[i,0]}]:[])}},
+            itemStyle:{color:dark?'#d9baf9':'#8a63bf'},data:obs.flatMap((o,i)=>o.delta===null?[{name:'缺测',coord:[i,0]}]:[])}},
       ],
     }
-  },[e,frame,info.spec.index,info.axes])
+  },[e,frame,info.spec.index,info.axes,theme])
   return <>
     <figure className="rg-rain">
       <figcaption><strong>近三月降水 <small>mm</small></strong><span>{month}

@@ -1,6 +1,7 @@
 .claim-review {
   color:var(--ui-ink);line-height:1.6;font-size:15px;overflow-wrap:anywhere;
   font-variant-numeric:tabular-nums;background:var(--ui-paper);
+  border:1px solid var(--ui-line);border-radius:12px;overflow:hidden;box-shadow:var(--ui-panel-highlight)
 }
 .claim-review * {min-width:0;box-sizing:border-box}
 .claim-review :is(p,h3,h4,fieldset){padding:0;margin:0;border:0}
@@ -25,17 +26,17 @@
 .claim-review textarea{resize:vertical}
 .claim-review .claim-consent input{display:inline-block;min-height:auto;width:auto;margin:0 6px 0 0}
 .claim-check-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
-.claim-check-bar .claim-action{flex:1 1 130px;width:auto}
-.claim-review .claim-smart-toggle{display:flex;align-items:center;gap:8px;flex:1 1 200px;padding:6px 12px;border:1px solid var(--ui-edge);border-radius:6px;background:var(--ui-ground);cursor:pointer}
+.claim-check-bar .claim-action{flex:0 0 auto;min-width:108px;width:auto;padding:8px 16px}
+.claim-review .claim-smart-toggle{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:2px 8px;flex:1 1 210px;padding:6px 12px;border:1px solid var(--ui-edge);border-radius:6px;background:var(--ui-ground);cursor:pointer}
 .claim-review .claim-smart-toggle[data-enabled="true"]{border-color:var(--ui-accent);background:var(--ui-active)}
-.claim-review .claim-smart-toggle input{width:auto;min-height:auto;margin:0}
-.claim-review .claim-smart-toggle span{font-weight:600;white-space:nowrap}
-.claim-review .claim-smart-toggle small{margin-left:auto}
-.claim-review .claim-samples{display:flex;flex-wrap:wrap;gap:6px}
-.claim-review .claim-samples button{width:auto;flex:1 1 132px;min-height:34px;padding:5px 8px;font-size:.86em}
+.claim-review .claim-smart-toggle input{grid-row:1/3;width:auto;min-height:auto;margin:0}
+.claim-review .claim-smart-toggle span{font-weight:600;line-height:1.25;white-space:nowrap}
+.claim-review .claim-smart-toggle small{grid-column:2;margin-left:0;font-size:.82em;line-height:1.25;color:var(--ui-muted)}
+.claim-review .claim-samples{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.claim-review .claim-samples button{width:100%;min-height:34px;padding:5px 6px;font-size:.83em;white-space:nowrap}
 .claim-review button:is(:hover,[aria-pressed=true]){background:var(--ui-active);border-color:var(--ui-accent)}
 .claim-review :focus-visible{outline:2px solid var(--ui-focus);outline-offset:1px}
-.claim-review .claim-action{background:var(--ui-action);border-color:var(--ui-action);font-weight:600;color:white}
+.claim-review .claim-action{background:var(--ui-action);border-color:var(--ui-action);font-weight:600;color:var(--ui-on-accent)}
 .claim-review .claim-action:hover{background:var(--ui-action-hover)}
 .claim-parts,.claim-refs{display:grid;grid-auto-rows:max-content;gap:7px;max-height:420px;overflow:auto;padding:3px;scrollbar-width:thin}
 .claim-review :is(.claim-refs,.claim-parts) button{text-align:left;height:auto}
@@ -48,16 +49,21 @@
 .claim-diff{padding:10px;border-left:3px solid var(--ui-edge)}
 .claim-diff del{color:var(--ui-negative);text-decoration-thickness:2px}
 .claim-diff ins{color:var(--ui-accent);text-decoration-thickness:2px;text-underline-offset:3px}
-.claim-parts button[data-verdict="支持"]{border-left:4px solid #186a58}
+.claim-parts button[data-verdict="支持"]{border-left:4px solid var(--ui-accent)}
 .claim-parts button[data-verdict="矛盾"]{border-left:4px solid #c44536}
-.claim-parts button[data-verdict="证据不足"],.claim-parts button[data-verdict="范围不明"]{border-left:4px solid #b86a14}
+.claim-parts button[data-verdict="证据不足"],.claim-parts button[data-verdict="范围不明"]{border-left:4px solid var(--ui-alert)}
 .claim-verdict-badge{padding:1px 7px;border-radius:4px;font-size:.9em}
 .claim-verdict-badge[data-verdict="支持"]{background:var(--ui-active);color:var(--ui-accent)}
-.claim-verdict-badge[data-verdict="矛盾"]{background:#fdeceb;color:#b43325}
+.claim-verdict-badge[data-verdict="矛盾"]{background:var(--ui-negative-bg);color:var(--ui-negative)}
 .claim-verdict-badge[data-verdict="证据不足"],.claim-verdict-badge[data-verdict="范围不明"]{background:var(--ui-warning);color:var(--ui-alert)}
 .claim-understanding{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--ui-line);border-radius:8px;background:var(--ui-soft)}
-.claim-adjust-toggle{min-height:32px;padding:4px 10px;font-size:.88em;width:fit-content}
+.claim-adjust-toggle{min-height:32px;padding:4px 10px;font-size:.88em;width:fit-content;cursor:pointer;color:var(--ui-accent)}
 .claim-understanding-editor{display:grid;gap:8px;padding-top:6px;border-top:1px dashed var(--ui-line)}
+.claim-ai-box{padding:10px 12px;border:1px solid var(--ui-accent-edge);border-radius:8px;background:var(--ui-active);display:grid;gap:6px}
+.claim-quick-adopt{background:var(--ui-active)!important;border-color:var(--ui-accent-edge)!important;color:var(--ui-accent)!important;font-weight:600}
+.claim-ruling-box,.claim-tech{border:1px solid var(--ui-line);border-radius:8px;padding:8px 12px;background:var(--ui-soft)}
+.claim-ruling-box>summary,.claim-tech>summary{cursor:pointer;font-weight:600;color:var(--ui-accent)}
+.claim-ruling-inner{display:grid;gap:10px;padding-top:10px}
 @media(max-width:960px){
   .claim-grid{grid-template-columns:minmax(0,1fr)}
   .claim-grid .claim-facts{grid-column:auto}
@@ -65,4 +71,7 @@
   .claim-grid>section,.claim-grid form{padding:14px}
   .claim-refs{max-height:300px}
   .claim-review :is(button,input,textarea,select){min-height:44px;font-size:16px}
+}
+@media(max-width:520px){
+  .claim-review .claim-samples{grid-template-columns:1fr}
 }

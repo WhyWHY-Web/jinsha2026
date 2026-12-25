@@ -6,11 +6,16 @@ import type { StudyRow } from './rain-study'
 import { gold,mint } from './study-charts'
 import { change } from './StudyPanels'
 import {drawAnchors,stationSymbols} from './station-symbols'
+import {useTheme} from './theme'
+import {getChartPalette} from './chart-palette'
 
 
 export default function StudyMap({config,rows,candidates,selected,pick,expanded,low}:{
   expanded:boolean;low:boolean;config:MapConfig;rows:StudyRow[];candidates:StudyRow[];selected?:string;pick:(name:string)=>void
 }) {
+  const theme=useTheme()
+  const dark=theme==='dark'
+  const palette=getChartPalette(theme)
   const canvas=useRef<HTMLCanvasElement>(null)
   const [layers,setLayers]=useState(cached)
   const [failed,setFailed]=useState(false)
@@ -24,7 +29,7 @@ export default function StudyMap({config,rows,candidates,selected,pick,expanded,
     const xs=rows.map(row=>row.station.lon),ys=rows.map(row=>row.station.lat)
     return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]
   },[rows])
-  const frame=(bounds:Bounds)=>fit(bounds,Math.max(1,w-112*unit),Math.max(1,h-164*unit))
+  const frame=(bounds:Bounds)=>fit(bounds,Math.max(1,w-84*unit),Math.max(1,h-110*unit))
   const minScale=layers?frame(layers.bounds).scale:1
   const view=camera==='basin' && layers?frame(layers.bounds):camera && camera!=='basin'?camera:frame(stationBounds)
   const inspected=rows.find(row=>row.station.id===(hover ?? (expanded?selected:undefined)))
@@ -32,7 +37,7 @@ export default function StudyMap({config,rows,candidates,selected,pick,expanded,
   const px=(lon:number)=>w/2+(lon-x)*scale
   const py=(lat:number)=>h/2+(y-north(lat))*scale
   const points=stationSymbols(rows.map(row=>({station:row.station,flag:candidates.includes(row),active:row.station.id===selected,
-    left:px(row.station.lon),top:py(row.station.lat)})),16*unit).sort((a,b)=>Number(a.active)-Number(b.active)||Number(a.flag)-Number(b.flag))
+    left:px(row.station.lon),top:py(row.station.lat)})),22*unit).sort((a,b)=>Number(a.active)-Number(b.active)||Number(a.flag)-Number(b.flag))
   useEffect(()=>{
     if(layers || failed)return
     const controller=new AbortController()
@@ -64,27 +69,27 @@ export default function StudyMap({config,rows,candidates,selected,pick,expanded,
     ctx.translate(w/2-x*scale,h/2+y*scale)
     ctx.scale(scale,scale)
     ctx.lineJoin='round';ctx.lineCap='round'
-    ctx.fillStyle='rgba(24,106,88,.08)'
+    ctx.fillStyle=dark?'rgba(42,140,128,.14)':'rgba(24,106,88,.08)'
     ctx.fill(layers.basin,'evenodd')
-    ctx.strokeStyle='rgba(90,115,112,.45)';ctx.lineWidth=unit/scale
+    ctx.strokeStyle=dark?'rgba(132,180,178,.32)':'rgba(90,115,112,.45)';ctx.lineWidth=unit/scale
     ctx.stroke(layers.basin)
-    ctx.strokeStyle='#ffffff';ctx.lineWidth=3.9*unit/scale;ctx.stroke(layers.river)
-    ctx.strokeStyle='#2880a1';ctx.lineWidth=2.3*unit/scale;ctx.stroke(layers.river)
+    ctx.strokeStyle=dark?'#091117':'#ffffff';ctx.lineWidth=3.9*unit/scale;ctx.stroke(layers.river)
+    ctx.strokeStyle=dark?'#38a8cf':'#2880a1';ctx.lineWidth=2.3*unit/scale;ctx.stroke(layers.river)
     ctx.restore()
-    drawAnchors(ctx,points,5*unit)
+    drawAnchors(ctx,points,5*unit,dark?{stroke:'rgba(166,198,196,.72)',dot:'#9ed6cc'}:undefined)
     const labels:{l:number;r:number;t:number;b:number}[]=[]
     for(const p of points){
       const {left,top,active,flag}=p
-      const radius=(active?8:flag?6.7:5.4)*unit
+      const radius=(active?8.5:flag?7:5.8)*unit
       ctx.save();ctx.translate(left,top)
       if(active){
-        ctx.strokeStyle='#b86a14';ctx.lineWidth=1.5*unit
+        ctx.strokeStyle=dark?'#f2b646':'#b86a14';ctx.lineWidth=1.8*unit
         ctx.beginPath();ctx.arc(0,0,radius+5*unit,0,2*Math.PI);ctx.stroke()
       }
       ctx.beginPath()
       if(flag){ctx.rotate(Math.PI/4);ctx.rect(-radius*.8,-radius*.8,1.6*radius,1.6*radius)}
       else ctx.arc(0,0,radius,0,2*Math.PI)
-      ctx.fillStyle=flag?gold:mint;ctx.strokeStyle='#ffffff';ctx.lineWidth=2*unit
+      ctx.fillStyle=flag?palette.gold:palette.accent;ctx.strokeStyle=active?'#ffffff':(dark?'#091117':'#ffffff');ctx.lineWidth=2*unit
       ctx.fill();ctx.stroke();ctx.restore()
     }
     // Place the current and hovered names first, then fit other labels clear of every marker.
@@ -100,17 +105,17 @@ export default function StudyMap({config,rows,candidates,selected,pick,expanded,
         if(l<2 || r>w-2 || t<3 || b>h-4 || labels.some(a=>l<a.r && r>a.l && t<a.b && b>a.t))continue
         if(points.some(a=>a!==p && a.left>l-8*unit && a.left<r+8*unit && a.top>t-8*unit && a.top<b+8*unit))continue
         if(highlight){
-          ctx.fillStyle='#fef3dc';ctx.beginPath();ctx.roundRect(l,t,width,height,5*unit);ctx.fill()
-          ctx.strokeStyle='#b86a14';ctx.lineWidth=1;ctx.stroke()
+          ctx.fillStyle=dark?'#292112':'#fef3dc';ctx.beginPath();ctx.roundRect(l,t,width,height,5*unit);ctx.fill()
+          ctx.strokeStyle=dark?'#f2b646':'#b86a14';ctx.lineWidth=1;ctx.stroke()
         }
         ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round'
-        if(!highlight){ctx.lineWidth=3*unit;ctx.strokeStyle='rgba(255,255,255,.92)';ctx.strokeText(label,l+width/2,t+height/2)}
-        ctx.fillStyle='#172326';ctx.fillText(label,l+width/2,t+height/2)
+        if(!highlight){ctx.lineWidth=3*unit;ctx.strokeStyle=dark?'rgba(9,17,23,.92)':'rgba(255,255,255,.92)';ctx.strokeText(label,l+width/2,t+height/2)}
+        ctx.fillStyle=highlight?(dark?'#ffe8b6':'#5e3107'):(dark?'#ecf4f2':'#172326');ctx.fillText(label,l+width/2,t+height/2)
         labels.push({l:l-2,r:r+2,t:t-2,b:b+2})
         break
       }
     }
-  },[layers,w,h,x,y,scale,hover,rows,candidates,selected])
+  },[layers,w,h,x,y,scale,hover,rows,candidates,selected,theme])
 
   function zoom(factor:number,dx=0,dy=0){
     const next=Math.max(minScale,Math.min(1600*unit,scale*factor))

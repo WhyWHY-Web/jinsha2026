@@ -25,9 +25,9 @@
 .demo-guide-dock {
   flex: none;
   width: 100%;
-  border-bottom: 1px solid var(--ui-edge, #ccd4ce);
+  border-bottom: 1px solid var(--ui-edge, var(--ui-edge));
   background: var(--ui-paper, #ffffff);
-  color: var(--ui-ink, #172326);
+  color: var(--ui-ink, var(--ui-ink));
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
 }
@@ -44,14 +44,14 @@
   align-items: center;
   gap: 7px;
   font-weight: 600;
-  color: #186a58;
+  color: var(--ui-accent);
 }
 .demo-guide-clock {
   padding: 2px 8px;
   border-radius: 999px;
-  background: #e7f3ef;
-  border: 1px solid #b8d8cc;
-  color: #186a58;
+  background: var(--ui-active);
+  border: 1px solid var(--ui-accent-edge);
+  color: var(--ui-accent);
   font-weight: 600;
 }
 .demo-guide-clock[data-warn="true"] {
@@ -68,9 +68,9 @@
 .demo-guide-dock button {
   cursor: pointer;
   font: inherit;
-  color: #172326;
-  background: #ffffff;
-  border: 1px solid #ccd4ce;
+  color: var(--ui-ink);
+  background: var(--ui-paper);
+  border: 1px solid var(--ui-edge);
   border-radius: 6px;
   padding: 3px 8px;
   min-height: 26px;
@@ -80,9 +80,9 @@
 }
 .demo-guide-dock button:hover,
 .demo-guide-dock button[aria-current="step"] {
-  background: #e7f3ef;
-  border-color: #186a58;
-  color: #186a58;
+  background: var(--ui-active);
+  border-color: var(--ui-accent);
+  color: var(--ui-accent);
 }
 .demo-guide-steps {
   display: flex;
@@ -97,7 +97,7 @@
 .demo-guide-cue {
   margin: 0;
   padding: 4px var(--desk-gutter, 18px) 7px;
-  border-top: 1px solid var(--ui-line, #e2e6e2);
+  border-top: 1px solid var(--ui-line, var(--ui-line));
   color: #c7dedb;
   line-height: 1.45;
 }

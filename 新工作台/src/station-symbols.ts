@@ -16,15 +16,20 @@ export function stationSymbols<T extends {left:number;top:number}>(anchors:T[],s
   return points
 }
 
-export function drawAnchors(ctx:CanvasRenderingContext2D,points:ReturnType<typeof stationSymbols>,radius:number){
+export function drawAnchors(
+  ctx:CanvasRenderingContext2D,
+  points:ReturnType<typeof stationSymbols>,
+  radius:number,
+  options?:{stroke?:string;dot?:string}
+){
   ctx.save()
-  ctx.strokeStyle='#6c8280'
-  ctx.lineWidth=1
-  ctx.fillStyle='#172326'
+  ctx.strokeStyle=options?.stroke??'#6c8280'
+  ctx.lineWidth=1.15
+  ctx.fillStyle=options?.dot??'#172326'
   for(const p of points){
     if(Math.hypot(p.left-p.x0,p.top-p.y0)<=radius)continue
     ctx.beginPath();ctx.moveTo(p.x0,p.y0);ctx.lineTo(p.left,p.top);ctx.stroke()
-    ctx.beginPath();ctx.arc(p.x0,p.y0,1.8,0,Math.PI*2);ctx.fill()
+    ctx.beginPath();ctx.arc(p.x0,p.y0,2.2,0,Math.PI*2);ctx.fill()
   }
   ctx.restore()
 }

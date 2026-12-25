@@ -4,7 +4,7 @@
   --board-small:clamp(14px,.85vw,17px);
   display:flex;flex-direction:column;height:100%;gap:var(--board-gap);
   padding:var(--board-gap) clamp(10px,1.25vw,28px);overflow:auto;
-  box-sizing:border-box;background:var(--ui-ground);color:var(--ui-ink);color-scheme:light;
+  box-sizing:border-box;background:var(--ui-ground);color:var(--ui-ink);color-scheme: inherit;
   font-size:clamp(15px,.98vw,19px);font-variant-numeric:tabular-nums;
   scrollbar-width:thin;scrollbar-color:var(--ui-edge) var(--ui-ground)
 }
@@ -32,9 +32,9 @@
 .board-heading>span,.board-selection-label,.board-footer>span{color:var(--ui-muted);font-size:var(--board-small)}
 .board-actions,.board-methods{margin-left:auto}
 .board-heading button,.board-context>div button[aria-pressed=true]{
-  color:white;background:var(--ui-action);border-color:var(--ui-action);padding-inline:13px
+  color:var(--ui-on-accent);background:var(--ui-action);border-color:var(--ui-action);padding-inline:13px
 }
-.board-heading button:enabled:hover,.board-context>div button[aria-pressed=true]:hover{color:white;background:var(--ui-action-hover);border-color:var(--ui-action-hover)}
+.board-heading button:enabled:hover,.board-context>div button[aria-pressed=true]:hover{color:var(--ui-on-accent);background:var(--ui-action-hover);border-color:var(--ui-action-hover)}
 .board-context>div,.board-panel>header>div,.board-profile-tabs{display:flex;flex-wrap:wrap;gap:5px}
 .board-context>div button{padding-inline:13px}
 .board-selection-label{display:flex;align-items:center;gap:6px}
@@ -96,7 +96,7 @@
   position:fixed;inset:0;width:min(96vw,1800px);height:94dvh;margin:auto;border-radius:12px;padding:0 12px 12px;
   box-shadow:0 16px 48px #103d3526;font-size:16px
 }
-.board-figure:modal::backdrop{background:rgba(23,35,38,.45)}
+.board-figure:modal::backdrop{background:rgba(0,0,0,.45)}
 .board-figure:modal .board-chart-tools{order:0;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--ui-line);padding:12px 4px;margin-bottom:12px}
 .board-chart-tools strong{margin-right:auto;font-size:1.12em}
 .board-figure:modal .board-risk-table td{padding:12px}
@@ -132,14 +132,14 @@
 .dashboard-map-surface{flex:1;position:relative;min-height:420px;isolation:isolate}
 .dashboard-map-surface .map-surface,.dashboard-map-surface .terrain{position:absolute;inset:0;height:100%}
 .dashboard-map .map-tools{top:8px;right:8px;bottom:auto;display:grid;grid-template-columns:repeat(2,32px);gap:4px}
-.dashboard-map .map-tools button{width:32px;height:32px;padding:4px;background:rgba(255,255,255,.94);color:var(--ui-ink);border-color:var(--ui-edge)}
+.dashboard-map .map-tools button{width:32px;height:32px;padding:4px;background:var(--ui-map-label-bg);color:var(--ui-ink);border-color:var(--ui-edge)}
 .dashboard-map .map-tools button[aria-label="全屏工作台"]{display:none}
-.dashboard-map .map-source-note{left:7px;right:7px;bottom:6px;max-width:calc(100% - 16px);font-size:10px;line-height:1.4;padding:4px 6px;background:rgba(255,255,255,.94);color:var(--ui-ink);border:1px solid var(--ui-edge)}
+.dashboard-map .map-source-note{left:7px;right:7px;bottom:6px;max-width:calc(100% - 16px);font-size:10px;line-height:1.4;padding:4px 6px;background:var(--ui-map-label-bg);color:var(--ui-ink);border:1px solid var(--ui-edge)}
 .dashboard-map .map-source-note :is(a,b){font-size:inherit}
 .eco-dashboard .map-pin,.eco-dashboard .map-pin:enabled:hover,.eco-dashboard .map-pin[aria-pressed=true]{
   display:flex;flex-direction:column-reverse;align-items:center;gap:0;min-height:0;padding:0;background:transparent;border:0;border-radius:0
 }
-.dashboard-map-selection{display:grid;gap:6px;padding:10px;background:rgba(255,255,255,.95);color:var(--ui-ink);border:1px solid var(--ui-edge);border-radius:6px;font-size:var(--board-small)}
+.dashboard-map-selection{display:grid;gap:6px;padding:10px;background:var(--ui-map-label-bg);color:var(--ui-ink);border:1px solid var(--ui-edge);border-radius:6px;font-size:var(--board-small)}
 .dashboard-map-legend{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 12px;padding:8px;background:var(--ui-soft);border-top:1px solid var(--ui-line);color:var(--ui-muted);font-size:var(--board-small);flex:none}
 .dashboard-map-legend span{display:flex;gap:5px;align-items:center}
 .dashboard-map-legend i{width:8px;height:8px}

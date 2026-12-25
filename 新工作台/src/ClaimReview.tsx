@@ -78,6 +78,7 @@ function RulingForm({cx,row,parts,sentence,reviewer,save,edit,discard,canAdjust,
   const [replacement,setReplacement]=useState(row.replacement||row.suggestion)
   const [useAI,chooseAI]=useState(row.ai?.accepted??false)
   const [editingUnderstanding,setEditingUnderstanding]=useState(false)
+  const [rulingOpen,setRulingOpen]=useState(false)
   const [uClaim,setUClaim]=useState<StructuredClaimType>(row.understanding.claim)
   const [uCount,setUCount]=useState(row.understanding.count===null?'':String(row.understanding.count))
   const [uPeriod,setUPeriod]=useState(row.understanding.period===null?'':String(row.understanding.period))
@@ -91,70 +92,85 @@ function RulingForm({cx,row,parts,sentence,reviewer,save,edit,discard,canAdjust,
   const blocked=siblingSaved&&copiesAI
   const revised=decision==='修改'?checkClaims(cx,replacement):acceptAI?checkClaims(cx,finding.rewrite):[]
   const issue=(decision==='修改'||acceptAI)&&(!revised.length||revised.some(p=>p.verdict!=='支持'))
+  const missingFields=[!name.trim()?'填写复核人':'',decision==='待审'?'选择裁决':'',decision==='修改'&&!replacement.trim()?'填写修订句':'',!reason.trim()?'填写裁决理由':''].filter(Boolean)
+  const quickAdopt=()=>{
+    if(saved||blocked)return
+    edit()
+    if(canAdopt&&!row.suggestion)chooseAI(true)
+    setDecision('接受建议')
+    if(!reason.trim())setReason('已核对逐期林格读数与缺测记录，按证据口径采纳改写建议。')
+    setRulingOpen(true)
+  }
   return <form onChange={edit} onSubmit={e=>{
     e.preventDefault()
     if(saved||blocked)return
     const accepted=acceptAI||copiesAI
     save({...row,...(ai?{ai:{...ai,accepted}}:{}),decision,reason:reason.trim(),reviewer:name.trim(),replacement:decision==='修改'?replacement.trim():'',decidedAt:new Date().toISOString()})
   }}>
-    <h4>人工裁决 · {row.decidedAt?'已记录':'待保存'}</h4>
-    <div className="claim-understanding">
-      <p><strong>系统理解为：</strong>{describeUnderstanding(row.understanding)}</p>
-      {canAdjust&&!saved&&onAdjust&&<>
-        <button type="button" className="claim-adjust-toggle" aria-expanded={editingUnderstanding} onClick={()=>setEditingUnderstanding(v=>!v)}>
-          {editingUnderstanding?'收起理解调整':'调整系统理解'}
-        </button>
-        {editingUnderstanding&&<div className="claim-understanding-editor">
-          <label>断言类型<select aria-label="理解断言类型" value={uClaim} onChange={e=>setUClaim(e.target.value as StructuredClaimType)}>
-            {structuredClaims.map(c=><option key={c} value={c}>{claimTypeLabels[c]}</option>)}
-          </select></label>
-          <label>数量（格，留空表示未指明）<input type="number" min={0} max={100000} value={uCount} onChange={e=>setUCount(e.target.value)}/></label>
-          <label>随访期次（1–12，留空表示整批）<input type="number" min={1} max={12} value={uPeriod} onChange={e=>setUPeriod(e.target.value)}/></label>
-          <label className="claim-consent"><input type="checkbox" checked={uNegated} onChange={e=>setUNegated(e.target.checked)}/>含否定表述</label>
-          <button type="button" onClick={()=>{
-            const countNum=uCount.trim()===''?null:Math.max(0,Math.floor(Number(uCount)))
-            const periodNum=uPeriod.trim()===''?null:Math.min(12,Math.max(1,Math.floor(Number(uPeriod))))
-            onAdjust({
-              claim:uClaim,
-              count:countNum!==null&&Number.isSafeInteger(countNum)?countNum:null,
-              period:periodNum!==null&&Number.isSafeInteger(periodNum)?periodNum:null,
-              negated:uNegated
-            })
-            setEditingUnderstanding(false)
-          }}>按修改后理解重判</button>
-        </div>}
-      </>}
-    </div>
-    <p>规则核对：<b className="claim-verdict-badge" data-verdict={row.verdict}>{row.verdict}</b></p>
+    <h4>判定结果 · <b className="claim-verdict-badge" data-verdict={row.verdict}>{row.verdict}</b></h4>
     <p className="claim-issue">{row.gaps.join(' ')||'所核数量与本次记录相符，请确认句意及范围。'}</p>
-    <p>{row.suggestion?'规则建议「'+row.suggestion+'」':'规则未给出替换稿。'}</p>
+    <p>{row.suggestion?'建议改写：「'+row.suggestion+'」':'规则未给出替换稿。'}</p>
     {row.suggestion&&row.suggestion!==row.text&&<SuggestionDiff original={row.text} suggested={row.suggestion}/>}
-    {ai&&<div aria-live="polite">
-      <strong>模型意见 · {parts.every(p=>p.verdict==='支持')?'原句事实核对通过，仅供措辞参考':'待人工确认'}</strong>
+    {ai&&<div aria-live="polite" className="claim-ai-box">
+      <strong>智能核查意见 · {parts.every(p=>p.verdict==='支持')?'原句事实核对通过，仅供措辞参考':'建议改写供参考'}</strong>
       <p><small>{ai.model}{finding&&!parts.every(p=>p.verdict==='支持')?' · '+finding.type:finding?' · 措辞参考':' · 未发现其他问题'}</small></p>
       {finding&&<>
-        <p>整句改写「{finding.rewrite}」</p>
+        <p>整句改写：「{finding.rewrite}」</p>
         <SuggestionDiff original={sentence} suggested={finding.rewrite}/>
         <details><summary>引用依据 · {ai.evidenceIds.join('、')}</summary>
           {sentenceEvidence(cx,parts).filter(e=>ai.evidenceIds.includes(e.id)).map(e=><p key={e.id}><b>{e.id}</b> {e.text}</p>)}
         </details>
       </>}
     </div>}
-    <label>复核人<input aria-label="复核人" required readOnly={saved} maxLength={60} value={name} placeholder="姓名或代号" onChange={e=>setName(e.target.value)}/></label>
-    <label>裁决<select aria-label="裁决" disabled={saved} value={decision} onChange={e=>setDecision(e.target.value as Decision)}>
-      {decisions.map(d=><option key={d} disabled={d==='待审'||d==='保留原句'&&row.verdict!=='支持'||d==='接受建议'&&!row.suggestion&&!canAdopt||d==='修改'&&!row.refs.length}>{d}</option>)}
-    </select></label>
-    {decision==='接受建议'&&canAdopt&&row.suggestion&&<label className="claim-consent">
-      <input type="checkbox" checked={useAI} disabled={saved} onChange={e=>chooseAI(e.target.checked)}/>采用 AI 整句改写（同时处理本句全部片段，默认采用规则建议）
-    </label>}
-    {siblingSaved&&finding&&!row.decidedAt&&<small>本句已有其他片段完成裁决。要采用整句建议，请另起修订。</small>}
-    {decision==='修改'&&<label>修订句<textarea aria-label="修订句" rows={3} maxLength={300} value={replacement} readOnly={saved} onChange={e=>setReplacement(e.target.value)}/></label>}
-    {revised.map(part=><EvidenceList key={part.start+'-'+part.text} cx={cx} row={part} revised/>)}
-    {issue&&<small>改稿仍需核对，保存后仅可导出待审稿。{revised.find(p=>p.gaps.length)?.gaps.join(' ')}</small>}
-    <label>裁决理由<textarea aria-label="裁决理由" required readOnly={saved} maxLength={300} rows={2} value={reason} placeholder="核对了哪些记录，还缺什么？" onChange={e=>setReason(e.target.value)}/></label>
-    <div className="claim-save"><button className="claim-action" disabled={saved||blocked||!name.trim()||!reason.trim()||decision==='待审'||decision==='修改'&&!replacement.trim()}>保存意见并到下一条</button>
-    {discard&&<button type="button" onClick={discard}>放弃本句更改</button>}</div>
-    {row.decidedAt&&<small>{row.reviewer} · {row.decision} · {new Date(row.decidedAt).toLocaleString('zh-CN')}。修改已记录的裁决请另起修订。</small>}
+    {!saved&&!blocked&&(row.suggestion||canAdopt)&&<button type="button" className="claim-quick-adopt" onClick={quickAdopt}>一键采纳建议并填理由</button>}
+    <details className="claim-ruling-box" open={saved||Boolean(discard)||rulingOpen||undefined}>
+      <summary>人工裁决与留痕 · {row.decidedAt?'已记录（'+row.decision+'）':'展开填写或确认保存'}</summary>
+      <div className="claim-ruling-inner">
+        <div className="claim-understanding">
+          <p><strong>系统理解为：</strong>{describeUnderstanding(row.understanding)}</p>
+          {canAdjust&&!saved&&onAdjust&&<details>
+            <summary className="claim-adjust-toggle">高级：调整句意理解</summary>
+            <div className="claim-understanding-editor">
+              <label>断言类型<select aria-label="理解断言类型" value={uClaim} onChange={e=>setUClaim(e.target.value as StructuredClaimType)}>
+                {structuredClaims.map(c=><option key={c} value={c}>{claimTypeLabels[c]}</option>)}
+              </select></label>
+              <label>数量（格，留空表示未指明）<input type="number" min={0} max={100000} value={uCount} onChange={e=>setUCount(e.target.value)}/></label>
+              <label>随访期次（1–12，留空表示整批）<input type="number" min={1} max={12} value={uPeriod} onChange={e=>setUPeriod(e.target.value)}/></label>
+              <label className="claim-consent"><input type="checkbox" checked={uNegated} onChange={e=>setUNegated(e.target.checked)}/>含否定表述</label>
+              <button type="button" onClick={()=>{
+                const countNum=uCount.trim()===''?null:Math.max(0,Math.floor(Number(uCount)))
+                const periodNum=uPeriod.trim()===''?null:Math.min(12,Math.max(1,Math.floor(Number(uPeriod))))
+                onAdjust({
+                  claim:uClaim,
+                  count:countNum!==null&&Number.isSafeInteger(countNum)?countNum:null,
+                  period:periodNum!==null&&Number.isSafeInteger(periodNum)?periodNum:null,
+                  negated:uNegated
+                })
+                setEditingUnderstanding(false)
+              }}>按修改后理解重判</button>
+            </div>
+          </details>}
+        </div>
+        <label>复核人<input aria-label="复核人" required readOnly={saved} maxLength={60} value={name} placeholder="姓名或代号" onChange={e=>setName(e.target.value)}/></label>
+        <label>裁决<select aria-label="裁决" disabled={saved} value={decision} onChange={e=>setDecision(e.target.value as Decision)}>
+          {decisions.map(d=><option key={d} disabled={d==='待审'||d==='保留原句'&&row.verdict!=='支持'||d==='接受建议'&&!row.suggestion&&!canAdopt||d==='修改'&&!row.refs.length}>{d}</option>)}
+        </select></label>
+        {decision==='接受建议'&&canAdopt&&row.suggestion&&<label className="claim-consent">
+          <input type="checkbox" checked={useAI} disabled={saved} onChange={e=>chooseAI(e.target.checked)}/>采用 AI 整句改写（同时处理本句全部片段，默认采用规则建议）
+        </label>}
+        {siblingSaved&&finding&&!row.decidedAt&&<small>本句已有其他片段完成裁决。要采用整句建议，请另起修订。</small>}
+        {decision==='修改'&&<label>修订句<textarea aria-label="修订句" rows={3} maxLength={300} value={replacement} readOnly={saved} onChange={e=>setReplacement(e.target.value)}/></label>}
+        {revised.map(part=><EvidenceList key={part.start+'-'+part.text} cx={cx} row={part} revised/>)}
+        {issue&&<small>改稿仍需核对，保存后仅可导出待审稿。{revised.find(p=>p.gaps.length)?.gaps.join(' ')}</small>}
+        <label>裁决理由<textarea aria-label="裁决理由" required readOnly={saved} maxLength={300} rows={2} value={reason} placeholder="核对了哪些记录，还缺什么？" onChange={e=>setReason(e.target.value)}/></label>
+        <div className="claim-save">
+          {!saved&&!blocked&&missingFields.length>0&&<small>完成保存还需：{missingFields.join('、')}</small>}
+          <button className="claim-action" disabled={saved||blocked||missingFields.length>0}>保存意见并到下一条</button>
+          {discard&&<button type="button" onClick={discard}>放弃本句更改</button>}
+        </div>
+        {row.decidedAt&&<small>{row.reviewer} · {row.decision} · {new Date(row.decidedAt).toLocaleString('zh-CN')}。修改已记录的裁决请另起修订。</small>}
+      </div>
+    </details>
   </form>
 }
 
@@ -346,9 +362,9 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
             const s2=isShigu?'5格首次达线，4格缺测未定。R16C11 已完全恢复。缺数据的四格肯定越来越糟。':(unknownCount?`缺测的${unknownCount}格肯定持续退化。`:'缺数据的林格肯定越来越糟。')
             const s3=isShigu?'R16C10 的林地退化完全由本次干旱造成。':`${unknownCount}格首次达线，${confirmedCount}格缺测未定。`
             return <div className="claim-samples" role="group" aria-label="公开构造测试样句">
-              <button type="button" disabled={pending||dirty||revising} onClick={()=>edit(s1)}>样句 1 · 越权恢复</button>
-              <button type="button" disabled={pending||dirty||revising} onClick={()=>edit(s2)}>样句 2 · 缺测臆断</button>
-              <button type="button" disabled={pending||dirty||revising} onClick={()=>edit(s3)}>样句 3 · 数量互换</button>
+              <button type="button" disabled={pending||dirty||revising} onClick={()=>edit(s1)}>示例 1 · 夸大恢复</button>
+              <button type="button" disabled={pending||dirty||revising} onClick={()=>edit(s2)}>示例 2 · 缺测臆断</button>
+              <button type="button" disabled={pending||dirty||revising} onClick={()=>edit(s3)}>{isShigu?'示例 3 · 单因归因':'示例 3 · 数量写反'}</button>
             </div>
           })()}</>}
         <div className="claim-check-bar">
@@ -356,23 +372,24 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
           {aiConfigured&&<label className="claim-smart-toggle" data-enabled={cloud||undefined}>
             <input type="checkbox" aria-label="智能核查（将脱敏句子和对应证据发送给智谱复核）" disabled={pending} checked={cloud} onChange={e=>setCloud(e.target.checked)}/>
             <span>智能核查</span>
-            <small>{cloud?'已开启 · 超时自动静默回退本地规则':'关闭 · 仅本地规则'}</small>
+            <small>{cloud?'已开启 · 超时回退本地规则':'已关闭 · 仅用本地规则'}</small>
           </label>}
         </div>
-        {aiConfigured&&cloud&&<details className="claim-send"><summary>发送前预览 · 智谱 BigModel · 仅本次原句与证据</summary>
-          <p>用于措辞复核。请确认内容已脱敏且获准发送；关闭“智能核查”开关可只用本地规则。对话历史、个人台账和操作命令不发送。</p>
-          {([...new Set(previewRows.map(r=>r.sentence))]).map(s=>{
-            const parts=previewRows.filter(r=>r.sentence===s)
-            return <div key={s}><b>第 {s} 句</b><p>{draft.slice(parts[0].start,parts.at(-1)!.end)}</p>
-              {sentenceEvidence(cx,parts).map(e=><p key={e.id}><small>{e.id}</small> {e.text}</p>)}</div>
-          })}
-        </details>}
         {cloud&&retryable&&<button type="button" onClick={()=>void run(true)} disabled={pending||dirty||revising}>仅重试未完成且未裁决的句子</button>}
         <p role="status">{dirty?message+'，请先保存或放弃更改。':notice||meta.notice}</p>
-        {!!meta.calls&&<small>{meta.model} · {meta.calls} 次 · {meta.elapsedMs} ms · {meta.tokens??'未知'} tokens · 实付待对账</small>}
-        {!!state.attempts?.length&&<details><summary>请求记录 · {state.attempts.length} 次（含失败和重试）</summary>
-          {state.attempts.map((a,i)=><p key={i}>原文 V{a.draftVersion??state.version} · 第 {a.sentence} 句 · {a.status} · {a.elapsedMs} ms · {a.model} · {a.promptVersion} · {a.error||'已收到'}<br/>
-            <small>{a.at} · tokens {a.tokens??'未知'} · 实付待对账</small></p>)}</details>}
+        {((aiConfigured&&cloud)||!!meta.calls||!!state.attempts?.length)&&<details className="claim-tech">
+          <summary>核查技术明细（发送预览与调用记录）</summary>
+          {aiConfigured&&cloud&&<div className="claim-send">
+            <p>发送前预览（仅本次脱敏原句与对应证据）：</p>
+            {([...new Set(previewRows.map(r=>r.sentence))]).map(s=>{
+              const parts=previewRows.filter(r=>r.sentence===s)
+              return <div key={s}><b>第 {s} 句</b><p>{draft.slice(parts[0].start,parts.at(-1)!.end)}</p>
+                {sentenceEvidence(cx,parts).map(e=><p key={e.id}><small>{e.id}</small> {e.text}</p>)}</div>
+            })}
+          </div>}
+          {!!meta.calls&&<small>{meta.model} · {meta.calls} 次 · {meta.elapsedMs} ms · {meta.tokens??'未知'} tokens</small>}
+          {!!state.attempts?.length&&<div>{state.attempts.map((a,i)=><p key={i}>原文 V{a.draftVersion??state.version} · 第 {a.sentence} 句 · {a.status} · {a.elapsedMs} ms · {a.model} · {a.error||'已收到'}</p>)}</div>}
+        </details>}
         <div className="claim-parts">
           {rows.map((row,i)=>{const attempt=state.attempts?.slice().reverse().find(a=>a.sentence===row.sentence&&(a.draftVersion??state.version)===state.version);return <button type="button" key={row.start} data-verdict={row.verdict} disabled={dirty&&selected!==row} aria-pressed={selected===row} onClick={()=>{
             setIndex(i)

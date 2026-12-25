@@ -5,6 +5,7 @@ import type {YearMetric} from '../server/year-types.ts'
 import {cached,fit,loadNetwork,north,type View,type Bounds,type Layers} from './study-network'
 import {drawAnchors,stationSymbols} from './station-symbols'
 import {annualLabels,metricAlert,reading,scaleFor,type Mode,type YearRow} from './year-series'
+import {useTheme} from './theme'
 
 type Props={
   map?:MapConfig;year:number;before:number|null;rows:YearRow[];active:string;metric:YearMetric;mode:Mode
@@ -19,6 +20,13 @@ const distance=(scale:number,lat:number)=>{
   const kmPerPx=111.32*Math.cos(lat*Math.PI/180)/scale
   const km=[1000,500,200,100,50,20,10,5,2,1].find(km=>km/kmPerPx<=94)??1
   return {km,width:km/kmPerPx}
+}
+
+function glyphInk(hex:string,dark:boolean){
+  if(!/^#[0-9a-f]{6}$/i.test(hex))return dark?'#ecf4f2':'#172326'
+  const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16)
+  const luma=(0.299*r+0.587*g+0.114*b)/255
+  return luma>0.58?'#0c1614':'#f7fbfa'
 }
 
 type Camera=View|'basin'|null
@@ -66,14 +74,15 @@ export default function YearMap(props:Props){
       </div>
       <span>{meta.short}{meta.unit?' · '+meta.unit:''}　{changed?'− 降低　+ 升高':'由浅至深'}　× 缺测</span>
     </div>
-    <p className="yr-support">{basinSample}/{basinTotal} 子流域有站 · 有值 {pair&&supported(comparison).size+' → '}{supported(rows).size} / {basinTotal}。
-      {pair?'两期同色阶。':'深色区无有效站。'}{rows.some(row=>metricAlert(row,metric))&&'三角标示本指标突变。'}站点值不代表区域。</p>
+    <p className="yr-support">{basinSample}/{basinTotal} 子流域有站 · 有值 {pair&&supported(comparison).size+' → '}{supported(rows).size} / {basinTotal} · 滚轮缩放与拖拽 · 站点值不代表全域</p>
   </section>
 }
 
 function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,camera,set,layers,reference=false,showTools=true,wide}:Props&{
   camera:Camera;set:(v:Camera)=>void;layers?:Layers;reference?:boolean;showTools?:boolean
 }){
+  const theme=useTheme()
+  const dark=theme==='dark'
   const ref=useRef<HTMLCanvasElement>(null)
   const [size,resize]=useState({w:1,h:1})
   const [missingRelief,setMissing]=useState(false)
@@ -83,7 +92,7 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
     const xs=rows.map(s=>s.lon),ys=rows.map(s=>s.lat)
     return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)] as Bounds
   },[rows])
-  const frame=(bounds:Bounds)=>fit(bounds,Math.max(1,w-(w<500?76:180)),Math.max(1,h-(w<500?112:70)))
+  const frame=(bounds:Bounds)=>fit(bounds,Math.max(1,w-(w<500?44:84)),Math.max(1,h-(w<500?64:44)))
   const basin=frame(layers?.bounds??domain),stations=frame(domain)
   const view=camera==='basin'?basin:camera??stations
   const {x,y,scale}=view
@@ -91,11 +100,12 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
   const selected=rows.find(s=>s.id===active)!
   const colorScale=scaleFor(metric,mode)
   const meta=annualLabels[metric],changed=mode!=='level'&&mode!=='pair'
-  const markers=stationSymbols(rows.map(row=>({row,left:px(row.lon),top:py(row.lat)})),w<480?19:22)
+  const markers=stationSymbols(rows.map(row=>({row,left:px(row.lon),top:py(row.lat)})),w<480?24:32)
     .map(p=>({...p,cx:p.left,cy:p.top,chosen:p.row.id===active,lit:p.row.id===highlight}))
   const support=supported(rows)
   const center=markers.find(p=>p.chosen)!
-  const zoom=(n:number)=>set(zoomFor(view,n,basin.scale,stations.scale*10))
+  const minScale=basin.scale,maxScale=stations.scale*10
+  const zoom=(n:number)=>set(zoomFor(view,n,minScale,maxScale))
   const focus=()=>set({x:selected.lon,y:north(selected.lat),scale:Math.max(stations.scale*2.2,scale)})
   const ruler=distance(scale,Math.atan(Math.sinh(y*Math.PI/180))*180/Math.PI)
   const relief=map?.context
@@ -105,6 +115,21 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
     observer.observe(ref.current!)
     return ()=>observer.disconnect()
   },[])
+  useEffect(()=>{
+    const el=ref.current
+    if(!el)return
+    const wheel=(e:WheelEvent)=>{
+      e.preventDefault()
+      const factor=e.deltaY>0?0.84:1.19
+      const next=Math.max(minScale,Math.min(maxScale,scale*factor))
+      if(next===scale)return
+      const dx=e.offsetX-w/2,dy=e.offsetY-h/2
+      const shift=1/scale-1/next
+      set({x:x+dx*shift,y:y-dy*shift,scale:next})
+    }
+    el.addEventListener('wheel',wheel,{passive:false})
+    return ()=>el.removeEventListener('wheel',wheel)
+  },[x,y,scale,w,h,minScale,maxScale,set])
   useEffect(()=>{
     if(camera&&camera!=='basin'&&(center.cx<22||center.cx>w-48||center.cy<28||center.cy>h-24))
       set({x:selected.lon,y:north(selected.lat),scale})
@@ -121,48 +146,60 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
     ctx.translate(w/2-x*scale,h/2+y*scale)
     ctx.scale(scale,scale)
     ctx.lineCap='round';ctx.lineJoin='round'
+    const basinFill=dark?'rgba(42,140,128,.14)':'rgba(24,106,88,.08)'
+    const unsupportedFill=dark?'rgba(110,136,142,.18)':'rgba(180,192,188,.35)'
+    const areaStroke=dark?'rgba(132,180,178,.32)':'rgba(90,115,112,.45)'
+    const selectedBasinColor=dark?'#f2b646':'#b86a14'
+    const streamColor=dark?'rgba(56,168,207,.42)':'rgba(40,128,161,.45)'
+    const riverColor=dark?'#38a8cf':'#2880a1'
     if(layers){
       const stroke=(path:Path2D,color:string,weight:number)=>{
         ctx.lineWidth=weight/scale;ctx.strokeStyle=color;ctx.stroke(path)
       }
-      ctx.fillStyle='rgba(24,106,88,.08)'
+      ctx.fillStyle=basinFill
       ctx.fill(layers.basin,'evenodd')
       for(const [id,area] of layers.areas){
         if(!support.has(id)){
-          ctx.fillStyle='rgba(180,192,188,.35)'
+          ctx.fillStyle=unsupportedFill
           ctx.fill(area,'evenodd')
         }
-        stroke(area,'rgba(90,115,112,.45)',.8)
+        stroke(area,areaStroke,.85)
       }
       for(const id of selected.basins){
         const area=layers.areas.get(id)
-        if(area)stroke(area,'#b86a14',1.5)
+        if(area)stroke(area,selectedBasinColor,1.7)
       }
-      stroke(layers.streams,'rgba(40,128,161,.45)',.85)
-      stroke(layers.river,'#2880a1',2.2)
+      stroke(layers.streams,streamColor,.95)
+      stroke(layers.river,riverColor,2.5)
     }
     ctx.restore()
-    drawAnchors(ctx,markers,7)
+    drawAnchors(ctx,markers,7.5,{
+      stroke:dark?'rgba(166,198,196,.72)':'#6c8280',
+      dot:dark?'#9ed6cc':'#172326'
+    })
     const blocked:Rect[]=[
-      {x:0,y:0,w:w<500?98:157,h:w<500?60:94},{x:w-54,y:0,w:54,h:265},
-      {x:0,y:h-42,w:112,h:42},{x:w-215,y:h-30,w:215,h:30},
-      ...markers.map(p=>({x:p.cx-11,y:p.cy-11,w:22,h:22}))
+      {x:0,y:0,w:w<500?112:182,h:w<500?68:78},{x:w-56,y:0,w:56,h:250},
+      {x:0,y:h-42,w:116,h:42},{x:w-215,y:h-34,w:215,h:34},
+      ...markers.map(p=>({x:p.cx-12,y:p.cy-12,w:24,h:24}))
     ]
-    const priority=(p:typeof markers[number])=>p.chosen?2:1
+    const priority=(p:typeof markers[number])=>p.chosen?3:p.lit?2:1
     const order=[...markers].sort((a,b)=>priority(b)-priority(a))
     const labels:{text:string;rect:Rect;point:typeof markers[number];font:string}[]=[]
     for(const p of order){
       if(p.cx<0||p.cy<0||p.cx>w||p.cy>h)continue
       const current=p.chosen
       const text=p.row.name+(current&&w>=390?'  '+reading(metric,p.row.value,changed):'')
-      ctx.font=(current?'600 14':w<500?'500 12':'500 13')+'px "Segoe UI","Microsoft YaHei",sans-serif'
-      const lw=ctx.measureText(text).width+(current?22:10),lh=current?28:21
-      const gap=current?18:12
-      const possible=[[gap,-lh/2],[-gap-lw,-lh/2],[-lw/2,-gap-lh],[-lw/2,gap]]
-      for(const dy of [22,-22,44,-44,66,-66,88,-88]){
+      ctx.font=(current?'700 14':w<500?'500 12':'500 13')+'px "Segoe UI","Microsoft YaHei",sans-serif'
+      const lw=ctx.measureText(text).width+(current?22:12),lh=current?28:22
+      const gap=current?20:14
+      const possible:[number,number][]=[
+        [gap,-lh/2],[-gap-lw,-lh/2],[-lw/2,-gap-lh],[-lw/2,gap],
+        [gap,-lh-8],[-gap-lw,-lh-8],[gap,8],[-gap-lw,8]
+      ]
+      for(const dy of [24,-24,48,-48,72,-72,96,-96]){
         possible.push([gap+6,dy-lh/2],[-lw-gap-6,dy-lh/2])
       }
-      if(w>=390)for(const offset of [48,78,108])for(const dy of [0,25,-25,50,-50]){
+      if(w>=390)for(const offset of [48,78,108])for(const dy of [0,26,-26,52,-52]){
         possible.push([offset,dy-lh/2],[-lw-offset,dy-lh/2])
       }
       const rect=possible.map(([dx,dy])=>({x:p.cx+dx,y:p.cy+dy,w:lw,h:lh}))
@@ -173,46 +210,48 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
       if(Math.abs(ly+rh/2-p.cy)>14||Math.abs(lx+rw/2-p.cx)>rw/2+15||current){
         ctx.beginPath();ctx.moveTo(p.cx,p.cy)
         ctx.lineTo(Math.max(lx,Math.min(lx+rw,p.cx)),Math.max(ly,Math.min(ly+rh,p.cy)))
-        ctx.strokeStyle=current?'#b86a14':'#7e9491';ctx.lineWidth=1;ctx.stroke()
+        ctx.strokeStyle=current?selectedBasinColor:dark?'rgba(158,196,192,.72)':'#7e9491'
+        ctx.lineWidth=current?1.4:1;ctx.stroke()
       }
       labels.push({rect,text,point:p,font:ctx.font})
     }
     ctx.textAlign='center';ctx.textBaseline='middle'
     for(const {rect:{x,y,w,h},point,text,font} of labels){
-      const current=point.lit||point.chosen
       ctx.font=font
-      ctx.fillStyle=point.chosen?'#fef3dc':point.lit?'#e7f3ef':'rgba(255,255,255,.92)'
-      ctx.beginPath();ctx.roundRect(x,y,w,h,4);ctx.fill()
-      ctx.strokeStyle=point.chosen?'#b86a14':point.lit?'#186a58':'#ccd4ce';ctx.lineWidth=1;ctx.stroke()
-      ctx.fillStyle='#172326';ctx.fillText(text,x+w/2,y+h/2)
+      ctx.fillStyle=point.chosen?(dark?'#292112':'#fef3dc'):point.lit?(dark?'#14352d':'#e7f3ef'):(dark?'rgba(15,24,30,.90)':'rgba(255,255,255,.94)')
+      ctx.beginPath();ctx.roundRect(x,y,w,h,5);ctx.fill()
+      ctx.strokeStyle=point.chosen?selectedBasinColor:point.lit?(dark?'#32c79a':'#186a58'):(dark?'rgba(210,230,226,.24)':'#ccd4ce')
+      ctx.lineWidth=point.chosen?1.4:1;ctx.stroke()
+      ctx.fillStyle=point.chosen?(dark?'#ffe8b6':'#5e3107'):(dark?'#ecf4f2':'#172326')
+      ctx.fillText(text,x+w/2,y+h/2)
     }
     for(const {row,cx,cy,chosen,lit} of order.reverse()){
       const value=row.value,fill=colorScale.color(value)
       ctx.save();ctx.translate(cx,cy)
-      const r=chosen||lit?9:7.5
+      const r=chosen||lit?11.5:9.2
       if(chosen||lit){
-        ctx.lineWidth=2;ctx.strokeStyle=chosen?'#b86a14':'#186a58'
-        ctx.beginPath();ctx.arc(0,0,r+5,0,Math.PI*2);ctx.stroke()
+        ctx.lineWidth=2.4;ctx.strokeStyle=chosen?selectedBasinColor:(dark?'#32c79a':'#186a58')
+        ctx.beginPath();ctx.arc(0,0,r+5.5,0,Math.PI*2);ctx.stroke()
       }
       ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill()
-      ctx.strokeStyle='#ffffff';ctx.lineWidth=1.5;ctx.stroke()
-      ctx.fillStyle='#172326';ctx.font='bold 12px "Segoe UI",sans-serif'
+      ctx.strokeStyle=chosen?'#ffffff':(dark?'#091117':'#ffffff');ctx.lineWidth=chosen?2.4:2;ctx.stroke()
+      ctx.fillStyle=glyphInk(fill,dark);ctx.font='700 13px "Segoe UI",sans-serif'
       if(value===null)ctx.fillText('×',0,-.5)
       else if(changed)ctx.fillText(value===0?'=':value>0?'+':'−',0,-.5)
       if(metricAlert(row,metric)){
-        ctx.beginPath();ctx.moveTo(0,-r-7);ctx.lineTo(-3.5,-r-2);ctx.lineTo(3.5,-r-2);ctx.closePath()
-        ctx.fillStyle='#b86a14';ctx.fill()
+        ctx.beginPath();ctx.moveTo(0,-r-8);ctx.lineTo(-4,-r-2);ctx.lineTo(4,-r-2);ctx.closePath()
+        ctx.fillStyle=selectedBasinColor;ctx.fill()
       }
       ctx.restore()
     }
     hitBoxes.current=labels.map(l=>({...l.rect,id:l.point.row.id}))
-  },[rows,active,highlight,metric,mode,w,h,x,y,scale,layers])
+  },[rows,active,highlight,metric,mode,w,h,x,y,scale,layers,theme])
   const hitBoxes=useRef<(Rect&{id:string})[]>([])
   function nearest(e:PointerEvent<HTMLCanvasElement>){
     const r=e.currentTarget.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top
     const label=hitBoxes.current.find(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h)
     if(label)return label.id
-    return markers.map(p=>({id:p.row.id,d:Math.hypot(x-p.cx,y-p.cy)})).filter(p=>p.d<15).sort((a,b)=>a.d-b.d)[0]?.id
+    return markers.map(p=>({id:p.row.id,d:Math.hypot(x-p.cx,y-p.cy)})).filter(p=>p.d<17).sort((a,b)=>a.d-b.d)[0]?.id
   }
   return <div className="yr-map" data-stations={rows.length} data-station-ids={rows.map(row=>row.id).join(',')} data-year={year}
     data-view={[x,y,scale].map(v=>v.toFixed(3)).join(',')}>
@@ -240,7 +279,7 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
         <span>{mode==='pair'?(reference?'对照年':'当前年'):changed?before===null?'窗内无上年':'相对 '+before+' 年':'年度值'} · 北向上</span>
       </div>
       {showTools&&<div className="yr-map-tools">{([
-        ['放大地图',Plus,()=>zoom(1.5),scale>=stations.scale*10],['缩小地图',Minus,()=>zoom(1/1.5),scale<=basin.scale],
+        ['放大地图',Plus,()=>zoom(1.5),scale>=maxScale],['缩小地图',Minus,()=>zoom(1/1.5),scale<=minScale],
         ['定位当前站',LocateFixed,focus,false],['全部站点',Crosshair,()=>set(null),false],['查看全流域',Route,()=>set('basin'),false]
       ] as const).map(([label,Icon,action,disabled])=><button key={label} aria-label={label} title={label} disabled={disabled} onClick={action}><Icon/></button>)}</div>}
       <span className="yr-ruler" style={{width:ruler.width}}>{ruler.km} km</span>

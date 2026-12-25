@@ -15,6 +15,8 @@ import type { RemoteStatus } from '../server/remote-types'
 import { remoteArtifact } from './remote-results'
 import { assessmentCsv,downloadText } from './assessment-export'
 import { assessmentEvidence,saveRun } from './saved-runs'
+import { useTheme } from './theme'
+import { getChartPalette } from './chart-palette'
 
 
 const TerrainMap=lazy(()=>import('./TerrainMap').then(module=>({default:module.TerrainMap})))
@@ -89,6 +91,8 @@ export function EcologicalDashboard({data:sourceData,live,year,onYear,onStationC
   camera:CameraView|null;onCamera:(value:CameraView)=>void;flat:boolean;onFlat:(value:boolean)=>void;model:boolean;onModel:(value:boolean)=>void
   expectedRun:string;onRun:(value:string)=>void;stationIds:string;regionId:string
 }) {
+  const theme=useTheme()
+  const themeRiskPalette=getChartPalette(theme).riskPalette
   const [scopeRetry,setScopeRetry]=useState(0)
   const options=useAnnualResult<EcologyOptions>('/api/ecology/options',0,dataVersion+scopeRetry)
   const region=options?.value?.regions.find(region=>region.id===scope)
@@ -160,15 +164,15 @@ export function EcologicalDashboard({data:sourceData,live,year,onYear,onStationC
     const included=reviewFilter==='all' || reviewFilter==='high' && row.level==='高' || reviewFilter==='change' && delta!==null && delta<0 || reviewFilter==='gap' && (row.score===null || current?.value?.values[row.station.id]==null)
     return reasons.length && included?[{...row,reasons}]:[]
   }):[]
-  const charts=useMemo(()=>dashboardCharts(data,report,selected,activeYear,level,current?.value?.values ?? {}),[data,report,selected,activeYear,level,current])
+  const charts=useMemo(()=>dashboardCharts(data,report,selected,activeYear,level,current?.value?.values ?? {},theme),[data,report,selected,activeYear,level,current,theme])
   const marks=useMemo(()=>Object.fromEntries(data.stations.map(station=>{
     const row=ranked.find(item=>item.station.id===station.id)
     const value=current?.value?.values[station.id]
     const eei=report?.stations.find(row=>row.id===station.id)?.metrics.eei
     const ndviColor=typeof value==='number'?`hsl(${30+(value+1)/2*125} 65% 60%)`:'#7290aa'
     const reading=mapMetric==='ndvi'?'NDVI '+fmt(value,3):mapMetric==='eei'?'EEI '+fmt(eei)+' 分':mapMetric==='coverage'?(eei==null?'评估输入缺失':'评估输入有效'):row?row.level+(row.score===null?'':' · '+fmt(row.score)+' 分'):assessmentStatus
-    return [station.id,{color:mapMetric==='eei'?({A:'#28e0c2',B:'#38b6ed',C:'#e9ce67',D:'#ef879e'}[report?.stations.find(row=>row.id===station.id)?.grade ?? ''] ?? '#7290aa'):mapMetric==='ndvi'?ndviColor:mapMetric==='coverage'?(eei==null?'#7290aa':'#40d8b1'):row?riskPalette[row.level]:'#7290aa',reading}]
-  })) as Record<string,StationMark>,[data.stations,ranked,current,report,mapMetric,assessmentStatus])
+    return [station.id,{color:mapMetric==='eei'?({A:'#28e0c2',B:'#38b6ed',C:'#e9ce67',D:'#ef879e'}[report?.stations.find(row=>row.id===station.id)?.grade ?? ''] ?? '#7290aa'):mapMetric==='ndvi'?ndviColor:mapMetric==='coverage'?(eei==null?'#7290aa':'#40d8b1'):row?(themeRiskPalette[row.level] ?? riskPalette[row.level]):'#7290aa',reading}]
+  })) as Record<string,StationMark>,[data.stations,ranked,current,report,mapMetric,assessmentStatus,themeRiskPalette])
   function setView(view:DashboardView['view']) {
     if(view==='study' && comparisonYear>=activeYear){if(activeYear===studyWindow.from)onYear(studyWindow.from+1);onCompareYear('');onRun('')}
     onBoard({...board,view})

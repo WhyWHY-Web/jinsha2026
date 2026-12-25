@@ -9,7 +9,9 @@ import { decisions,type Review,fieldTemplate,planCsv } from './study-export'
 import { studyDrops } from './view-query'
 import { coverComposition } from './dashboard-charts'
 import { downloadText } from './assessment-export'
-import { annualGapChart,seriesChart,blue,mint,gold } from './study-charts'
+import { annualGapChart,seriesChart } from './study-charts'
+import { useTheme } from './theme'
+import { getChartPalette } from './chart-palette'
 
 const Charts=lazy(()=>import('./StudyCharts'))
 export function StudyChart(props:ComponentProps<typeof Charts>) {
@@ -48,6 +50,8 @@ export function SiteEvidence({data,settings,screen,active,regions,select,climate
   data:Dashboard;settings:StudySettings;screen:Screen;active:StudyRow;regions:AssessmentRegion[];select:(station:Station)=>void
   climate:StudyClimate;locate:()=>void;evaluate:()=>void;remote:()=>void
 }) {
+  const theme=useTheme()
+  const {accent:mint,blue,gold}=getChartPalette(theme)
   const {station,before,now}=active
   const basin=regions.find(r=>r.kind==='subbasin' && r.stationIds?.includes(station.id))?.id.slice('subbasin:'.length)
   const soil=useArchive<ScientificSummary>(basin?'/api/scientific?basin='+basin:null)
@@ -67,7 +71,7 @@ export function SiteEvidence({data,settings,screen,active,regions,select,climate
     <div className="js-grid">
       <section className="js-card">
         <header><h3>{station.name} · 年度植被绿度</h3><span>{settings.base} → {settings.year}　{change(active.ndvi,4)}</span></header>
-        <StudyChart label={station.name+'历年 NDVI'} option={seriesChart(years.map(String),[{name:'MODIS NDVI',values:ndvi,color:mint}],'line')}/>
+        <StudyChart label={station.name+'历年 NDVI'} option={seriesChart(years.map(String),[{name:'MODIS NDVI',values:ndvi,color:mint}],'line',theme)}/>
         <p>MOD13Q1 站点缓冲区年均 NDVI · NASA POWER MERRA-2 {settings.source?'气候台账（独立对照）':'年度档案 · 修订 '+climate.revision}。缺测保留空白。</p><details><summary>年度原值与气候修正</summary><div className="js-scroll"><table>
           <thead><tr><th>年度</th><th>NDVI</th><th>降水 mm</th><th>气温 °C</th></tr></thead>
           <tbody>{years.map((y,i)=>{const c=climate.values[station.id]?.[y];return <tr key={y}><td>{y}</td><td>{display(ndvi[i],4)}</td><td>{display(c?.rain,1)}{c?.rainChanged?' 已修正':''}</td><td>{display(c?.temp,2)}{c?.tempChanged?' 已修正':''}</td></tr>}).reverse()}</tbody>
@@ -76,7 +80,7 @@ export function SiteEvidence({data,settings,screen,active,regions,select,climate
       <section className="js-card">
         <header><h3>两期逐月降水</h3><span>{settings.source?'台账':'年度档案'}年降水差 {change(active.rain,1)} mm</span></header>
         {left.failed || right.failed?<button onClick={()=>{left.retry();right.retry()}}>月档案读取失败，重试</button>:left.value && right.value?
-          <><StudyChart label="各月降水，毫米" option={seriesChart(monthLabels,[{name:settings.base+' 年 (mm)',values:a,color:blue},{name:settings.year+' 年 (mm)',values:b,color:gold}],'bar')}/>
+          <><StudyChart label="各月降水，毫米" option={seriesChart(monthLabels,[{name:settings.base+' 年 (mm)',values:a,color:blue},{name:settings.year+' 年 (mm)',values:b,color:gold}],'bar',theme)}/>
           <details><summary>NASA POWER 月档案独立于年值修正 · 缺测 {a.concat(b).filter(v=>v===null).length} 个月次</summary>
             <div className="js-scroll"><table><thead><tr><th>月份</th><th>{settings.base} 年 mm</th><th>{settings.year} 年 mm</th></tr></thead>
               <tbody>{monthLabels.map((v,i)=><tr key={v}><td>{v}</td><td>{display(a[i],1)}</td><td>{display(b[i],1)}</td></tr>)}</tbody>
@@ -106,6 +110,7 @@ export function StudyReplay({data,climate,settings,years,setDrop,inspect,lossOnl
   inspect:(station:Station,end:number,start:number)=>void
   data:Dashboard;climate:StudyClimate;settings:StudySettings;years:number[];setDrop:(drop:number)=>void
 }) {
+  const theme=useTheme()
   const tests=studyDrops.map(drop=>({drop,...replayStudy(data,climate,{...settings,drop},years)}))
   const result=tests.find(t=>t.drop===settings.drop)!
   const {folds,workload,used,count,joint,simple,common}=result
@@ -138,7 +143,7 @@ export function StudyReplay({data,climate,settings,years,setDrop,inspect,lossOnl
     </section>
     <div className="js-pair js-results">
       <section className="js-card"><header><h3>加入降水后，命中率的变化</h3><span>提高 {wins} 轮 · 持平 {used-wins-losses.length} 轮 · 降低 {losses.length} 轮</span></header>
-        {count?<StudyChart label="增雨且降绿减去仅按降幅，逐年命中率差值（百分点），n 为每组站数" option={annualGapChart(folds)}/>:<p className="js-empty">请扩大站点范围或延后研究年。</p>}
+        {count?<StudyChart label="增雨且降绿减去仅按降幅，逐年命中率差值（百分点），n 为每组站数" option={annualGapChart(folds,theme)}/>:<p className="js-empty">请扩大站点范围或延后研究年。</p>}
       </section>
       <section className="js-card"><header><h3>降幅敏感性</h3><span>点击降幅切换</span></header>
         <table><thead><tr><th>最小降幅</th><th>联合命中</th><th>仅降幅</th><th>轮次</th></tr></thead>

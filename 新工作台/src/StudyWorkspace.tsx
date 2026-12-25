@@ -8,6 +8,7 @@ import { screenStations,studyReason,shortlist,plans,inspection,type Plan,type St
 import { evidence } from './study-export'
 import { downloadText } from './assessment-export'
 import { rainScatter } from './study-charts'
+import { useTheme } from './theme'
 import { SiteEvidence,StudyReplay,FieldPlan,StudySources,StudyChart,useArchive,display,change } from './StudyPanels'
 import StudyFooter from './StudyFooter'
 import './study.css'
@@ -77,7 +78,8 @@ function Overview({filter,setFilter,screen,settings,active,choose,go,assess,plan
   const missing=rows.filter(row=>!valid.includes(row))
   const priority=candidates.slice(0,settings.budget)
   const list=filter==='candidate'?candidates:filter==='missing'?missing:low?[...candidates,...rows.filter(row=>!row.low)]:rows
-  const chart=useMemo(()=>rainScatter(valid,settings.drop,plan,candidates,active.station.id),[valid,settings.drop,plan,candidates,active])
+  const theme=useTheme()
+  const chart=useMemo(()=>rainScatter(valid,settings.drop,plan,candidates,active.station.id,theme),[valid,settings.drop,plan,candidates,active,theme])
   const lag=settings.year-settings.base
   const timeline=useMemo(()=>data.ndvi.map(d=>d.year).sort((a,b)=>a-b)
     .filter(year=>data.ndvi.some(t=>t.year===year-lag))

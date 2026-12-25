@@ -5,6 +5,7 @@ import { downloadText } from './assessment-export'
 import { rseiEvidence, saveRun } from './saved-runs'
 import {changeColors} from './chart-palette'
 import {rseiAreaCsv,rseiChangeBounds,rseiDifference} from './rsei-comparison'
+import {useTheme} from './theme'
 import './rsei-pair.css'
 
 type Basins=FeatureCollection<Polygon|MultiPolygon,{HYBAS_ID:string|number}>
@@ -15,6 +16,8 @@ const number=(value:number|null|undefined,digits=3)=>value==null?'—':value.toL
 function PairMap({features,caption,areas,period,selected,onSelect}:{
   features:Basins['features'];caption:string;areas:RseiPair['areas'];period:'start'|'end'|'change';selected:string;onSelect:(id:string)=>void
 }) {
+  const theme=useTheme()
+  const dark=theme==='dark'
   const canvas=useRef<HTMLCanvasElement>(null)
   const paths=useRef<{id:string;shape:Path2D}[]>([])
   useEffect(()=>{
@@ -50,19 +53,19 @@ function PairMap({features,caption,areas,period,selected,onSelect}:{
         context!.fillStyle=value==null?missing:period==='change'?changeColors[rseiChangeBounds.filter(v=>value>=v).length]:
           colors[Math.min(4,Math.floor(Math.max(0,value)*5))]
         context!.fill(shape,'evenodd')
-        context!.lineWidth=0.8;context!.strokeStyle='#ffffff';context!.stroke(shape)
+        context!.lineWidth=0.8;context!.strokeStyle=dark?'#091117':'#ffffff';context!.stroke(shape)
       }
       const focused=paths.current.find(row=>row.id===selected)
       if(focused){
-        context!.lineWidth=5;context!.strokeStyle='#ffffff';context!.stroke(focused.shape)
-        context!.lineWidth=2.5;context!.strokeStyle='#b86a14';context!.stroke(focused.shape)
+        context!.lineWidth=5;context!.strokeStyle=dark?'#091117':'#ffffff';context!.stroke(focused.shape)
+        context!.lineWidth=2.5;context!.strokeStyle=dark?'#f2b646':'#b86a14';context!.stroke(focused.shape)
       }
     }
     draw()
     const observer=new ResizeObserver(draw)
     observer.observe(node)
     return ()=>observer.disconnect()
-  },[features,areas,period,selected])
+  },[features,areas,period,selected,theme])
   return <figure><figcaption>{caption}</figcaption><canvas ref={canvas} aria-label={caption+' 子流域 RSEI 地图'} role="img" onClick={event=>{
     const context=event.currentTarget.getContext('2d')
     if(!context)return

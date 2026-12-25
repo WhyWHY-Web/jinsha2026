@@ -7,7 +7,8 @@ import type { LearningPrediction } from './learning'
 import type { RemoteResult, RemoteStatus } from '../server/remote-types'
 import { remoteArtifact } from './remote-results'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, ChartNoAxesCombined, ChevronRight, Copy, Database, Download, FileText, FolderOpen as FolderIcon, HelpCircle, LayoutDashboard, Layers3, Leaf, MapPin, Pause, Play, Search, Sparkles, Waves, X } from 'lucide-react'
+import { ArrowUpRight, BookOpen, ChartNoAxesCombined, ChevronRight, Copy, Database, Download, FileText, FolderOpen as FolderIcon, HelpCircle, LayoutDashboard, Layers3, Leaf, MapPin, Moon, Pause, Play, Search, Sparkles, Sun, Waves, X } from 'lucide-react'
+import { toggleTheme, useTheme } from './theme'
 import type { AgentAction } from './ecology-types'
 import { TrendChart } from './TrendChart'
 import { useEngineering, operationalStations, operationMarks, currentEvent } from './engineering-state'
@@ -45,6 +46,7 @@ const RecoveryWorkspace = lazy(()=>import('./RecoveryWorkspace'))
 const EcologicalDashboard = lazy(()=>import('./EcologicalDashboard').then(module=>({default:module.EcologicalDashboard})))
 const AssessmentVisual = lazy(()=>import('./AssessmentVisual').then(module=>({default:module.AssessmentVisual})))
 const DemoGuide = lazy(()=>import('./DemoGuide'))
+const GlossaryModal = lazy(()=>import('./GlossaryModal').then(module=>({default:module.GlossaryModal})))
 
 type NavGroup='森林会审'|'流域总览'|'数据与复核'
 const sceneGroup=(value:Scene,board?:{view:'charts'|'map'|'study';recovery?:StudyView}):NavGroup=>{
@@ -144,6 +146,7 @@ export default function App() {
     try {onlineDefault=localStorage.getItem(onlineMapPreference)!=='0'} catch { /* Storage can be restricted. */ }
     return readViewQuery(window.location.search,onlineDefault)
   })
+  const theme = useTheme()
   const [dataRetry,setDataRetry]=useState(0)
   useEffect(()=>{
     const changed=()=>setDataRetry(value=>value+1)
@@ -173,6 +176,7 @@ export default function App() {
   const [flatMap,setFlatMap]=useState(initialQuery.flat)
   const [basinModel,setBasinModel]=useState(initialQuery.model)
   const [helpOpen,setHelpOpen]=useState(false)
+  const [glossaryOpen,setGlossaryOpen]=useState(false)
   const publicBuild=isPublicBuild()
   const [demoOpen,setDemoOpen]=useState(()=>!publicBuild && new URLSearchParams(window.location.search).get('demo')==='1')
   function toggleDemo(next:boolean){
@@ -916,27 +920,29 @@ export default function App() {
       <path fill="url(#ice)" d="M25 20c-7 6-21 7-20 12 2 4 28 0 18 10 22-13-13-9-9-12 2-2 10-5 11-10Z"/>
       <path fill="#31947c" d="M22 27q14-2 22 6-12-5-18-2Z"/>
     </svg><div><h1>金沙江<span>流域森林生态智能评估</span></h1></div></div>
-      <nav className={desk?'desk-nav':'scene-nav primary-navigation'} aria-label="主导航">{navScenes.map(({id,name,icon:Icon},index)=><button type="button" key={id} data-scene-target={id}
-      aria-keyshortcuts={String(index+1)} aria-current={sceneGroup(scene,boardView)===name?'page':undefined} aria-pressed={sceneGroup(scene,boardView)===name}
+      <nav className={desk?'desk-nav':'scene-nav primary-navigation'} aria-label="主导航">{navScenes.map(({id,name,purpose,icon:Icon},index)=><button type="button" key={id} data-scene-target={id}
+      title={purpose} aria-keyshortcuts={String(index+1)} aria-current={sceneGroup(scene,boardView)===name?'page':undefined} aria-pressed={sceneGroup(scene,boardView)===name}
       onPointerEnter={()=>{if(id==='methods')void import('./ResearchCenter');if(id==='dashboard')void import('./YearExplorer')}}
       onClick={()=>openPrimary(id)}><Icon size={18} aria-hidden="true"/><span>{name}</span>{!desk && <kbd>{index+1}</kbd>}</button>)}
-      <button type="button" className="nav-assistant-btn assistant-launch" onClick={()=>openAgent('assistant')}><Sparkles size={18} aria-hidden="true"/><span>证据助手</span></button></nav>
+      <button type="button" className="nav-assistant-btn assistant-launch" title="基于当前界面和研究数据直接提问与核对依据" onClick={()=>openAgent('assistant')}><Sparkles size={18} aria-hidden="true"/><span>证据助手</span></button></nav>
       <div className={desk?'desk-utilities':'mast-right'}>
         <div className={desk?'desk-actions':'mast-actions'}>
+          <button type="button" onClick={()=>toggleTheme()} title={theme==='dark'?'切换到浅色纸面风格':'切换到深邃观测台风格'} aria-label={theme==='dark'?'切换到浅色风格':'切换到深色风格'}>{theme==='dark'?<Sun size={16}/>:<Moon size={16}/>}<span>{theme==='dark'?'浅色':'深色'}</span></button>
+          <button type="button" onClick={()=>setGlossaryOpen(true)} title="查看常见生态指标与术语通俗说明" aria-label="术语速查"><BookOpen size={16}/><span>术语速查</span></button>
           <button type="button" onClick={copyLink} title="复制当前视图链接" aria-label="复制链接"><Copy size={16}/><span>复制链接</span></button>
           {!analysisWorkspace && !sheet && !overview && !dashboard && <><button type="button" onClick={()=>void runExport('png')} disabled={!data || exporting} title="导出当前视图 PNG"><Download size={14}/>PNG</button>
           <button type="button" onClick={()=>void runExport('pdf')} disabled={!data || exporting} title="导出 PDF 简报"><FileText size={14}/>PDF</button></>}
-          <button type="button" className="help-launch" aria-label="功能指南" title="功能指南" onClick={()=>setHelpOpen(true)}><HelpCircle size={16}/><span>功能指南</span></button>
+          <button type="button" className="help-launch" aria-label="功能指南" title="查看功能指南与快速任务入口" onClick={()=>setHelpOpen(true)}><HelpCircle size={16}/><span>功能指南</span></button>
         </div>
         {exportMessage && <span className="export-message" role="status"><span>{exportMessage}</span><button type="button" aria-label="关闭提示" onClick={()=>setExportMessage('')}><X size={15}/></button></span>}
         {!desk && <div className="connection-state"><span>{data ? readOnly ? '浏览器工作台' : '研究数据服务' : response?.error ? '数据连接异常' : '连接数据服务'}</span><small>实际遥测未接入</small></div>}
       </div>
     </header>
     {overviewTab && <nav className="overview-subnav" aria-label="流域总览视图">
-      <button type="button" aria-pressed={overviewTab==='years'} onClick={()=>openOverviewTab('years')}>历年变化</button>
-      <button type="button" aria-pressed={overviewTab==='ecology'} onClick={()=>openOverviewTab('ecology')}>生态评估</button>
-      <button type="button" aria-pressed={overviewTab==='monitoring'} onClick={()=>openOverviewTab('monitoring')}>监测检索</button>
-      <button type="button" aria-pressed={overviewTab==='charts'} onClick={()=>openOverviewTab('charts')}>态势图表</button>
+      <button type="button" title="查看 20 站十年变化地图与年度趋势曲线" aria-pressed={overviewTab==='years'} onClick={()=>openOverviewTab('years')}>历年变化</button>
+      <button type="button" title="全流域与单站 EEI 生态综合评估及三维地形" aria-pressed={overviewTab==='ecology'} onClick={()=>openOverviewTab('ecology')}>生态评估</button>
+      <button type="button" title="按指标与年份筛选站级观测与逐月降水记录" aria-pressed={overviewTab==='monitoring'} onClick={()=>openOverviewTab('monitoring')}>监测检索</button>
+      <button type="button" title="生态画像雷达、敏感性分布与径流图表看板" aria-pressed={overviewTab==='charts'} onClick={()=>openOverviewTab('charts')}>态势图表</button>
     </nav>}
 
     <div className={'stage'+(topicMap?' topic-map':'')+(mutedMap ? ' stage-browsing' : '')}>
@@ -1198,6 +1204,7 @@ export default function App() {
     <span role="status">{agentFailed?'研究工具未能加载。请检查网络后重新打开。':'正在加载研究工具…'}</span>
     <button type="button" autoFocus onClick={()=>setAgentOpen(false)}>{agentFailed?'关闭':'取消加载'}</button>
   </section>}
+  {glossaryOpen && <Suspense fallback={null}><GlossaryModal open={glossaryOpen} onClose={()=>setGlossaryOpen(false)}/></Suspense>}
   {helpOpen && <div className="help-backdrop"><section ref={setHelpElement} role="dialog" aria-modal="true" aria-labelledby="help-title" className="help-dialog">
     <button type="button" className="guide-close" aria-label="关闭功能指南" onClick={closeHelp}><X size={20}/></button>
     <span className="eyebrow">功能指南 · 按问题选择入口</span><h2 id="help-title">你想了解什么？</h2><p>查资料 → 选范围和年份 → 看结论与依据 → 保存成果。计算结果会随条件自动更新。</p>

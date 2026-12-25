@@ -2,8 +2,9 @@ import {useLayoutEffect,useMemo,useRef,useState,type KeyboardEvent} from 'react'
 import {ArrowUpRight} from 'lucide-react'
 import type {EcologyHistory,YearMetric} from '../server/year-types.ts'
 import type {PeriodAssessment} from '../server/period-assessment.ts'
-import {axisInk,cursorInk,gridLine} from './chart-palette'
+import {getChartPalette} from './chart-palette'
 import {annualLabels,reading} from './year-series'
+import {useTheme} from './theme'
 
 type Props={history:EcologyHistory;summary:PeriodAssessment;year:number;metric:YearMetric;select:(m:YearMetric)=>void;seek:(y:number)=>void}
 type Cursor={preview?:number;point:(index?:number)=>void}
@@ -23,7 +24,11 @@ function limits({frames}:EcologyHistory,summary:PeriodAssessment,metric:YearMetr
 }
 
 function Trace({history,summary,year,metric,select,seek,current,preview,point}:Props&Cursor&{current:YearMetric}){
-  const {name,unit,color}=annualLabels[metric]
+  const theme=useTheme()
+  const palette=getChartPalette(theme)
+  const {axisInk,gridLine,cursorInk}=palette
+  const {name,unit}=annualLabels[metric]
+  const color=palette.metricColor[metric]??annualLabels[metric].color
   const {frames}=history
   const {low,high,series,n}=useMemo(()=>limits(history,summary,metric),[history,summary,metric])
   const active=frames.findIndex(f=>f.year===year)

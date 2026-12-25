@@ -1,19 +1,19 @@
 .soil-profile {
   margin: 0 10px 8px;
   padding: 7px 8px;
-  border: 1px solid #e2e6e2;
+  border: 1px solid var(--ui-line);
   border-radius: 5px;
-  background: #f8f9f8;
+  background: var(--ui-soft);
   font-size: 10px;
-  color: #5a696e;
+  color: var(--ui-muted);
 }
 .soil-selectors { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px; }
-.soil-selectors select { color: #172326; background: #ffffff; border: 1px solid #ccd4ce; border-radius: 4px; }
-.soil-selectors span { color: #186a58; }
+.soil-selectors select { color: var(--ui-ink); background: var(--ui-paper); border: 1px solid var(--ui-edge); border-radius: 4px; }
+.soil-selectors span { color: var(--ui-accent); }
 .soil-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(75px, 1fr)); gap: 6px; margin: 6px 0 0; }
-.soil-values div { padding: 3px 5px; background: #ffffff; border: 1px solid #e2e6e2; border-radius: 4px; }
-.soil-values dd { font-size: 14px; color: #186a58; margin: 1px 0 0; font-variant-numeric: tabular-nums; }
-.soil-values small { color: #5a696e; font-size: 9px; }
+.soil-values div { padding: 3px 5px; background: var(--ui-paper); border: 1px solid var(--ui-line); border-radius: 4px; }
+.soil-values dd { font-size: 14px; color: var(--ui-accent); margin: 1px 0 0; font-variant-numeric: tabular-nums; }
+.soil-values small { color: var(--ui-muted); font-size: 9px; }
 @media (max-width: 700px) {
   .soil-values { grid-template-columns: repeat(4, minmax(70px, 1fr)); overflow-x: auto; }
 }

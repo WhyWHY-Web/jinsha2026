@@ -13,10 +13,10 @@
 }
 
 .flood-chart-toolbar select {
-  background:#ffffff;
-  border:1px solid #ccd4ce;
+  background:var(--ui-paper);
+  border:1px solid var(--ui-edge);
   border-radius:4px;
-  color:#172326;
+  color:var(--ui-ink);
   font-size:11px;
   padding:4px 6px;
 }
@@ -24,7 +24,7 @@
 .flood-chart-toolbar time,
 .flood-reading small,
 .flood-chart-key {
-  color:#5a696e;
+  color:var(--ui-muted);
   font-size:10px;
 }
 
@@ -38,7 +38,7 @@
   font-variant-numeric:tabular-nums;
   letter-spacing:.02em;
   line-height:1.1;
-  color:#172326;
+  color:var(--ui-ink);
 }
 
 .flood-plot {
@@ -50,12 +50,12 @@
 }
 
 .flood-plot text {
-  fill:#5a696e;
+  fill:var(--ui-muted);
   font-size:9px;
 }
 
 .flood-grid {
-  stroke:#e2e6e2;
+  stroke:var(--ui-line);
   stroke-width:1;
 }
 
@@ -66,18 +66,18 @@
 }
 
 .flood-reference {
-  stroke:#b86a14;
+  stroke:var(--ui-alert);
   stroke-dasharray:4 3;
 }
 
 .flood-scrub-line {
-  stroke:#186a58;
+  stroke:var(--ui-accent);
   stroke-dasharray:2 3;
 }
 
 .flood-cursor {
   fill:#ffffff;
-  stroke:#186a58;
+  stroke:var(--ui-accent);
   stroke-width:2;
 }
 
@@ -99,7 +99,7 @@
 }
 
 .flood-chart-key span:nth-child(2) i {
-  border-top:1px dashed #b86a14;
+  border-top:1px dashed var(--ui-alert);
 }
 
 .flood-events {
@@ -117,9 +117,9 @@
   width:100%;
   padding:7px 9px;
   border:0;
-  border-bottom:1px solid #e2e6e2;
+  border-bottom:1px solid var(--ui-line);
   background:none;
-  color:#172326;
+  color:var(--ui-ink);
   text-align:left;
   white-space:nowrap;
   font-size:11px;
@@ -128,20 +128,20 @@
 
 .flood-events button > svg,
 .flood-station-row > svg {
-  color:#186a58;
+  color:var(--ui-accent);
 }
 
 .flood-events button:hover,
 .flood-events button[aria-pressed="true"],
 .flood-station-row:hover,
 .flood-station-row[aria-pressed="true"] {
-  background:#e7f3ef;
-  color:#186a58;
+  background:var(--ui-active);
+  color:var(--ui-accent);
 }
 
 .flood-events button[aria-pressed="true"],
 .flood-station-row[aria-pressed="true"] {
-  box-shadow:inset 2px 0 #186a58;
+  box-shadow:inset 2px 0 var(--ui-accent);
 }
 
 .flood-events small,
@@ -149,21 +149,21 @@
 .flood-station-row small,
 .flood-levels small {
   font-size:9px;
-  color:#5a696e;
+  color:var(--ui-muted);
 }
 
 .flood-state,
 .flood-method {
   padding:10px;
-  color:#38494e;
+  color:var(--ui-ink-2);
   font-size:11px;
 }
 
 .flood-state button {
-  background:#ffffff;
-  border:1px solid #ccd4ce;
+  background:var(--ui-paper);
+  border:1px solid var(--ui-edge);
   border-radius:4px;
-  color:#172326;
+  color:var(--ui-ink);
   font-size:10px;
   margin-left:4px;
   cursor:pointer;
@@ -185,23 +185,23 @@
 
 .flood-metrics > div:first-child {
   grid-column:1 / -1;
-  border-bottom:1px solid #e2e6e2;
+  border-bottom:1px solid var(--ui-line);
 }
 
 .flood-metrics > div:first-child strong {
-  color:#b86a14;
+  color:var(--ui-alert);
   font-size:20px;
 }
 
 .flood-metrics svg {
-  color:#186a58;
+  color:var(--ui-accent);
   flex:none;
 }
 
 .flood-metrics strong {
   display:block;
   font-size:12px;
-  color:#172326;
+  color:var(--ui-ink);
   font-variant-numeric:tabular-nums;
 }
 
@@ -243,7 +243,7 @@
 }
 
 .flood-method a {
-  color:#186a58;
+  color:var(--ui-accent);
   font-size:10px;
 }
 
@@ -261,7 +261,7 @@
   border:0;
   padding:0 2px;
   background:none;
-  color:#b86a14;
+  color:var(--ui-alert);
   font-size:9px;
   cursor:pointer;
 }
@@ -273,18 +273,18 @@
 
 .flood-rates button {
   padding:4px 7px;
-  border:1px solid #ccd4ce;
+  border:1px solid var(--ui-edge);
   border-radius:4px;
-  background:#ffffff;
-  color:#38494e;
+  background:var(--ui-paper);
+  color:var(--ui-ink-2);
   cursor:pointer;
   font-size:11px;
 }
 
 .flood-rates button[aria-pressed="true"] {
-  background:#186a58;
-  color:#ffffff;
-  border-color:#186a58;
+  background:var(--ui-accent);
+  color: var(--ui-on-accent);
+  border-color:var(--ui-accent);
 }
 
 @media(max-width:700px) {

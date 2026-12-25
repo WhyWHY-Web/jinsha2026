@@ -45,7 +45,7 @@
 .mt-body{display:grid;grid-template-columns:minmax(0,1.22fr) minmax(440px,1fr);gap:clamp(20px,2.2vw,42px);width:100%}
 .rg-shell .mt-mobile-switch,.mt-stages select{display:none}
 .mt-space{position:relative;display:grid;grid-template-columns:minmax(0,1fr)}
-.mt-map{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(280px,1fr) auto auto}
+.mt-map{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(340px,1fr) auto auto}
 .mt-map header,.mt-map footer,.mt-map .rg-legend{padding:10px 16px}
 .mt-map footer,.mt-owner,.mt-list p,.mt-delivery small{font-size:.92em;color:var(--muted)}
 .mt-map h3,.mt-list h3,.mt-evidence h3,.mt-evidence header strong{margin-right:auto}
@@ -201,7 +201,7 @@
 .mt-counts{margin:0}
 .mt-counts button{font-size:14px;min-height:36px}
 .rg-shell .mt-counts select{background-color:var(--ui-paper);color:var(--ui-ink);border-color:var(--ui-edge)}
-.mt-body{grid-template-columns:clamp(236px,19vw,316px) minmax(0,1fr) clamp(375px,31vw,570px);gap:clamp(12px,1.25vw,24px)}
+.mt-body{grid-template-columns:clamp(220px,17.5vw,290px) minmax(0,1.18fr) clamp(360px,29vw,540px);gap:clamp(12px,1.25vw,24px)}
 .research-workbench .workbench .meeting .mt-queue{background:var(--ui-paper);border-color:var(--ui-edge)}
 .mt-queue{display:flex;flex-direction:column;padding:0 12px 12px;gap:9px}
 .mt-queue header,.mt-filters,.mt-actions,.mt-queue .mt-cells .mt-cell{display:flex;align-items:center;gap:8px}
