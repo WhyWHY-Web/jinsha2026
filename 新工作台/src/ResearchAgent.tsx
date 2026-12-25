@@ -38,7 +38,7 @@ function localHistory(turn:Turn){
     stationIds:turn.reply.stationIds??[...new Set(results?.map(row=>row.stationId)??[])]}
 }
 const layerNames:Record<string,string>={online:'在线增强',relief:'卫星影像',rivers:'河网',border:'子流域边界',model:'流域三维模型',flat:'二维地图'}
-const actionNames={showGrid:'定位此格',showStation:'在地图定位',showAssessment:'回到本次评估条件',showData:'打开对应工作区',draftAmendment:'预览修正草稿',openCorrection:'打开区域修正',refreshData:'执行后台资料检查',navigate:'切换工作区',setMapView:'应用地图显示',sendToReview:'送到简报核查'}
+const actionNames:Record<AgentAction['type'],string>={showGrid:'定位此格',showStation:'在地图定位',showAssessment:'回到本次评估条件',showData:'打开对应工作区',draftAmendment:'预览修正草稿',openCorrection:'打开区域修正',refreshData:'执行后台资料检查',navigate:'切换工作区',setMapView:'应用地图显示',sendToReview:'送到简报核查',switchScope:'切到石鼓南侧林格证据'}
 function read(key:string,fallback:unknown=null) {try{return JSON.parse(localStorage.getItem(key) ?? 'null') ?? fallback}catch{return fallback}}
 function save(key:string,value:unknown) {try{if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,JSON.stringify(value))}catch{}}
 async function query(input:Record<string,unknown>,signal:AbortSignal):Promise<AgentReply> {
@@ -64,16 +64,17 @@ class AgentErrorBoundary extends Component<{resetKey:string|number;onReset?:()=>
   }
 }
 
-function Evidence({reply}:{reply:AgentReply}) {
+function Evidence({reply,runId,selectionMismatch}:{reply:AgentReply;runId?:string;selectionMismatch?:boolean}) {
   const list=Array.isArray(reply?.evidence)?reply.evidence:[]
-  return list.length>0 && <details className="eco-details" onToggle={event=>{
+  if(!list.length && !runId)return null
+  return <details className="eco-details" onToggle={event=>{
     const details=event.currentTarget,log=details.closest('.agent-thread')
     if(!details.open || !log || details.getBoundingClientRect().bottom<=log.getBoundingClientRect().bottom)return
     log.scrollTop+=details.getBoundingClientRect().top-log.getBoundingClientRect().top-8
-  }}><summary>查看 {list.length} 条依据</summary><ul className="eco-evidence">{list.map((item,index)=>{
+  }}><summary>依据 / 溯源{list.length?' · '+list.length+' 条':''}</summary><ul className="eco-evidence">{list.map((item,index)=>{
     const href=item.url?.startsWith('?scene=') || item.url?.startsWith('?board=') || item.url?.startsWith('https://') || item.url?.startsWith('/api/') && document.documentElement.dataset.jinshaMode!=='public'?item.url:undefined
     return <li key={index}>{href?<a href={href} target="_blank" rel="noreferrer">{item.label}</a>:<b>{item.label}</b>}<span>{item.detail}</span></li>
-  })}</ul></details>
+  })}{runId&&<li><b>林格证据溯源</b><span>试验运行编号 {runId}{selectionMismatch?' · 历史条件':''}</span></li>}</ul></details>
 }
 
 function ExportAnswer({turn}:{turn:Turn}){
@@ -81,8 +82,21 @@ function ExportAnswer({turn}:{turn:Turn}){
   const timer=useRef<number|undefined>(undefined)
   useEffect(()=>()=>clearTimeout(timer.current),[])
   async function copy(){
-    try{await navigator.clipboard.writeText(turn.reply.answer);setStatus('已复制')}
-    catch{setStatus('请长按选中文字复制')}
+    let copied=false
+    try{
+      if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(turn.reply.answer);copied=true}
+    }catch{}
+    if(!copied){
+      try{
+        const box=document.createElement('textarea')
+        box.value=turn.reply.answer
+        box.style.cssText='position:fixed;left:-9999px;opacity:0'
+        document.body.append(box);box.select()
+        copied=document.execCommand('copy')
+        box.remove()
+      }catch{}
+    }
+    setStatus(copied?'已复制':'请长按选中文字复制')
     clearTimeout(timer.current)
     timer.current=window.setTimeout(()=>setStatus(''),3000)
   }
@@ -110,7 +124,9 @@ function answerError(reason:unknown){
 
 export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnType<typeof useEcology>;onAction:(action:AgentAction)=>void;canAmend:boolean;view?:AgentMapContext}) {
   const [prompt,setPrompt]=useState(()=>{const draft=read(draftKey);return typeof draft==='string'&&!secretPattern.test(draft)?draft:''})
-  const [cloud,setCloud]=useState(false)
+  const [cloud,setCloud]=useState(aiConfigured)
+  const [pendingRerun,setPendingRerun]=useState<string|null>(null)
+  const [focused,setFocused]=useState(false)
   const [online,setOnline]=useState(navigator.onLine)
   const publicMode=document.documentElement.dataset.jinshaMode==='public'
   const [showStart,start]=useState(false)
@@ -174,11 +190,11 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
     event.preventDefault()
     void send(prompt.trim(),true)
   }
-  async function send(question:string,typed=false) {
+  async function send(question:string,typed=false,overrideInput?:Record<string,unknown>) {
     if(!question || pending || controller.current || taskNow.current)return
     if(secretPattern.test(question)){setPrompt('');setError('疑似密钥或密码，已清空，未发送。请用本机配置脚本设置密钥。');return}
     const active=new AbortController();controller.current=active;setPending(true);setError('');setRequestText(question);start(false)
-    const input={...(locked ?? capture()),history:showStart?[]:interactions.filter(turn=>!turn.historical&&(!recovery||gridKey((turn.input?.study as AgentMapContext['study'])?.recovery)===recoveryKey)).slice(-4).map(localHistory)}
+    const input={...(overrideInput ?? locked ?? capture()),history:showStart?[]:interactions.filter(turn=>!turn.historical&&(!recovery||gridKey((turn.input?.study as AgentMapContext['study'])?.recovery)===recoveryKey)).slice(-4).map(localHistory)}
     try {
       const local=await query({...input,prompt:question,phase:'plan',useCloud:false},active.signal)
       active.signal.throwIfAborted()
@@ -226,6 +242,13 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
   const previous=previousQuery?.recovery
   const changed=!!interactions.length&&(interactions.at(-1)?.historical||gridKey(previous)!==recoveryKey)
   const [seenKey,markSeen]=useState('')
+  useEffect(()=>{
+    if(!pendingRerun||pending||!recovery?.runId||!recovery?.selection||!recovery?.version)return
+    const nextPrompt=pendingRerun
+    setPendingRerun(null)
+    markSeen(recoveryKey)
+    void send(nextPrompt,false)
+  },[pendingRerun,pending,recovery?.runId,recovery?.selection,recovery?.version,recoveryKey])
   const welcome=!pending&&!task&&!error&&(!interactions.length||showStart||changed&&seenKey!==recoveryKey)
   const {behind,jump}=useReadingPosition(thread,interactions,!!task||!!error||pending,welcome)
   const grid=!!recovery?.runId&&!!recovery.cell&&!recovery.eventSet
@@ -284,12 +307,11 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
       {!automatic&&<p className="eco-question">{turn.prompt}</p>}
       {!historical&&turn.task&&<TaskSteps task={turn.task}/>}
       {!automatic&&<div className="agent-response-label" data-ai={reply.answerModel||undefined}><ScanSearch size={16} aria-hidden="true"/>
-        {historical?'历史回答':reply.answerModel?'回答由模型基于当前证据生成 · '+reply.answerModel:reply.aiNotice||
-          (reply.mode==='ollama'?'本机语言模型 · 项目资料':forest?'林格核查':'项目资料与本地计算')}
+        {historical?'历史回答':reply.answerModel?'AI 生成 · '+reply.answerModel:
+          (reply.mode==='ollama'?'本机语言模型 · 项目资料':forest?'林格核查':'离线证据核查')}
         {changed&&!historical&&<small>提问时的条件</small>}
       </div>}
-      {historical?<p className="eco-note">历史回答 · 条件已解锁，依据已清除（历史条件）</p>:!forest&&reply.study?.runId&&
-        <p className="eco-note">林格证据 · 运行 {reply.study.runId.slice(0,10)}{reply.study.selection!==recovery?.selection?' · 历史条件':''}</p>}
+      {historical&&<p className="eco-note">历史回答 · 条件已解锁，依据已清除（历史条件）</p>}
       {(!forest||reply.answerModel)&&<p className="agent-response">{reply.answer??''}</p>}
       {reply.answerModel&&<small>服务返回用量：{reply.answerTokens??'未知'} tokens · 实付费用待对账</small>}
       {forest&&<Report className={reply.answerModel?'eco-details':'agent-response'} role="group" aria-label="林格核查结果">
@@ -315,9 +337,16 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
         {latest&&reply.notice&&forest&&<button type="button" onClick={()=>automatic?reload(n=>n+1):sendQuick(turn.prompt)} disabled={disabled}>重新核对原始资料</button>}
         {reply.suggestion&&<p className="agent-suggestion">模型建议 · {reply.suggestion}</p>}
         {latest&&!!questions?.length&&!changed&&<Prompts questions={questions.slice(0,4)} ask={sendQuick} disabled={disabled}/>}
-        {list.length>0&&<Evidence reply={reply}/>}
+        {(list.length>0||(!forest&&reply.study?.runId))&&<Evidence reply={reply} runId={!forest?reply.study?.runId:undefined} selectionMismatch={!forest&&reply.study?.selection!==recovery?.selection}/>}
       </>}
       {!historical&&canRun&&<button className="eco-primary agent-command" type="button" disabled={pending||applied.includes(key)} onClick={()=>{
+        if(action.type==='switchScope'&&action.switchTarget?.rerunPrompt){
+          setLocked(null)
+          setApplied(rows=>[...rows,key])
+          setPendingRerun(action.switchTarget.rerunPrompt)
+          onAction(action)
+          return
+        }
         onAction(action);setApplied(rows=>[...rows,key])
         if(action.type==='draftAmendment'||action.type==='openCorrection')requestAnimationFrame(()=>{
           thread.current?.closest('.agent-card')?.nextElementSibling?.scrollIntoView({block:'start'})
@@ -380,6 +409,13 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
       </div>}
     </div>
     <form className="eco-form agent-composer" onSubmit={ask}>
+      <div className="agent-scope-bar">
+        <span>当前范围：<strong>{recovery&&!recovery.eventSet?'石鼓南侧林格证据（9 格可逐期核对）':'全流域汇总'}</strong></span>
+        <button type="button" disabled={disabled} onClick={()=>{
+          setLocked(null)
+          onAction({type:'switchScope',switchTarget:recovery&&!recovery.eventSet?{target:'basin'}:{target:'forest',runId:'14bd85748b407ac0b91c13b462f01f43'}})
+        }}>{recovery&&!recovery.eventSet?'切到全流域汇总':'切到石鼓南侧林格'}</button>
+      </div>
       {(grid||behind)&&<div className="agent-actions">
         {grid&&<>
           <button type="button" disabled={disabled} onClick={()=>sendQuick(recovery.compareCells?.length?'比较这两格':report?.contrast?'比较 '+recovery.cell+' 和 '+report.contrast:'比较这两格')}>对比</button>
@@ -392,6 +428,7 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
       <div className="agent-composer-box">
         <label className="agent-sr" htmlFor={promptId}>问题或操作命令</label>
         <textarea id={promptId} ref={composer} value={prompt} onChange={event=>setPrompt(event.target.value)}
+          onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
           onKeyDown={event=>{
             if(event.key!=='Enter'||event.shiftKey||event.nativeEvent.isComposing||event.keyCode===229||window.matchMedia('(pointer: coarse)').matches)return
             event.preventDefault()
@@ -401,15 +438,13 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
           <button className="eco-primary agent-send" type="submit" disabled={!!task||!prompt.trim()} aria-label="发送" title="发送"><ArrowUp size={22} strokeWidth={2.4}/></button>}
       </div>
       <div className="agent-composer-footer">
-        <small className="agent-origin">{!online&&<WifiOff size={14}/>}{mode}{publicMode&&(cache?.ready?' · 九格可逐期核对':cache?.summary?' · 仅有汇总':' · 未准备')}</small>
-        {aiConfigured&&<label className="agent-context-lock"><input type="checkbox" disabled={disabled} checked={cloud} onChange={e=>setCloud(e.target.checked)}/>智谱辅助</label>}
+        <small className="agent-origin" data-cache-ready={cache?.ready&&cache.runId===recovery?.runId?'true':undefined}>{!online&&<WifiOff size={14}/>}{mode}</small>
+        {aiConfigured&&<label className="agent-context-lock"><input type="checkbox" disabled={disabled} checked={cloud} onChange={e=>setCloud(e.target.checked)}/>智能润色</label>}
         {interactions.length?<button className="agent-clear" type="button" onClick={clearHistory} disabled={disabled}><Trash2 size={13}/>清空对话</button>:
           <small className="agent-memory">保留最近 10 轮</small>}
-        <small className="agent-shortcut">Shift + Enter 换行</small>
-        <small>{prompt.length} / 700</small>
+        {focused && prompt.length > 500 && <small className="agent-limit-hint">还可输入 {700 - prompt.length} 字</small>}
       </div>
-      {cloud?<small className="agent-privacy">智谱仅接收本次问题与对应证据。请勿输入敏感信息。</small>:
-        !aiConfigured&&<small className="agent-privacy">未配置模型，使用离线模板。</small>}
+      {cloud&&<small className="agent-privacy">仅发送本次问题与对应证据，超时自动静默使用本地核查。</small>}
     </form>
   </div></section>
 }

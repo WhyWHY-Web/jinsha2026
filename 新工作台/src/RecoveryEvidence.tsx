@@ -35,7 +35,7 @@ function PeriodTable({e,cx}:{e:Evidence;cx:Context}){
       <strong>{dateLabel(current)} · {phaseName[current.phase]}</strong>
       <button aria-label="证据下一期" disabled={frame===e.observations.length-1} onClick={()=>change({frame:frame+1})}><ChevronRight/></button>
     </div>
-    <p>雨格 {e.cell.rainId} · {month.month} 月雨量 {display(month.p,1)} mm，近三月累计 {display(month.p3,1)} mm，参考线 {display(month.threshold,1)} mm（{month.peers} 年）。事件期累计 P3 缺口 {display(e.exposure.deficit,1)} mm，滚动窗口重叠。</p>
+    <p>降水网格 #{e.cell.rainId} · {month.month} 月雨量 {display(month.p,1)} mm，近三月累计 {display(month.p3,1)} mm，参考线 {display(month.threshold,1)} mm（{month.peers} 年）。事件期累计 P3 缺口 {display(e.exposure.deficit,1)} mm，滚动窗口重叠。</p>
     <h3>本格为何得到这个结局</h3>
     <p>偏干按雨量格筛查，不能代替根区水分。事件期有 {e.cell.valid}/{e.cell.total} 期偏差可用，中位偏差 {deltaLabel(e.cell.impact)}。
       持续下降要求相邻两期均 ≤ −{info.spec.drop}。{e.cell.decline===null?'当前未确认持续下降，不能推算回升时间。':
@@ -106,7 +106,7 @@ export function RecoveryEvidence({cx,pause}:{cx:Context;pause:()=>void}){
   return <section className="rg-surface rg-evidence" id="grid-evidence" aria-label="选中林格证据" tabIndex={-1} onClickCapture={pause}>
     <header><label>林格<select aria-label="选中林格" value={c.id} onChange={event=>choose(event.target.value)}>
       {visible.map(r=><option key={r.id} value={r.id}>{r.id}</option>)}</select></label>
-      <span className="rg-muted">{forestNames[c.forestType]} · 雨格 {c.rainId}</span>
+      <span className="rg-muted">{forestNames[c.forestType]} · 降水网格 #{c.rainId}</span>
       <button onClick={()=>change({page:'reviews',review:undefined},true)}><ClipboardPlus/>复核</button>
     </header>
     <div className="rg-attributes">

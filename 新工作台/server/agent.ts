@@ -218,6 +218,9 @@ async function runEcologyAgentCore(input:Record<string,unknown>,context:Context)
   if(input.phase!=='step'){
     const prompt=input.prompt.trim()
     if(privatePattern.test(prompt))return {mode:'local' as const,answer:context.publicMode?'请勿在对话中粘贴密钥或密码。公开网页版通过受保护的服务端代理提供模型辅助，无需本地配置脚本。':'请勿在对话中粘贴密钥或密码。可在本机用 tools/configure_zhipu.ps1 设置智谱标准 API 密钥。',evidence:[]}
+    if(/亚马逊|亚马孙|非洲|欧洲|北美|南美|热带雨林|北极|南极/u.test(prompt))return {mode:'local' as const,answer:'资料里没有金沙江流域以外区域的监测档案。本工作台仅覆盖金沙江流域 20 个研究站与 5 个森林恢复样区。',evidence:[]}
+    if(/(?:暴雨|降雨|洪水|灾害).*(?:概率|几率|可能性)|(?:会不会|是否会|能否).*(?:发洪水|泥石流|滑坡|暴雨)/u.test(prompt))return {mode:'local' as const,answer:'本系统不输出灾害或极端天气发生概率。现有工作台仅展示历史监测档案与经验筛查指数，未来七天预报也仅提供气象驱动参考而非概率预报。',evidence:[]}
+    if(/(?:按平均数|均值|插值|自动补).*通过|直接通过审核/u.test(prompt))return {mode:'local' as const,answer:'不能将缺测格点按均值或插值补齐为已恢复。随访缺测格须保留“未定”状态并人工补查原始影像依据后才能独立裁决。',evidence:[]}
     if(askingAboutOperation.test(prompt)&&/Sentinel|卫星影像|近期植被|最新植被|遥感处理|B04|B08/iu.test(prompt)&&!/RSEI/iu.test(prompt)){
       const topic=backendTopics.find(row=>row.id==='remote')!
       return {mode:'local' as const,answer:topic.text+' 本轮只查询处理方法，没有提交任务。',
@@ -507,7 +510,7 @@ async function runAgentQuery(input: Record<string, unknown>, context: Context, i
         || new RegExp('(?:^|[^a-z])'+metric.id+'(?:$|[^a-z])','i').test(prompt)
         || metric.id==='carbon' && /碳密度|碳储量/u.test(prompt)
         || metric.id==='risk' && /风险|(?<!滑坡)敏感性/u.test(prompt))
-        .map(metric=>({id:metric.id,label:metric.id==='eei'?'EEI 经验分':metric.name,unit:metric.unit}))
+        .map(metric=>({id:metric.id,label:metric.id==='eei'?'EEI 生态筛查指数':metric.name,unit:metric.unit}))
     ];
     const unsupported=['水位','土壤湿度','树冠高度','地下水位','根区含水量'].filter(name=>prompt.includes(name));
     const omission=unsupported.length?' 尚不支持本次组合中的 '+unsupported.join('、')+'，这些指标未取数。':'';
@@ -648,7 +651,7 @@ async function runAgentQuery(input: Record<string, unknown>, context: Context, i
         .map(item=>item.name+" "+number.format(item.metrics.risk)+"（"+item.riskLevel+"）").join("、") + "。"
       : "";
     const change=report.comparison?.means && report.comparison.delta?` ${report.comparison.year} 年共同样本 EEI ${number.format(report.comparison.means.eei)}，区间变化 ${report.comparison.delta.eei>0?'+':''}${number.format(report.comparison.delta.eei)} 分。`:'';
-    const answer = `${title} ${targetYear ?? "多年基准"} · ${report.scenario.name}：EEI 经验分为 ${number.format(eei)}，生态指数 EI 为 ${number.format(ei)}，综合敏感性为 ${number.format(risk)}，模型碳密度为 ${number.format(carbon)} tC/ha。${change}${ranking} EEI 无固定 100 分上限。以上为站点等权研究结果，建议核对固定土地覆盖背景与年度气候证据。${coverage}${omission}`;
+    const answer = `${title} ${targetYear ?? "多年基准"} · ${report.scenario.name}：EEI 生态筛查指数为 ${number.format(eei)}，生态指数 EI 为 ${number.format(ei)}，综合敏感性为 ${number.format(risk)}，模型碳密度为 ${number.format(carbon)} tC/ha。${change}${ranking} EEI 无固定 100 分上限。以上为站点等权研究结果，建议核对固定土地覆盖背景与年度气候证据。${coverage}${omission}`;
     if (report.comparison) evidence.push({label:"两期共同样本",detail:report.comparison.count+" 站 · 对照 "+report.comparison.year+" 年"});
     evidence.push({label:"模型口径",detail:"区域值为有效站点等权平均。指数和风险来自经验模型，碳密度为模型估算。"});
     const amendments = report.stations.filter(item=>item.inputs.amendedFields.length).length;

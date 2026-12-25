@@ -69,7 +69,7 @@ function ReviewForm({cx,records,stored}:{cx:Context;records:Review[];stored:(r:R
   }
   return <section>
     <header><h3>{c.id} · {names[role(c)]}</h3><button onClick={()=>change({page:'map'},true)}>核对空间证据</button></header>
-    <p>{c.lon}°E，{c.lat}°N · 海拔 {display(c.z)} m · {c.face} · 雨格 {c.rainId} · {statusNames[c.status]}</p>
+    <p>{c.lon}°E，{c.lat}°N · 海拔 {display(c.z)} m · {c.face} · 降水网格 #{c.rainId} · {statusNames[c.status]}</p>
     <FieldPairs cx={cx} c={c} records={records}/>
     <div className="rg-facets"><button aria-pressed={!latest} onClick={()=>change({review:undefined})}><FilePlus2/>新记录</button>
       {ids.map(id=><button key={id} onClick={()=>change({review:id})} aria-pressed={view.review===id}>{id}</button>)}</div>

@@ -1,5 +1,5 @@
 import {validOutput,validRequest} from '../server/ai-request.ts'
-import {answerVersion,desktopEvidenceOrigin,extractVersion,reviewVersion,services,timeoutMs} from '../server/ai-evidence.ts'
+import {answerVersion,desktopEvidenceOrigin,extractVersion,reviewVersion,services,workerTimeoutMs} from '../server/ai-evidence.ts'
 import {requestZhipu} from '../server/zhipu.ts'
 
 type Env={JINSHA_ZHIPU_API_KEY:string;AI_LIMIT:{limit:(input:{key:string})=>Promise<{success:boolean}>}}
@@ -48,7 +48,7 @@ export default {
       const {task,model,includeUsage,...data}=input
       const checking=task==='review-sentence'
       const extracting=task==='extract-claims'
-      const signal=AbortSignal.timeout(timeoutMs)
+      const signal=AbortSignal.timeout(workerTimeoutMs)
       let prompt=answer
       if(extracting)prompt=extractPrompt
       else if(checking){

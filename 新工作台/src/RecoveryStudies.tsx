@@ -29,7 +29,7 @@ function Events({cx}:{cx:Context}){
       <div className="rg-events">
         <div>
           <div className="rg-event-key"><strong>每月触发雨格数</strong><label>降水范围<select value={gauge?.id??''} onChange={e=>change({rainGauge:e.target.value===''?undefined:+e.target.value})}>
-            <option value="">全部 {gauges.length} 格</option>{gauges.map(g=><option key={g.id} value={g.id}>雨格 {g.id}</option>)}</select></label></div>
+            <option value="">全部 {gauges.length} 格</option>{gauges.map(g=><option key={g.id} value={g.id}>降水网格 #{g.id}</option>)}</select></label></div>
           <div className="rg-scroll" tabIndex={0}><div className="rg-calendar"><b>年 / 月</b>{Array.from({length:12},(_,i)=><span key={i}>{i+1}</span>)}
             {studyYears.flatMap((year,y)=>[<b key={year}>{year}</b>,...Array.from({length:12},(_,m)=>{
               const rows=focused.map(g=>g.months[y*12+m]),key=rows[0].month
@@ -223,12 +223,12 @@ function Validation({cx,annual,algorithms}:{cx:Context;annual:()=>void;algorithm
             <td>{c.event&&<span>{c.event.replace('_',' → ')} · </span>}{c.note}</td></tr>)}</tbody></table></div>
       <p className="rg-explain">{limitations(totals).join('')}</p>
     </section>
-    <section className="rg-surface rg-paper"><BlockStability check={check.impactRange} totals={totals} index={info.spec.index}/><h2>逐一移除雨格</h2>
+    <section className="rg-surface rg-paper"><BlockStability check={check.impactRange} totals={totals} index={info.spec.index}/><h2>逐一移除降水网格</h2>
       <p>把同一 CHIRPS 雨量格内的整组林格一起移除。下表显示余下样本对单个空间块的依赖程度。点击被移除雨格核对其构成。</p>
       <div className="rg-scroll" tabIndex={0}><table><thead><tr><th>排除块</th>{headers.map(t=><th key={t}>{t}</th>)}</tr></thead>
-        <tbody>{check.blocks.map(c=><tr key={c.rainId}><th><button aria-expanded={fold===c.rainId} onClick={()=>open(fold===c.rainId?undefined:c.rainId)}>雨格 {c.rainId}<ChevronDown/></button></th>
+        <tbody>{check.blocks.map(c=><tr key={c.rainId}><th><button aria-expanded={fold===c.rainId} onClick={()=>open(fold===c.rainId?undefined:c.rainId)}>降水网格 #{c.rainId}<ChevronDown/></button></th>
           <Outcomes t={c.totals}/></tr>)}</tbody></table></div>
-      {fold!==undefined&&check.blocks.some(g=>g.rainId===fold)&&<div className="rg-explain"><p>雨格 {fold} 的 {cx.visible.filter(c=>c.rainId===fold).length} 个当前样本</p>
+      {fold!==undefined&&check.blocks.some(g=>g.rainId===fold)&&<div className="rg-explain"><p>降水网格 #{fold} 的 {cx.visible.filter(c=>c.rainId===fold).length} 个当前样本</p>
         <div className="rg-facets">{cx.visible.filter(c=>c.rainId===fold).map(c=><button key={c.id} data-return={'block-'+c.id} onClick={()=>cx.choose(c.id)}>{c.id} · {statusNames[c.status]}</button>)}</div></div>}
       <h3>海拔分界的影响</h3><div className="rg-scroll"><table><thead><tr><th>分界</th><th>低海拔 · 下降 / 可判</th><th>高海拔 · 下降 / 可判</th>
         <th>低海拔 · 确认 / 下降</th><th>高海拔 · 确认 / 下降</th></tr></thead><tbody>{check.boundaries.map(({boundary,low,high})=><tr key={boundary}>

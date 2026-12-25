@@ -53,9 +53,9 @@ export const ecologyModelCard = {
   standard:'本项目站点 EEI 与 HJ 192 的行政区 EQI 评价对象及方法不同，未声明符合该标准。',
 }
 const metricDefinitions = [
-  {id:'eei',name:'生态环境综合指数 EEI',unit:'分',description:'八项指标按项目既有权重合成'},
+  {id:'eei',name:'EEI 生态筛查指数',unit:'分',description:'八项指标按项目既有权重合成（筛查指数，与风险敏感性不构成因果）'},
   {id:'ei',name:'生态状况指数 EI',unit:'分',description:'生物丰度、植被覆盖、水网密度与土地胁迫合成'},
-  {id:'risk',name:'综合生态风险敏感性',unit:'分',description:'既有滑坡敏感性、退化代理和土地胁迫的加权分'},
+  {id:'risk',name:'综合生态风险敏感性',unit:'分',description:'既有滑坡敏感性、退化代理和土地胁迫的加权分（与 EEI 维度不同，不构成因果）'},
   {id:'slide',name:'滑坡敏感性',unit:'分',description:'基于坡度、起伏、年降水和植被的经验静态筛查'},
   {id:'deg',name:'森林与植被退化压力',unit:'分',description:'覆盖、经验干旱度、建设用地与林地的代理分'},
   {id:'lsi',name:'土地胁迫',unit:'分',description:'坡度、起伏、建设用地及裸地的压力代理分'},

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 import worker from '../worker/index.ts'
 import {createRecoveryStore} from '../server/recovery-store.ts'
-import {answerVersion,extractVersion,reviewVersion,services,validFinding,timeoutMs} from '../server/ai-evidence.ts'
+import {answerVersion,extractVersion,reviewVersion,services,validFinding,timeoutMs,workerTimeoutMs} from '../server/ai-evidence.ts'
 import {checkClaims,initialClaims,sentenceEvidence,validClaims,canIssue,reviewedText} from '../src/claim-review.ts'
 
 const store=await createRecoveryStore(fileURLToPath(new URL('../data/',import.meta.url)))
@@ -59,7 +59,8 @@ for(const text of ['0.01305','-0.013','-0.013050','R16C10','2021-01','[E1]5 格'
   assert.ok(!validAnswer({parts:[{id:'E2',text}]},assistant.evidence),text)
 }
 assert.ok(!validAnswer({parts:[{id:'E3',text:'无'}]},assistant.evidence))
-assert.equal(timeoutMs,12000)
+assert.equal(timeoutMs,3000)
+assert.equal(workerTimeoutMs,12000)
 const blocked=await invoke(cases[0],origin+'.invalid')
 assert.equal(blocked.status,403)
 assert.ok(!blocked.headers.has('Access-Control-Allow-Origin'))

@@ -81,7 +81,11 @@
 .agent-checks ul{padding-left:18px;margin:6px 0 12px;font-size:14px}
 .agent-message button{margin-left:8px}
 .agent-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.agent-card .eco-form.agent-composer{gap:2px;padding:8px var(--agent-pad) 6px;background:var(--ui-paper);border-top:1px solid var(--ui-line)}
+.agent-card .eco-form.agent-composer{gap:4px;padding:8px var(--agent-pad) 6px;background:var(--ui-paper);border-top:1px solid var(--ui-line)}
+.agent-scope-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px;border-radius:7px;background:var(--ui-soft);border:1px solid var(--ui-line);font-size:12px;color:var(--ui-muted)}
+.agent-scope-bar strong{color:var(--ui-ink);font-weight:600}
+.agent-card .eco-content .agent-scope-bar button{min-height:26px;padding:2px 8px;font-size:12px;color:var(--ui-accent);background:var(--ui-paper);border:1px solid var(--ui-edge);border-radius:5px;white-space:nowrap}
+.agent-limit-hint{margin-left:auto;color:var(--agent-gold)!important}
 .agent-composer-box{position:relative;min-width:0}
 .agent-card .eco-form.agent-composer textarea{
   display:block;width:100%;resize:none;field-sizing:content;min-height:90px;max-height:max(90px,20cqh);

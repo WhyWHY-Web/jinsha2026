@@ -217,7 +217,7 @@ try {
   assert.equal(stopped.steps[0].state,'done');assert.equal(stopped.steps[1].state,'queued')
   holdCompare=false;release.resolve()
   await page.getByRole('button',{name:'继续未完成步骤',exact:true}).click()
-  await page.locator('.agent-turn>.agent-response').filter({hasText:'EEI 经验分'}).last().waitFor()
+  await page.locator('.agent-turn>.agent-response').filter({hasText:'EEI 生态筛查指数'}).last().waitFor()
   report.checks.push('stopping pending comparison retains completed location and resumes the remaining tools')
 
   await page.getByRole('button',{name:'最小化助手',exact:true}).click()

@@ -33,6 +33,28 @@
 .eco-content .eco-error { margin:5px 0 0;color:#992b24;background:#fdf0ef;padding:6px;border-left:2px solid #c94426; }
 .eco-content .eco-notice { margin:5px 0 0;color:#186a58; }
 .eco-hero { display:grid;grid-template-columns:1fr .92fr;gap:6px;margin-bottom:5px; }
+.eco-hero-split { display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:8px; }
+.eco-hero-card { background:#f8f9f8;border:1px solid #e2e6e2;border-radius:8px;padding:8px;display:grid;gap:6px; }
+.eco-hero-kicker { font-size:11px;font-weight:600;color:#3b4b50; }
+.eco-hero-split .eco-hero { margin-bottom:0; }
+.ecology-scope-pills { display:inline-flex;gap:4px;margin-right:6px;background:var(--ui-soft);padding:2px;border:1px solid var(--ui-line);border-radius:8px; }
+.ecology-scope-pills button { min-height:28px;padding:2px 10px;border-radius:6px;border:0;background:transparent;color:var(--ui-muted);font-size:12.5px;cursor:pointer; }
+.ecology-scope-pills button[aria-pressed="true"] { background:var(--ui-paper);color:var(--ui-accent);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06); }
+.glossary-dialog { max-width:720px; }
+.glossary-list { display:grid;gap:10px;margin:12px 0;max-height:58dvh;overflow:auto;padding-right:4px; }
+.glossary-list > div { background:var(--ui-soft);border:1px solid var(--ui-line);border-radius:8px;padding:10px 12px; }
+.glossary-list dt { font-weight:650;color:var(--ui-accent);margin-bottom:4px; }
+.glossary-list dd { margin:0;font-size:13px;line-height:1.6;color:var(--ui-ink-2); }
+.ai-eval-kpis { display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:10px 0 12px; }
+.ai-eval-kpis > div { background:var(--ui-soft);border:1px solid var(--ui-line);border-radius:8px;padding:10px 12px;display:grid;gap:4px; }
+.ai-eval-kpis span { font-size:12px;color:var(--ui-muted); }
+.ai-eval-kpis strong { font-size:24px;color:var(--ui-accent);font-variant-numeric:tabular-nums; }
+.ai-eval-kpis small { font-size:12px;color:var(--ui-muted); }
+.trial-record-form { display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px; }
+.trial-record-form label { display:grid;gap:4px;font-size:12px;color:var(--ui-muted); }
+.trial-record-form input, .trial-record-form textarea { padding:6px 8px;border:1px solid var(--ui-edge);border-radius:6px;background:var(--ui-paper);color:var(--ui-ink);font:inherit; }
+.trial-form-actions { grid-column:1 / -1;display:flex;gap:8px;flex-wrap:wrap;align-items:center; }
+.learning-fixed-model { display:inline-flex;align-items:center;padding:0 8px;font-size:13px;color:var(--ui-ink-2); }
 .eco-hero > div { display:grid;align-content:start;gap:3px;background:#f8f9f8;border:1px solid #e2e6e2;border-radius:6px;padding:7px 6px; }
 .eco-hero > div+div { background:#fef6ea;border-color:#d9b382; }
 .eco-hero span { color:#5a696e;font-size:9px; }

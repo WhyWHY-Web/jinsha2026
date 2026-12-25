@@ -102,7 +102,7 @@ export default function MeetingEvidence({cx,batch,ledger,edit,mobileMap}:{mobile
         {visible.map(r=><option key={r.id}>{r.id}</option>)}</select><strong>{firstHit<0?outcome(cx,c):
           <button className="mt-first-hit" title="查看首次达线的读数" onClick={()=>change({frame:firstHit})}>{outcome(cx,c)}</button>}</strong>
       </header>
-      <div className="mt-owner"><span>{taskLabel(ledger,c.id)} · 雨格 {c.rainId}</span> <span>{f.step?`第 ${f.step} 期 · `:''}{dateLabel(f)}</span></div>
+      <div className="mt-owner"><span>{taskLabel(ledger,c.id)} · 所属 5 km 降水网格 #{c.rainId}</span> <span>{f.step?`第 ${f.step} 期 · `:''}{dateLabel(f)}</span></div>
       {counts&&<p className="mt-period-summary" aria-live="polite">第 {counts.step} 期新增 {counts.new} 格、累计 {counts.cumulative} 格首次达线；当期有效 {counts.valid}/{counts.total} 格。</p>}
       <div className="mt-metric">
         <h3>{info.spec.index} 同季偏差</h3>

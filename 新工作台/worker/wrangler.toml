@@ -3,6 +3,11 @@ main = "index.ts"
 compatibility_date = "2026-01-01"
 compatibility_flags = ["fetch_redirect_error"]
 
+# 绑定自有域名时取消下方注释并填入已托管到 Cloudflare 的域名：
+# routes = [
+#   { pattern = "ai.your-domain.example/*", zone_name = "your-domain.example" }
+# ]
+
 [[ratelimits]]
 name = "AI_LIMIT"
 namespace_id = "20261222"

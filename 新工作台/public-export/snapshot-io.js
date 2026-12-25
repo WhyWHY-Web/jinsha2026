@@ -28,7 +28,7 @@ export async function readFile(path) {
     // stop waiting without aborting another view's copy of the same request.
     const response = transport(target,{signal:AbortSignal.timeout(35000)}).then(async result => {
       if (!result.ok) throw Object.assign(new Error('读取档案失败'), {
-        code:result.status===503&&result.headers.has('X-Jinsha-Missing')&&!navigator.onLine?'RECOVERY_MISSING':result.status===404?'ENOENT':'ARCHIVE_HTTP',status:result.status
+        code:result.status===503&&result.headers.has('X-Jinsha-Missing')?'RECOVERY_MISSING':result.status===404?'ENOENT':'ARCHIVE_HTTP',status:result.status
       })
       const content=await result.text()
       if(/\.(geo)?json$/i.test(path)){

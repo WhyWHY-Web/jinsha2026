@@ -19,7 +19,7 @@ export function ForestSources(){
     {error?<p role="alert">{error.message} <button onClick={retry}>重试</button></p>:!catalog?<p role="status">正在核对林格版本…</p>:<>
       <p>MOD13Q1 植被与质量、MCD12Q1 事前林地、CHIRPS 月降水。按原生格网配准高程和土壤。各样区均须通过波段、独立单点、时间轴和双程序复算校验。保存时间为获取资料的日期。</p>
       <div className="research-table"><table aria-label="森林恢复样区校验">
-        <thead><tr><th>样区</th><th>候选林格</th><th>植被期</th><th>降水月</th><th>雨格</th><th>土点</th><th>最后保存 UTC</th><th>版本 SHA-256</th></tr></thead>
+        <thead><tr><th>样区</th><th>候选林格</th><th>植被期</th><th>降水月</th><th>降水网格</th><th>土点</th><th>最后保存 UTC</th><th>版本 SHA-256</th></tr></thead>
         <tbody>{catalog.areas.map(area=><tr key={area.area}>
           <th><a href={link({...newStudy(),runId:area.defaultRun,page:'report'})}>{area.name}</a></th>
           <td>{area.counts.candidates}</td><td>{area.periods}</td><td>{area.months}</td><td>{area.counts.rain}</td>

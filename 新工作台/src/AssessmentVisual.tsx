@@ -108,17 +108,18 @@ export function AssessmentVisual({task,report,selected,onSelect,metric,onMetric}
   const ordered=order.ordered(report.stations,(row,key)=>key==='eei'?row.metrics.eei:row.ndvi)
   const maximum=Math.max(1,...ordered.map(item=>item.metrics.eei??0))
   return <section className="assessment-visual annual-ranking" aria-label="年度站点分布">
+    <p className="eco-note">说明：下方“EEI 生态筛查指数”与“综合生态风险敏感性”为两套独立指标，维度不同、不构成因果关系，排序方向可能相反。</p>
     {!!ordered.length && <div className="assessment-plot-scroll"><table aria-label="年度站点排序">
-      <thead><tr><th>站点</th>{order.heading('eei','EEI（分）')}<th>0 – {number(maximum)} 分</th><th>生态风险敏感性（独立指标）</th>{order.heading('ndvi','NDVI')}</tr></thead><tbody>
+      <thead><tr><th>站点</th>{order.heading('eei','EEI 生态筛查指数（分）')}<th>0 – {number(maximum)} 分</th><th>综合生态风险敏感性（独立指标，不构成因果）</th>{order.heading('ndvi','NDVI')}</tr></thead><tbody>
       {ordered.map(row=><tr key={row.id} data-selected={selected===row.id}>
         <th scope="row"><button type="button" aria-pressed={selected===row.id} onClick={()=>onSelect(row.id)}>{row.name}</button></th>
         <td>{number(row.metrics.eei)}</td><td><span className="contribution-track" aria-hidden="true"><i style={{width:100*(row.metrics.eei??0)/maximum+'%'}}/></span></td>
-        <td>{row.riskLevel}</td><td>{number(row.ndvi)}</td>
+        <td>{row.riskLevel}（{number(row.metrics.risk)}）</td><td>{number(row.ndvi)}</td>
       </tr>)}
     </tbody></table></div>}
     <details className="station-eei" open={ordered.length===1||undefined}>
-    <summary>EEI 指数说明与分解 · {station?.name ?? '有效站点等权均值'}</summary>
-    <p>EEI 为项目经验指数，没有固定上限。<span className="eei-bar-note">条长从 0 起算。</span>NDVI 不进入综合指数。</p>
+    <summary>EEI 生态筛查指数说明与分解 · {station?.name ?? '有效站点等权均值'}</summary>
+    <p>EEI 为项目筛查指数，无固定 100 分上限。<span className="eei-bar-note">条长从 0 起算。</span>NDVI 不进入综合指数。</p>
     {!contributions?<p role="status">当前范围没有可分解的 EEI。</p>:<>
       <p>八项贡献合计 {number(total)} 分 · 子流域覆盖 {report.summary.sampledBasins}/{report.summary.totalBasins}</p>
       <div className="assessment-plot-scroll contribution-rows"><table aria-label="EEI 贡献瀑布"><thead><tr><th>模型分量</th><th>贡献（分）</th><th>加总进度</th></tr></thead><tbody>

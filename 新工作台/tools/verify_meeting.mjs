@@ -9,7 +9,7 @@ import {reviseTask} from '../src/review-ledger.ts'
 import {checkClaims} from '../src/claim-review.ts'
 
 const store=await createRecoveryStore(fileURLToPath(new URL('../data/',import.meta.url)),false)
-assert.equal(readViewQuery('').dashboard.recovery.page,'years')
+assert.equal(readViewQuery('').dashboard.recovery.page,'meeting')
 const view=readViewQuery('?mode=recovery&pane=meeting').dashboard.recovery
 assert.equal(view.page,'meeting')
 const {info,cells:rows}=store.run('14bd85748b407ac0b91c13b462f01f43')

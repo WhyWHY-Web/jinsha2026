@@ -136,9 +136,65 @@
   color: var(--ui-accent);
   font-weight: 600;
 }
-.desk-nav svg {
+.desk-nav button svg {
   width: 17px;
   stroke-width: 1.75;
+}
+.desk-nav .nav-assistant-btn {
+  background: var(--ui-active);
+  color: var(--ui-accent);
+  border-color: rgba(24, 106, 88, 0.25);
+  font-weight: 600;
+}
+.desk-nav .nav-assistant-btn:hover {
+  background: var(--ui-accent);
+  color: #ffffff;
+}
+.workspace-skeleton {
+  max-width: 1200px;
+  margin: 24px auto;
+  padding: 20px var(--desk-gutter);
+  display: grid;
+  gap: 16px;
+}
+.workspace-skeleton .sk-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.workspace-skeleton .sk-tabs {
+  display: flex;
+  gap: 8px;
+}
+.workspace-skeleton .sk-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+.workspace-skeleton .sk-card {
+  background: var(--ui-paper);
+  border: 1px solid var(--ui-line);
+  border-radius: 10px;
+  padding: 18px;
+  display: grid;
+  gap: 12px;
+}
+.workspace-skeleton .sk-bar {
+  display: block;
+  height: 16px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--ui-soft) 25%, var(--ui-line) 50%, var(--ui-soft) 75%);
+  background-size: 200% 100%;
+  animation: sk-pulse 1.4s infinite linear;
+}
+.workspace-skeleton .sk-title { width: 220px; height: 26px; }
+.workspace-skeleton .sk-pill { width: 96px; height: 32px; }
+.workspace-skeleton .sk-short { width: 65%; }
+.workspace-skeleton .sk-caption { color: var(--ui-muted); font-size: 13px; margin: 0; }
+@keyframes sk-pulse {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
 }
 .desk-actions {
   gap: 6px;

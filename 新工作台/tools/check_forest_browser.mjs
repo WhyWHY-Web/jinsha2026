@@ -13,6 +13,7 @@ export async function checkForest(browser,origin,output,setOriginOffline){
     const p=await context.newPage()
     p.setDefaultTimeout(20000)
     await p.goto(new URL('?board=study&mode=recovery&pane=meeting&online=0&model=0',origin).href,{waitUntil:'domcontentloaded'})
+    await p.locator('#mt-stage-evidence').click()
     await p.locator('select[aria-label="当前林格"]').waitFor()
     await p.locator('.assistant-launch:visible,.agent-companion:visible').first().click()
     await p.locator('.forest-verdict,.agent-preview .agent-response,.agent-message').first().waitFor()
@@ -122,7 +123,7 @@ export async function checkForest(browser,origin,output,setOriginOffline){
     await shot('month')
     await page.setViewportSize({width:1366,height:768})
     if(snapshot){
-      await page.locator('.agent-origin').filter({hasText:'九格可逐期核对'}).waitFor({timeout:120000})
+      await page.locator('.agent-origin[data-cache-ready="true"]').waitFor({timeout:120000})
       // Playwright 1.52 leaves service worker requests online. Cut both routes.
       setOriginOffline(true)
       await context.setOffline(true)
@@ -200,7 +201,8 @@ export async function checkForest(browser,origin,output,setOriginOffline){
       await shot('partial')
       setOriginOffline(false)
       await context.setOffline(false)
-      await page.locator('.agent-origin').filter({hasText:'九格可逐期核对'}).waitFor({timeout:60000})
+      await page.evaluate(()=>window.dispatchEvent(new Event('online')))
+      await page.locator('.agent-origin[data-cache-ready="true"]').waitFor({timeout:60000})
       await send('重新核对 R16C11 第 8 期缺测原因',/可靠性/)
     }
     assert.deepEqual(problems,[])

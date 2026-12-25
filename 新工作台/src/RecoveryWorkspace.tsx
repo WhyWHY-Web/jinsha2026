@@ -106,7 +106,7 @@ function Filters({cx,criteria}:{cx:Context;criteria:()=>void}){
     {(advanced||f.bbox||f.forestType||f.rainId!=null||f.search)&&<div className="rg-filter-tags">
       {advanced?<button onClick={criteria}>{rainRules[spec.rain]} · {qaNames[spec.qa]} · {spec.mask==='stable'?'稳定林地':'事前林地'} · 下降 −{spec.drop} / 回升 −{spec.tolerance} · 延迟 {spec.lag} 期</button>:null}
       {f.bbox&&<button onClick={()=>select({bbox:undefined})}>地图框选 <X/></button>}
-      {f.rainId!=null&&<button onClick={()=>select({rainId:undefined})}>雨格 {f.rainId}<X/></button>}
+      {f.rainId!=null&&<button onClick={()=>select({rainId:undefined})}>降水网格 #{f.rainId}<X/></button>}
       {f.forestType&&<button onClick={()=>select({forestType:undefined})}>{forestNames[f.forestType]}<X/></button>}
       {f.search&&<button onClick={()=>select({search:undefined})}>{f.search}<X/></button>}
     </div>}
@@ -243,10 +243,10 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
         onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false}}>
         <summary aria-label={years?'生态研究':'研究工具'}><Trees/>{years?'生态研究':<><span className="mt-menu-prefix">研究</span>工具</>}<ChevronDown/></summary>
         <div>
-          {meeting&&tabs.filter(([id])=>id!=='meeting').map(([id,label,Icon])=>
-            <button key={id} data-scene-target={id} onClick={()=>jump(id)}><Icon/>{label}</button>)}
-          <button data-scene-target="annual" onClick={annual}>年度选站研究</button><button data-scene-target="board" onClick={()=>onExit('map')}>站点地图</button>
-          <button data-scene-target="board" onClick={()=>onExit('charts')}>图表大屏</button><button data-scene-target="methods" onClick={()=>onData('algorithms')}>算法与模型</button></div>
+          <button data-scene-target="years" onClick={()=>jump('years')}><Orbit/>历年变化</button>
+          <button data-scene-target="board" onClick={()=>onExit('map')}><MapPinned/>站点地图</button>
+          <button data-scene-target="report" onClick={()=>jump('report')}><BookOpen/>方法与导出</button>
+        </div>
       </details>
       {!meeting&&<><select className="rg-tab-select" aria-label="研究页面" value={view.page} onChange={e=>jump(e.target.value as StudyView['page'])}>
         {tabs.map(([id,label])=><option key={id} value={id}>{label}</option>)}
@@ -260,7 +260,7 @@ export default function RecoveryWorkspace({view,update,onExit,onData,onAssistant
     <div className="rg-content" ref={scroller}>
       {view.warning&&<div role="alert" className="rg-explain">{view.warning}<button onClick={()=>change({warning:undefined})}>知道了</button></div>}
       {years?<Suspense fallback={<Feedback retry={retry}/>}>
-        <Years view={view} change={change} map={map} onAssess={onAssess} onMonitor={onMonitor} onClimate={onClimate}
+        <Years view={view} change={change} map={map} onAssess={onAssess} onMonitor={onMonitor} onClimate={onClimate} onAnnual={annual}
           areas={catalog?.areas} onSample={area=>{
             if(area.choices.some(c=>c.runId===view.runId))change({page:'map'},true)
             else switchRun(area.defaultRun,'map')

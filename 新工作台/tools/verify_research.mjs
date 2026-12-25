@@ -81,7 +81,7 @@ try {
   assert.equal(noPair.comparison.count,0)
   assert.equal(assessmentMeans(noPair),null)
   assert.notEqual(noPair.summary.means.eei,null)
-  assert.deepEqual(assessmentRows(noPair).find(row=>row[0]==='生态环境综合指数 EEI'),['生态环境综合指数 EEI','— → —','分 · 差值 —'])
+  assert.deepEqual(assessmentRows(noPair).find(row=>row[0]==='EEI 生态筛查指数'),['EEI 生态筛查指数','— → —','分 · 差值 —'])
   assert.ok(assessmentRows(noPair).some(row=>row[0]==='本期全部有效站 EEI' && row[1]!=='—'))
   const twoPairs=await evaluateEcology(scratch,new URLSearchParams({year:'2025',compareYear:'2025'}))
   assert.equal(twoPairs.comparison.count,2)

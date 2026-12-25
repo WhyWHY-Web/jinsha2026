@@ -7,11 +7,11 @@ import {changeColors,metricColor} from './chart-palette.ts'
 export type Mode=NonNullable<StudyView['trendMode']>
 export const modes={previous:'同比',level:'年度值',difference:'定基差',pair:'双图'}
 export const annualLabels={
-  ndvi:{name:'植被绿度',short:'NDVI',unit:'',digits:4,color:metricColor.ndvi,source:'MODIS 年度 NDVI · 站点缓冲区，非森林格结果'},
+  ndvi:{name:'植被绿度',short:'NDVI',unit:'',digits:4,color:metricColor.ndvi,source:'MODIS 年度 NDVI · 站点缓冲区，非森林小格结果'},
   precip:{name:'年降水量',short:'降水',unit:'mm',digits:1,color:metricColor.precip,source:'NASA POWER 年度档案 · 站点对应的再分析值'},
   temp:{name:'年均气温',short:'气温',unit:'℃',digits:2,color:metricColor.temp,source:'NASA POWER 年度档案 · 高程订正履历待核实'},
-  eei:{name:'EEI 经验分',short:'EEI',unit:'分',digits:3,color:metricColor.eei,source:'v1 经验模型 · 背景固定，跨年差由降水驱动'},
-  risk:{name:'风险敏感性',short:'敏感性',unit:'分',digits:3,color:metricColor.risk,source:'v1 压力代理 · 敏感性分值不能解释为灾害概率'},
+  eei:{name:'EEI 生态筛查指数',short:'EEI 筛查',unit:'分',digits:3,color:metricColor.eei,source:'v1 经验筛查模型 · 背景固定，跨年差由降水驱动（与风险敏感性不构成因果）'},
+  risk:{name:'综合生态风险敏感性',short:'敏感性',unit:'分',digits:3,color:metricColor.risk,source:'v1 压力代理 · 与 EEI 维度不同，敏感性分值不能解释为灾害概率'},
   water:{name:'水源涵养代理',short:'水源涵养',unit:'mm',digits:1,color:metricColor.water,source:'v1 经验模型 · 年降水与固定林地比例估算'},
   carbon:{name:'碳密度估算',short:'碳密度',unit:'tC/ha',digits:2,color:metricColor.carbon,source:'v1 经验模型 · 缺少样地碳储量验证'}
 } as const

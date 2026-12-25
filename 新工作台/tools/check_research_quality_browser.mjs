@@ -4,8 +4,9 @@ import { join } from 'node:path'
 import { assessmentDigest } from '../server/assessment-integrity.ts'
 
 export async function checkResearchQuality(page,origin,output) {
-  await page.goto(new URL('?scene=methods&dataTab=methods&online=0',origin).href,{waitUntil:'domcontentloaded'})
+  await page.goto(new URL('?scene=methods&dataTab=sources&online=0',origin).href,{waitUntil:'domcontentloaded'})
   await page.getByRole('region',{name:'程序版本与资料时效'}).waitFor()
+  await page.getByRole('button',{name:'复核提示',exact:true}).click()
   const panel=page.getByRole('region',{name:'外部参照验证'})
   const year=panel.getByLabel('参照比较年度',{exact:true})
   await year.selectOption('2025')
@@ -81,7 +82,7 @@ export async function checkResearchQuality(page,origin,output) {
   await coverage.scrollIntoViewIfNeeded();await page.screenshot({path:join(output,'basin-coverage-gaps.png')})
 
   await page.goto(new URL('?scene=methods&dataTab=algorithms&online=0',origin).href,{waitUntil:'domcontentloaded'})
-  await page.getByRole('button',{name:'真实 NDVI 回测',exact:true}).click()
+  await page.getByRole('button',{name:'随机森林 NDVI 回测',exact:true}).click()
   for(const design of ['rolling','subbasin']) {
     await page.getByRole('combobox',{name:'回测验证方式',exact:true}).selectOption(design)
     await page.getByRole('button',{name:'运行训练与回测',exact:true}).click()

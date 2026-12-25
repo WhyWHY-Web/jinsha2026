@@ -133,7 +133,7 @@ export default function ReviewLedger({cx,state,onChange,onPending,disabled=false
         {visible.map(row=><option value={row.cellId} key={row.key}>{row.number} · {row.cellId}{drafts[row.key]?' · 未保存':''}</option>)}
       </select>
       <strong>{t.job} · {t.stage} · v{t.revision}</strong>
-      <span>{c.confirm===null?statusNames[c.status]:'随访第 '+c.confirm+' 期首达'} · 雨格 {c.rainId}</span>
+      <span>{c.confirm===null?statusNames[c.status]:'随访第 '+c.confirm+' 期首达'} · 降水网格 #{c.rainId}</span>
     </div>
     {check?<div className="rl-gap">
       <div className="rl-row" role="group" aria-label="按随访期补查">

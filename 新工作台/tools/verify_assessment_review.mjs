@@ -76,7 +76,7 @@ for(const f of annual.frames)for(const metric of ['temp','precip','ndvi','eei','
 const annualRows=annualCsv(annual,'previous').split('\r\n')
 assert.equal(annualRows.length,221)
 assert.ok(annualRows[0].includes('"植被绿度","同站差值 NDVI","年降水量 mm"'))
-assert.ok(annualRows[0].includes('"EEI 经验分","同站差值 EEI"'))
+assert.ok(annualRows[0].includes('"EEI 生态筛查指数 分","同站差值 EEI 筛查"'))
 const windowHistory=await ecologyHistory(data,new URLSearchParams('baseYear=2015'),0,()=>({}))
 const current=valuesFor(windowHistory,2025,'ndvi','difference')
 assert.equal(current.filter(r=>r.review.delta.ndvi*r.review.delta.eei<0).length,9)

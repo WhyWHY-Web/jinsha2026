@@ -59,13 +59,13 @@ export async function meetingPdf(cx:Context,args:Brief):Promise<Uint8Array>{
   }
   const heading=info.name+'森林绿度复核简报'
   // A raw U+590D in a PDF literal is decoded as U+590A by some readers.
-  pdf.setProperties({title:'Jinsha forest review - '+spec.area+' '+spec.eventId,subject:runId,creator:'Jinsha Workbench'})
+  pdf.setProperties({title:'金沙江流域森林生态智能评估 - '+spec.area+' '+spec.eventId,subject:runId,creator:'金沙江流域森林生态智能评估'})
   ctx.fillStyle='#fff'
   ctx.fillRect(0,0,1240,1754)
-  write('金沙江流域森林生态智能评估系统    /    历史事件会审',80,84,23,true,teal)
+  write('金沙江流域森林生态智能评估    /    历史事件会审',80,84,23,true,teal)
   ctx.font='17px SimSun,"Songti SC",serif'
   ctx.fillStyle=dim
-  ctx.fillText('部分 AI 生成 · '+(args.review?.adopted?'含模型建议与人工裁决':'规则模板与人工记录'),80,108)
+  ctx.fillText(args.review?.adopted?'含 AI 辅助改写建议（已人工裁决）':'规则核查与人工记录',80,108)
   write((args.issued?'签发记录':'待审稿')+'    v'+args.revision,950,84,25,true,args.issued?teal:amber,210)
   rule(111)
   write(heading,80,189,48,true)

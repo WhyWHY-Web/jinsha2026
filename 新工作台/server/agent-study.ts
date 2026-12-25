@@ -212,7 +212,21 @@ export async function studyAnswer(prompt:string,input:Record<string,unknown>,too
   }
   const aspect=/坡向/.test(prompt)&&!/比较|分组|慢|影响|差异|抗旱|恢复|偏北|偏南/.test(prompt)
   let forest=forestIntent(prompt,query,input.history)
-  if(forest&&!requested)return answer('请先选择并载入林格试验，核实事件和筛选后再提问。')
+  const mentionedGrid=prompt.match(/R\d\dC\d\d/i)?.[0].toUpperCase()
+  if(!requested&&(forest||mentionedGrid)){
+    const catalog=await tools.recovery?.().then(r=>r.catalog()).catch(()=>undefined)
+    const defaultRunId=catalog?.primary?.find(p=>p.area==='shigu'&&p.start==='2021-11'&&p.end==='2022-01')?.runId??'14bd85748b407ac0b91c13b462f01f43'
+    const stepMatch=prompt.match(/第\s*(\d+)\s*期/)
+    const frameHint=stepMatch?Number(stepMatch[1])+5:undefined
+    const cellLabel=mentionedGrid??'R16C11'
+    return {
+      mode:'local' as const,
+      answer:`当前锁定在「全流域汇总」，未载入单格逐期档案，因此暂时无法回答 ${cellLabel} 的逐期结果。切到「石鼓南侧林格证据（约 463 m 森林小格）」即可逐格、逐期回答。`,
+      evidence:[{label:'石鼓南侧偏干事件主试验',detail:'2021-11 至 2022-01 · 173 格中 165 格可判，持续降绿 9 格可逐格核对',url:studyURL(new URLSearchParams({mode:'recovery',pane:'meeting',runId:defaultRunId,cell:cellLabel}))}],
+      action:{type:'switchScope',switchTarget:{target:'forest',runId:defaultRunId,cell:cellLabel,frame:frameHint,rerunPrompt:prompt}},
+      study:{tool:'scope-redirect'}
+    }
+  }
   if(!forest&&!aspect&&!/(?:干旱|偏干|旱后|林地|林格|海拔|坡向|黏粒|土壤).*(?:慢|快|恢复|回升|抗旱|下降|受抑|确认|可判|分组)|恢复.*(?:慢|快|林格|回升期)|偏干事件|确认回升|当前.*林格|哪个.*抗旱|(?:高海拔|低海拔|偏北|偏南|R\d\dC\d\d).*(?:林格|坡|绿度|恢复|偏差|确认|样本)|(?:比较|对比).*(?:A.*B|固定组)/iu.test(prompt))return
   const noAspect='站点台账没有坡向字段，坡度也无法换算成坡向。'
   if(!tools.recovery)return answer((aspect?noAspect:'')+'未连接林格研究快照，无法核对事件和有效样本。')

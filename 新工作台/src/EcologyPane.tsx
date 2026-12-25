@@ -173,17 +173,28 @@ function AssessmentResults({ report, onSelectStation }: { report:AssessmentRepor
   const eei=report.stations.flatMap(station=>typeof station.metrics.eei==='number'?[station.metrics.eei]:[])
   const eeiTotal=eei.reduce((sum,value)=>sum+value,0)
   const leaveOne=eei.length>1?eei.map(value=>(eeiTotal-value)/(eei.length-1)):[]
+  const scopeTag=report.scope.kind==='basin'?'当前范围：全流域 20 站':`当前范围：${report.scope.name}`
   return <>
-    <EcologyCard title={report.scope.name+' · 评估结果'} tag={report.summary.count+' / '+report.summary.eligible+' 站'} className="assessment-summary">
+    <EcologyCard title={report.scope.name+' · 评估结果'} tag={scopeTag+' · '+report.summary.count+' / '+report.summary.eligible+' 站'} className="assessment-summary">
       {report.summary.means ? <>
-        <div className="eco-hero">
-          <div><span>生态环境综合指数</span><strong>{valueText(means?.eei)}</strong></div>
-          <div><span>复合风险筛查</span><strong>{valueText(means?.risk)}</strong></div>
-          <div><span>植被碳密度估算 · tC/ha</span><strong>{valueText(means?.carbon)}</strong></div>
-          <div><span>植被覆盖代理 · 比例</span><strong>{valueText(means?.fvc,3)}</strong></div>
+        <div className="eco-hero-split">
+          <div className="eco-hero-card">
+            <span className="eco-hero-kicker">指标体系 A · 背景与降水驱动</span>
+            <div className="eco-hero">
+              <div><span>EEI 生态筛查指数</span><strong>{valueText(means?.eei)}</strong></div>
+              <div><span>植被覆盖代理 · 比例</span><strong>{valueText(means?.fvc,3)}</strong></div>
+            </div>
+          </div>
+          <div className="eco-hero-card">
+            <span className="eco-hero-kicker">指标体系 B · 温湿与地形压力（独立于 EEI）</span>
+            <div className="eco-hero">
+              <div><span>综合生态风险敏感性</span><strong>{valueText(means?.risk)}</strong></div>
+              <div><span>植被碳密度估算 · tC/ha</span><strong>{valueText(means?.carbon)}</strong></div>
+            </div>
+          </div>
         </div>
+        <p className="eco-note">口径提示：EEI 生态筛查指数（无固定 100 分上限）与综合生态风险敏感性两套指标维度不同、不构成因果关系，变化方向可能相反；均未完成独立地面校准。</p>
         <p className="eco-note">有效 {report.summary.count}/{report.summary.eligible} 站 · 站点等权均值，非流域面积统计。{report.scope.kind==='basin' && `${report.summary.sampledBasins}/${report.summary.totalBasins} 个子流域有纳入站点。`}</p>
-        <p className="eco-note">EEI 为经验分，无固定 100 分上限；项目经验等级未作国家标准认证。</p>
         <p className="eco-note">{assessmentComparisonNote(report)}</p>
         <AssessmentCoverage report={report}/>
         {report.comparison && <p className="eco-note">本期全部有效站 EEI {valueText(report.summary.means.eei)} 分 · {report.summary.count} 站</p>}
@@ -212,8 +223,8 @@ function AssessmentResults({ report, onSelectStation }: { report:AssessmentRepor
     {report.stations.length > 1 && <EcologyCard title="站点明细与核查" tag={report.stations.length+' 站'} className="assessment-station-table">
       <DataTable name="本次评估站点" rows={report.stations} initialSort={{key:'eei',descending:true}} columns={[
         {key:'name',label:'研究站点',value:row=>row.name,render:row=><button type="button" onClick={()=>onSelectStation(row.id)}><LocateFixed size={13}/>{row.name}</button>},
-        {key:'eei',label:'EEI 经验分',value:row=>row.metrics.eei,numeric:true},
-        {key:'risk',label:'敏感性',value:row=>row.metrics.risk,numeric:true},
+        {key:'eei',label:'EEI 生态筛查指数',value:row=>row.metrics.eei,numeric:true},
+        {key:'risk',label:'敏感性（独立）',value:row=>row.metrics.risk,numeric:true},
         {key:'grade',label:'经验分组',value:row=>row.grade},
         {key:'ndvi',label:'年度 NDVI',value:row=>row.ndvi,numeric:true},
       ]}/>
@@ -523,7 +534,7 @@ export function EcologyPane({ side, ecology, stations = noStations, onSelectStat
     if (action.type === 'showData') { onOpenData?.(action.tab); return }
     if (action.type === 'openCorrection') {setEditOpen(true);return}
     if (action.type === 'refreshData') {void onRefreshData?.();return}
-    if (action.type === 'navigate' || action.type === 'setMapView' || action.type === 'showGrid' || action.type === 'sendToReview') {onViewCommand?.(action);return}
+    if (action.type === 'navigate' || action.type === 'setMapView' || action.type === 'showGrid' || action.type === 'sendToReview' || action.type === 'switchScope') {onViewCommand?.(action);return}
     if (action.stationId && stations.some(station=>station.id===action.stationId)) {
       if(action.type==='showAssessment')ecology.setScope('station:'+action.stationId)
       onSelectStation(action.stationId)

@@ -38,7 +38,7 @@ export function InspectionQueue({report,station,onAudit,onAssessment}:{
         <h3>{report.scope.name} · <span>{review.before?review.before+' → ':''}{review.year}</span></h3>
         {filtered?<p className="inspection-match" role="status">匹配 {rows.length} / {review.records.length} 站
           <button type="button" onClick={()=>{setSearch('');setFilter('')}}>清除筛选</button>
-        </p>:<p>{review.records.length} 站参与核查，<strong>{review.flagged} 站有提示</strong>{review.excluded.length>0&&`，${review.excluded.length} 站排除`}</p>}
+        </p>:<p>{review.before?`${review.before} → ${review.year}：`:''}{review.records.length} 站参与核查，<strong>{review.flagged} 站需复核</strong>{review.excluded.length>0&&`，${review.excluded.length} 站排除`}</p>}
       </div>
       <div className="inspection-filters">
         <label><Search size={16}/><input type="search" aria-label="检索核查站点" placeholder="站名或站号" value={search} onChange={e=>setSearch(e.target.value)}/></label>

@@ -38,8 +38,8 @@ function EvidenceList({cx,row,revised=false}:{cx:Context;row:ClaimRow;revised?:b
   return <section aria-label="审稿证据">
     <h4>{revised?'修订依据 · '+row.verdict:'逐期证据'} · {row.refs.length} 条</h4>
     {revised?<p>{row.text}</p>:<>
-      <p>事件纳入 {totals.included} 格，{totals.judged} 格可判。本次 {cells.size} 格涉及 {new Set(cx.visible.map(c=>c.rainId)).size} 个雨格。</p>
-      <p>{spec.index} 同季偏差连续两期 ≤ −{spec.drop} 为持续降绿，连续两期 ≥ −{spec.tolerance} 为首次达线。后续观测单列。</p>
+      <p>事件纳入 {totals.included} 个林格（约 463 m 森林小格），{totals.judged} 格可判（{totals.included-totals.judged} 格缺测排除）。本次持续下降批 {cells.size} 格涉及 {new Set(cx.visible.map(c=>c.rainId)).size} 个 5 km 降水网格。</p>
+      <p>{spec.index} 同季偏差连续两期 ≤ −{spec.drop} 为持续下降批，连续两期 ≥ −{spec.tolerance} 为首达线（回升线）。后续观测单列。</p>
     </>}
     {counts&&<p>整批 {counts.total} 格 · 第 {counts.step} 期新增 {counts.new} 格，累计 {counts.cumulative} 格首次达线，当期 {counts.valid}/{counts.total} 格有效。</p>}
     {!row.refs.length?<p>没有可用引用，请先核对范围。</p>:<>
@@ -54,7 +54,7 @@ function EvidenceList({cx,row,revised=false}:{cx:Context;row:ClaimRow;revised?:b
             cell.confirm!==null&&[cell.confirm-1,cell.confirm].includes(frame.step)?'首达判据所用读数':'随访读数':'事件期读数'
           return <button type="button" key={ref.id} aria-pressed={focus===ref.id} title={ref.id}
             onClick={()=>{setFocus(ref.id);cx.change({cell:ref.cell,frame:ref.frame})}}>
-            <span><b>{ref.cell}</b> · 雨格 {cell.rainId} · {statusNames[cell.status]}</span>
+            <span><b>{ref.cell}</b> · 降水网格 #{cell.rainId} · {statusNames[cell.status]}</span>
             <span>{frame.step?'随访第 '+frame.step+' 期':'事件期'} · {frame.start} 至 {frame.end}</span>
             <span>偏差 <strong>{delta??'缺测'}</strong> · 有效子格 {ref.valid}/4 · {role}</span>
           </button>
@@ -163,7 +163,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const [revision,reset]=useState(0)
   const [index,setIndex]=useState(0)
   const [pending,setPending]=useState(false)
-  const [cloud,setCloud]=useState(false)
+  const [cloud,setCloud]=useState(aiConfigured)
   const [notice,setNotice]=useState('')
   const [revising,setRevising]=useState(false)
   const active=useRef<AbortController|null>(null)
@@ -337,7 +337,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
         {piiHint(draft)&&<small role="alert" className="claim-issue">{piiHint(draft)}</small>}
         {hasRuling?<><small>本版已有人工意见。要修改原文，请先归档这版并另起修订。</small>
           <button type="button" onClick={()=>void revise()} disabled={revisionLocked||pending||dirty||revising}>归档并另起审稿修订</button></>:
-          <><small>每次最多 600 字。编辑原文后须重新核查。本地规则 0 Token 断网可用；智谱单句上限 400 tokens、12 秒超时回退本地规则。</small>
+          <><small>每次最多 600 字。编辑原文后须重新核查。本地规则 0 Token 断网可用{aiConfigured?'；联网智能核查首字 3 秒超时静默回退本地规则。':'。'}</small>
           {cx.visible.length>0&&(()=>{
             const confirmedCount=cx.visible.filter(cell=>cell.confirm!==null).length
             const unknownCount=cx.visible.filter(cell=>cell.status==='unknown').length
@@ -356,7 +356,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
           {aiConfigured&&<label className="claim-smart-toggle" data-enabled={cloud||undefined}>
             <input type="checkbox" aria-label="智能核查（将脱敏句子和对应证据发送给智谱复核）" disabled={pending} checked={cloud} onChange={e=>setCloud(e.target.checked)}/>
             <span>智能核查</span>
-            <small>{cloud?'已开启（脱敏送审 + 二次校验）':'关闭 · 仅本地规则'}</small>
+            <small>{cloud?'已开启 · 超时自动静默回退本地规则':'关闭 · 仅本地规则'}</small>
           </label>}
         </div>
         {aiConfigured&&cloud&&<details className="claim-send"><summary>发送前预览 · 智谱 BigModel · 仅本次原句与证据</summary>

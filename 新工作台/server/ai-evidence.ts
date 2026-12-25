@@ -5,7 +5,8 @@ export const services=['glm-4.7-flash',claimModel] as const
 export const reviewVersion='sentence-2'
 export const answerVersion='answer-2'
 export const extractVersion='extract-1'
-export const timeoutMs=12_000
+export const timeoutMs=3_000
+export const workerTimeoutMs=12_000
 export const desktopEvidenceEndpoint='https://jinsha-evidence.jinsha-watershed-workbench.workers.dev/'
 export function desktopEvidenceOrigin(origin:string|null){
   const port=Number(origin?.match(/^http:\/\/(?:127\.0\.0\.1|localhost):(\d{4})$/)?.[1])

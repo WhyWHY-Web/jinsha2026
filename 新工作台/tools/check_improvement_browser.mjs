@@ -102,7 +102,7 @@ export async function checkImprovements(page,origin,output) {
   console.log('Scope, comparison export, rapid switches and narrow layout passed')
   await page.setViewportSize({width:1920,height:1080})
   await page.goto(new URL('?scene=methods&dataTab=algorithms&online=0',origin).href,{waitUntil:'domcontentloaded'})
-  await page.getByRole('button',{name:'真实 NDVI 回测',exact:true}).click()
+  await page.getByRole('button',{name:'随机森林 NDVI 回测',exact:true}).click()
   // Failed worker construction must restore the run button and allow a retry.
   // The terrain map can still be starting its own workers during this test.
   await page.evaluate(()=>{
@@ -119,7 +119,8 @@ export async function checkImprovements(page,origin,output) {
     await page.getByRole('alert').filter({hasText:'浏览器无法启动计算线程'}).waitFor()
     assert.ok(await page.getByRole('button',{name:'运行训练与回测',exact:true}).isEnabled())
   }finally{await page.evaluate(()=>{window.Worker=window.jinshaOriginalWorker;delete window.jinshaOriginalWorker})}
-  await page.getByRole('combobox',{name:'回测算法'}).selectOption('lstm')
+  assert.equal(await page.getByRole('combobox',{name:'回测算法'}).count(),0,'Single-model RF only: multi-model selector removed')
+  assert.equal(await page.getByRole('button',{name:'生态过程耦合'}).count(),0,'Uncalibrated process coupling removed')
   // Keep a real worker pending until the click. On a fast CPU the whole
   // training run can otherwise finish while Playwright scrolls to Cancel.
   // Restore ordinary requests before testing all five models below.
@@ -143,8 +144,8 @@ export async function checkImprovements(page,origin,output) {
   }
   assert.equal(await page.getByRole('table',{name:'逐折模型验证'}).count(),0,'Cancelled run cannot display old results')
   const models=[]
-  for(const model of ['forest','mlp','svr','boost','lstm']) {
-    await page.getByRole('combobox',{name:'回测算法'}).selectOption(model)
+  {
+    const model='forest'
     await page.getByRole('button',{name:'运行训练与回测',exact:true}).click()
     await page.getByRole('table',{name:'逐折模型验证'}).waitFor()
     const [exported]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'导出输入、参数和全部折 JSON',exact:true}).click()])
@@ -172,7 +173,6 @@ export async function checkImprovements(page,origin,output) {
   assert.ok(otherZone,'A different multi-station zone is available for the selection regression')
   await page.getByRole('combobox',{name:'算法研究范围'}).selectOption(otherZone)
   assert.equal(await page.getByRole('table',{name:'逐折模型验证'}).count(),0,'Changing scope clears the previous result')
-  await page.getByRole('combobox',{name:'回测算法'}).selectOption('forest')
   await page.getByRole('button',{name:'运行训练与回测',exact:true}).click()
   await page.getByRole('table',{name:'逐折模型验证'}).waitFor()
   await page.waitForFunction(()=>new URL(location.href).searchParams.get('station')===document.querySelector('[aria-label="回测地图站点"]').value)
@@ -182,22 +182,6 @@ export async function checkImprovements(page,origin,output) {
   await page.getByRole('button',{name:'在左侧地图定位年度依据',exact:true}).click()
   assert.equal(new URL(page.url()).searchParams.get('scene'),'methods','Locating a prediction keeps the current workspace')
   assert.equal(Number(new URL(page.url()).searchParams.get('year')),Number(await page.getByRole('combobox',{name:'回测地图年份'}).inputValue()))
-
-  await page.getByRole('button',{name:'生态过程耦合',exact:true}).click()
-  await page.getByRole('combobox',{name:'耦合研究站点'}).selectOption('shigu')
-  await page.getByRole('button',{name:'运行覆盖—产流—侵蚀—碳库耦合',exact:true}).click()
-  await page.getByRole('table',{name:'覆盖耦合计算结果'}).waitFor()
-  const [processDownload]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'导出输入、参数、公式版本与对照结果 JSON',exact:true}).click()])
-  const coupled=JSON.parse(await readFile(await processDownload.path(),'utf8'))
-  assert.equal(coupled.station.id,'shigu');assert.equal(coupled.parameters.rain,50)
-  assert.equal(coupled.parameters.area,100);assert.equal(coupled.parameters.restoration,5)
-  assert.ok(coupled.run.id && coupled.version && coupled.assumptions.includes('示例参数') && coupled.assumptions.includes('未经本流域校准'))
-  assert.ok(coupled.delta.runoff<0 && coupled.delta.erosion<0 && coupled.delta.carbon>0)
-  await page.screenshot({path:join(output,'improvement-process-coupling-1920.png')})
-  await page.getByRole('spinbutton',{name:'单次降雨',exact:true}).fill('60')
-  assert.equal(await page.getByRole('table',{name:'覆盖耦合计算结果'}).count(),0,'Editing an assumption clears the old process result')
-  await page.getByRole('button',{name:'运行覆盖—产流—侵蚀—碳库耦合',exact:true}).click()
-  await page.getByRole('table',{name:'覆盖耦合计算结果'}).waitFor()
-  console.log('Five model workers, worker failure/retry, cancellation, scope-map synchronization and process coupling export passed')
-  return {firstLayerMs,timings,models,coupling:{station:coupled.station,parameters:coupled.parameters,baseline:coupled.baseline,scenario:coupled.scenario,delta:coupled.delta},environment:'Headless Chrome software WebGL, external requests blocked, local HTTP. Timing is a single sample.'}
+  console.log('Single-model RF worker, worker failure/retry, cancellation, scope-map synchronization passed')
+  return {firstLayerMs,timings,models,environment:'Headless Chrome software WebGL, external requests blocked, local HTTP. Timing is a single sample.'}
 }

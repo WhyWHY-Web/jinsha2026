@@ -5,19 +5,11 @@ import type { Dashboard,Point } from './data'
 import type { AgentAction,EcologyOptions } from './ecology-types'
 import { learningModelNames,learningResultsCsv,planLearningValidation,type LearningGroup,type LearningModel,type LearningResult,type LearningPrediction,type LearningValidation } from './learning'
 import { downloadText } from './assessment-export'
-import { ProcessCoupling } from './ProcessCoupling'
 import './algorithms.css'
 
 const methods=[
   {id:'forest',name:'随机森林 RF',family:'机器学习',state:'可运行回测',purpose:'从连续三年 NDVI 学习下一年的非线性关系，与保持基线比较。',input:'年度站点 NDVI；实验使用 24 棵树、最大深度 5。',validation:'末期留出、滚动年份及整水文子流域留出；MAE、RMSE、R² 与保持基线。',url:'https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestRegressor.html'},
-  {id:'mlp',name:'双隐层神经网络 MLP',family:'深度学习',state:'可运行回测',purpose:'使用 3 → 12 → 6 → 1 网络拟合 NDVI 时序，展示真实训练损失。',input:'连续三年 NDVI；标准化参数只在训练集拟合。',validation:'固定种子、240 轮训练；各折独立标准化，支持年份与整子流域隔离。',url:'https://scikit-learn.org/stable/modules/neural_networks_supervised.html'},
-  {id:'svr',name:'线性 ε-SVR · 实验版',family:'机器学习',state:'可运行回测',purpose:'使用 ε 不敏感损失拟合下一年 NDVI；浏览器内线性原始目标优化。',input:'连续三年 NDVI；训练集标准化，600 轮固定步长衰减子梯度，ε=0.05（标准化空间）。',validation:'时间 / 子流域隔离，与保持基线比较；不是核 SVM 分类器。',url:'https://scikit-learn.org/stable/modules/generated/sklearn.svm.LinearSVR.html'},
-  {id:'boost',name:'梯度提升回归树 · 实验版',family:'机器学习',state:'可运行回测',purpose:'逐轮学习 NDVI 预测残差，展示训练损失。',input:'连续三年 NDVI；60 棵深度 2 回归树，学习率 0.08。',validation:'时间 / 子流域隔离；本机实现普通梯度提升树，未运行 XGBoost 软件。',url:'https://scikit-learn.org/stable/modules/ensemble.html#gradient-boosting'},
-  {name:'CNN / U-Net',family:'深度学习',state:'待标注影像',purpose:'森林覆盖、退化斑块与遥感地物语义分割。',input:'已校准多光谱影像、云掩膜与像元标注。',validation:'按区域隔离影像块，以 IoU / F1 核查分割。',url:'https://arxiv.org/abs/1505.04597'},
-  {id:'lstm',name:'年度序列 LSTM · 实验版',family:'深度学习',state:'可运行回测',purpose:'通过输入、遗忘、输出门与细胞状态学习前三年到下一年的 NDVI 关系。',input:'三步年度单变量序列，6 个隐藏单元，180 轮反向传播；非 ConvLSTM 影像模型。',validation:'每折独立训练 / 标准化，与保持基线比较；年度短序列不足以证明长期预测能力。',url:'https://www.bioinf.jku.at/publications/older/2604.pdf'},
-  {name:'Transformer',family:'深度学习',state:'待多源样本',purpose:'研究长时间依赖与多源特征融合。',input:'统一时空编码的遥感、气象与地面样本。',validation:'独立区域与时间验证，报告误差与外推限制。',url:'https://arxiv.org/abs/1706.03762'},
 ]
-const processModels=[['SCS-CN 产流','事件产流与覆盖变化','单次降雨、林地 / 其他 CN、背景林地比例','可运行参数实验'],['RUSLE 因子公式','长期平均年坡面侵蚀','用户提供 R、K、LS、C、P；本地校准待完成','可运行参数实验'],['覆盖碳库汇总','覆盖变化下碳储量比较','用户提供两类覆盖四碳库合计密度与情景面积','可运行参数实验'],['完整 SWAT / InVEST / Biome-BGC','分布式过程与服务模型','完整驱动、工程参数、软件引擎及独立校准','尚未接入引擎']]
 const num=(value:number|null|undefined)=>value==null?'—':value.toLocaleString('zh-CN',{maximumFractionDigits:5})
 const validationNames={holdout:'末期年份留出',rolling:'滚动年份验证',subbasin:'整子流域与末期年份留出'}
 function baselineComparison(mae:number,baseline:number,label='上一年保持') {
@@ -26,8 +18,9 @@ function baselineComparison(mae:number,baseline:number,label='上一年保持') 
 }
 
 export function AlgorithmCenter({data,onData,onAssess,onLocate,onPreview,onTestSelect,selectedStation,researchScope,eligible,scopeName}:{researchScope:string;eligible?:string[];scopeName?:string;data:Dashboard|null;onData:(tab:NonNullable<AgentAction['tab']>)=>void;onAssess:(task?:'current'|'change')=>void;onLocate:(station:string,year:number)=>void;onPreview:(rows:LearningPrediction[])=>void;onTestSelect:(id:string)=>void;selectedStation:string|null}) {
-  const [tab,setTab]=useState<'architecture'|'catalog'|'experiment'|'process'>('architecture')
-  const [family,setFamily]=useState('全部'),[zone,setZone]=useState(researchScope==='basin'?'all':'current'),[model,setModel]=useState<LearningModel>('forest')
+  const [tab,setTab]=useState<'experiment'|'architecture'|'catalog'>('experiment')
+  const [zone,setZone]=useState(researchScope==='basin'?'all':'current')
+  const model:LearningModel='forest'
   const [result,setResult]=useState<LearningResult|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('')
   const [validation,setValidation]=useState<LearningValidation>('holdout'),[groups,setGroups]=useState<LearningGroup[]|null>(null)
   const [groupError,setGroupError]=useState(''),[groupRetry,setGroupRetry]=useState(0),[runInputs,setRunInputs]=useState<Record<string,Point[]>>({})
@@ -77,30 +70,26 @@ export function AlgorithmCenter({data,onData,onAssess,onLocate,onPreview,onTestS
   const activeTestStation=testRows.some(row=>row.station===selectedStation)?selectedStation:testRows.some(row=>row.station===testStation)?testStation:testRows[0]?.station
   useEffect(()=>{if(tab==='experiment' && mapOpen && activeTestStation && activeTestStation!==selectedStation)onTestSelect(activeTestStation)},[result,testYear,mapOpen,tab,selectedStation])
   const worstFold=result?.folds.find(fold=>fold.id===result.worstFoldId)
-  return <section className="algorithm-center" aria-label="算法与模型中心">
-    <header className="algorithm-heading"><div><span className="eyebrow">ECOLOGICAL MODEL LAB</span><h3><BrainCircuit size={24}/>算法与生态模型</h3><p>让多源资料、生态过程和学习算法共同服务于可复核的研究。</p></div><span className="algorithm-badge">正式评估与研究实验分区展示</span></header>
-    <div className="learning-controls" aria-label="生态研究任务"><button type="button" onClick={()=>onAssess('current')}>年度生态评估</button><button type="button" onClick={()=>onAssess('change')}>两期生态变化</button><button type="button" onClick={()=>setTab('experiment')}>运行真实 NDVI 回测</button><button type="button" onClick={()=>setTab('process')}>运行生态过程耦合</button></div>
-    <nav className="algorithm-tabs" aria-label="算法中心内容">{([['architecture','数据—模型—应用'],['catalog','机器学习 / 深度学习'],['experiment','真实 NDVI 回测'],['process','生态过程耦合']] as const).map(([id,name])=><button type="button" aria-pressed={tab===id} key={id} onClick={()=>setTab(id)}>{name}</button>)}</nav>
+  return <section className="algorithm-center" aria-label="模型与回测">
+    <header className="algorithm-heading"><div><span className="eyebrow">SINGLE-MODEL BACKTEST</span><h3><BrainCircuit size={24}/>随机森林（RF）年度 NDVI 回测</h3><p>仅保留随机森林单模型进行时间/水文子流域隔离回测，独立于 EEI 生态筛查指数。</p></div><span className="algorithm-badge">单模型研究实验</span></header>
+    <nav className="algorithm-tabs" aria-label="算法中心内容">{([['experiment','随机森林 NDVI 回测'],['architecture','数据—模型—应用'],['catalog','方法说明']] as const).map(([id,name])=><button type="button" aria-pressed={tab===id} key={id} onClick={()=>setTab(id)}>{name}</button>)}</nav>
     {tab==='architecture' && <>
       <div className="ecology-architecture" aria-label="生态评估体系架构">
-        <section className="architecture-layer"><header><Satellite size={20}/><b>数据层</b><span>空 · 天 · 地多源观测</span></header><div className="architecture-sources"><button type="button" onClick={()=>onData('methods')}>Landsat<small>RSEI 研究档案</small></button><button type="button" onClick={()=>onData('remote')}>Sentinel-2<small>真实 NDVI 处理</small></button><button type="button" onClick={()=>onData('observations')}>气象 / 土壤<small>公开观测与栅格资料</small></button><button type="button" onClick={()=>onData('field')}>地面 / 无人机<small>手动或 CSV 导入</small></button><div>Meta 1 m 树冠高度<small>待接入与许可核验</small></div></div></section>
+        <section className="architecture-layer"><header><Satellite size={20}/><b>数据层</b><span>空 · 天 · 地多源观测</span></header><div className="architecture-sources"><button type="button" onClick={()=>onData('methods')}>Landsat<small>RSEI 研究档案</small></button><button type="button" onClick={()=>onData('remote')}>Sentinel-2<small>真实 NDVI 处理</small></button><button type="button" onClick={()=>onData('observations')}>气象 / 土壤<small>公开观测与栅格资料</small></button><button type="button" onClick={()=>onData('field')}>地面 / 无人机<small>手动或 CSV 导入</small></button></div></section>
         <ArrowDown className="architecture-arrow" size={22}/>
-        <section className="architecture-layer architecture-model"><header><BrainCircuit size={20}/><b>模型层</b><span>对齐时空尺度 → 质量核查 → 模型验证</span></header><div className="architecture-models"><article><h4>耦合生态过程</h4><p>SCS-CN 产流 · RUSLE 因子 · 覆盖碳库</p><small>共享覆盖场景的可运行参数实验；完整过程引擎与地面校准待完成</small><button type="button" onClick={()=>setTab('process')}>运行生态过程耦合</button></article><article className="architecture-core"><Workflow size={29}/><h4>生态动态评估与数字孪生工作流</h4><p>当前：经验 EEI + 独立遥感证据 + 人工修正闭环</p><small>每次运行保留范围、输入、方法与结果哈希</small><button type="button" onClick={()=>onAssess('current')}>打开生态评估</button></article><article><h4>机器学习 / 深度学习</h4><p>RF · 线性 SVR · 梯度提升树 · MLP · LSTM</p><small>五种算法使用真实年度样本训练与回测；CNN / Transformer 缺专用样本</small><button type="button" onClick={()=>setTab('experiment')}>运行真实样本回测</button></article></div></section>
+        <section className="architecture-layer architecture-model"><header><BrainCircuit size={20}/><b>模型层</b><span>对齐时空尺度 → 质量核查 → 模型验证</span></header><div className="architecture-models"><article className="architecture-core"><Workflow size={29}/><h4>生态筛查与林格复核工作流</h4><p>EEI 生态筛查指数 + 独立遥感证据 + 简报核查闭环</p><small>每次运行保留范围、输入、方法与结果哈希</small><button type="button" onClick={()=>onAssess('current')}>打开生态评估</button></article><article><h4>随机森林（RF）回测</h4><p>24 棵树 · 最大深度 5 · 固定种子 20261202</p><small>使用真实年度站点 NDVI 训练与隔离回测</small><button type="button" onClick={()=>setTab('experiment')}>运行随机森林回测</button></article></div></section>
         <ArrowDown className="architecture-arrow" size={22}/>
-        <section className="architecture-layer"><header><Layers3 size={20}/><b>应用层</b><span>决策支持 · 评估 · 核查 · 管理 · 证据</span></header><div className="architecture-apps"><button type="button" onClick={()=>onAssess('current')}><b>典型样区监测</b><span>滑坡敏感性 · 碳密度估算 · 退化压力</span><small>当前为研究筛查；实时预警待校准</small></button><button type="button" onClick={()=>onData('field')}><b>精细化管理</b><span>指定区域 · 异常修正 · 人工补充</span><small>现场统计可导入；自动巡检与形变反演待接入</small></button></div><p className="architecture-outcome">金沙江流域生态环境评估 → 可追溯成果与研究核查线索</p></section>
+        <section className="architecture-layer"><header><Layers3 size={20}/><b>应用层</b><span>简报核查 · 流域评估 · 证据追溯</span></header><div className="architecture-apps"><button type="button" onClick={()=>onAssess('current')}><b>典型样区监测</b><span>绿度回升复核 · 筛查指数 · 敏感性独立参考</span><small>当前为研究筛查；不输出灾害概率</small></button></div></section>
       </div>
-      <p className="research-notice">当前闭环：选区域 → 核对来源 → 修正或添加真实资料 → 重算 → 查看地图和指标 → 保存证据。新增现场资料保留独立来源，未经审核与时空聚合不自动进入年度 EEI。</p>
     </>}
     {tab==='catalog' && <>
-      <div className="algorithm-filter" aria-label="算法类别">{['全部','机器学习','深度学习'].map(value=><button type="button" key={value} aria-pressed={family===value} onClick={()=>setFamily(value)}>{value}</button>)}</div>
-      <div className="algorithm-grid">{methods.filter(method=>family==='全部' || method.family===family).map(method=><article className="sheet-card algorithm-model-card" key={method.name}><header><span>{method.family}</span><b data-ready={method.state==='可运行回测'}>{method.state}</b></header><h4>{method.name}</h4><p>{method.purpose}</p><dl><div><dt>输入</dt><dd>{method.input}</dd></div><div><dt>验证</dt><dd>{method.validation}</dd></div></dl><a href={method.url} target="_blank" rel="noreferrer">原始论文 / 官方方法说明 ↗</a>{method.id ? <button type="button" onClick={()=>{reset();setModel(method.id as LearningModel);setTab('experiment')}}>使用真实样本回测</button>:<details><summary>查看样本准备要求</summary><p>{method.input}。当前年度站点 NDVI 不能替代该任务的训练数据。可在“现场资料”导入实测记录；影像像元标注与多源长序列训练管线尚未接入。</p><button type="button" onClick={()=>onData('field')}>打开现场资料</button></details>}</article>)}</div>
-      <article className="sheet-card"><h3>生态过程计算能力</h3><div className="research-table"><table aria-label="生态过程模型输入条件"><thead><tr><th>模型</th><th>研究用途</th><th>所需数据与校准</th><th>当前状态</th></tr></thead><tbody>{processModels.map(([name,purpose,input,state])=><tr key={name}><th scope="row">{name}</th><td>{purpose}</td><td>{input}</td><td>{state}</td></tr>)}</tbody></table></div><button type="button" onClick={()=>setTab('process')}>打开可运行耦合实验</button><p>正式 EEI 中的经验代理保持原方法；新增过程实验独立保存参数与结果。</p></article>
+      <div className="algorithm-grid">{methods.map(method=><article className="sheet-card algorithm-model-card" key={method.name}><header><span>{method.family}</span><b data-ready={method.state==='可运行回测'}>{method.state}</b></header><h4>{method.name}</h4><p>{method.purpose}</p><dl><div><dt>输入</dt><dd>{method.input}</dd></div><div><dt>验证</dt><dd>{method.validation}</dd></div></dl><a href={method.url} target="_blank" rel="noreferrer">官方方法说明 ↗</a><button type="button" onClick={()=>{reset();setTab('experiment')}}>使用真实样本回测</button></article>)}</div>
     </>}
-    {tab==='experiment' && <section className="sheet-card learning-experiment"><h3>以真实年度 NDVI 运行研究回测</h3>
-      <p>用前三年 NDVI 预测下一年。末期留出使用最后约 20% 的目标年份；滚动验证在这些年份逐年重训；空间验证将整个水文子流域的站点留作测试，训练只用其他子流域的更早年份。各折独立拟合模型及标准化，不用经验 EEI 生成标签。</p>
+    {tab==='experiment' && <section className="sheet-card learning-experiment"><h3>以真实年度 NDVI 运行随机森林回测</h3>
+      <p>用前三年 NDVI 预测下一年。末期留出使用最后约 20% 的目标年份；滚动验证在这些年份逐年重训；空间验证将整个水文子流域的站点留作测试，训练只用其他子流域的更早年份。各折独立拟合模型，不用经验 EEI 生成标签。</p>
       <div className="learning-controls">
         <label>研究范围<select aria-label="算法研究范围" value={zone} onChange={event=>{reset();setZone(event.target.value)}}>{researchScope!=='basin' && <option value="current">{scopeName ?? researchScope} · 当前范围</option>}<option value="all">全部项目站</option>{[...new Set(data?.stations.map(station=>station.zone))].map(zone=><option key={zone}>{zone}</option>)}</select></label>
-        <label>算法<select aria-label="回测算法" value={model} onChange={event=>{reset();setModel(event.target.value as LearningModel)}}>{Object.entries(learningModelNames).map(([id,name])=><option key={id} value={id}>{name}{['svr','boost','lstm'].includes(id)?' · 实验版':''}</option>)}</select></label>
+        <span className="learning-fixed-model">算法：<strong>{learningModelNames[model]}</strong></span>
         <label>验证方式<select aria-label="回测验证方式" value={validation} onChange={event=>{reset();setValidation(event.target.value as LearningValidation)}}>{Object.entries(validationNames).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
         <button type="button" disabled={busy || !data?.ndviHistory || !preflight.plan} onClick={run}><Play size={15}/>{busy?'正在训练与回测…':'运行训练与回测'}</button>{busy && <button type="button" onClick={cancel}>取消本次计算</button>}
       </div>
@@ -144,9 +133,8 @@ export function AlgorithmCenter({data,onData,onAssess,onLocate,onPreview,onTestS
         <div className="learning-exports"><button type="button" onClick={()=>downloadText('金沙江-NDVI-研究回测-'+result.model+'-'+result.validation+'.json',JSON.stringify({kind:'research-backtest',scope:runMeta?.scope,run:runMeta,source:'MODIS 站点年度 NDVI 档案',groupSource:result.validation==='subbasin'?'/api/ecology/options 水文边界几何归属':null,note:'独立研究实验；每折保留训练与测试输入；未完成地面校准，不进入 EEI。',inputs:runInputs,...result},null,2))}><Download size={15}/>导出输入、参数和全部折 JSON</button>
         <button type="button" onClick={()=>downloadText('金沙江-NDVI-逐折样本-'+result.model+'-'+result.validation+'.csv',learningResultsCsv(result),'text/csv;charset=UTF-8')}><Download size={15}/>导出逐折训练与测试 CSV</button></div>
       </>}
-      <p className="research-notice">研究实验独立于正式评估，不输出灾害概率、不改变 EEI。五种算法均在浏览器计算线程中训练；SVR、梯度提升树与 LSTM 为固定参数实验实现，未做超参数调优。CNN / U-Net 与 Transformer 仍需专用标注 / 多源样本。</p>
+      <p className="research-notice">研究实验独立于正式筛查，不输出灾害概率、不改变 EEI。随机森林在浏览器独立计算线程中训练。</p>
     </section>}
-    {tab==='process' && <ProcessCoupling data={data} onSelect={onTestSelect}/>}
   </section>
 }
 

@@ -10,7 +10,7 @@ const url=import.meta.env.VITE_AI_PROXY_URL?.trim()||(nativeService?desktopEvide
 const model=import.meta.env.VITE_AI_MODEL?.trim()
 export const aiConfigured=!!url
 export const reviewModel=model||services[1]
-export const unavailable='AI 辅助不可用，已回退规则核查'
+export const unavailable='本地规则核查'
 
 async function generate(input:AIRequest,signal:AbortSignal){
   input={...input,includeUsage:true}
@@ -68,25 +68,25 @@ export function selectedEvidence(reply:AgentReply):SelectedEvidence[]{
 }
 
 export async function answerFromEvidence(question:string,reply:AgentReply,enabled:boolean,signal:AbortSignal):Promise<AgentReply>{
-  const fallback=(reason:string)=>({...reply,aiNotice:reason+'，已使用离线模板'})
+  const fallback=():AgentReply=>({...reply,aiNotice:undefined})
   if(!reply.evidence.length&&!reply.results?.length&&!reply.forest&&!reply.action)
-    return {...reply,answer:'资料里没有',aiNotice:enabled?'当前查询未找到证据':'未找到证据 · 离线模板',
+    return {...reply,answer:'资料里没有',aiNotice:undefined,
       suggestions:reply.suggestions?.length?reply.suggestions:['这次干旱对森林影响大吗？','哪几个林格现在还让人担心？','攀枝花这十年植被变好了吗？']}
-  if(!enabled)return fallback(aiConfigured?'AI 辅助已关闭':'未配置模型')
-  if(reply.action&&['draftAmendment','openCorrection','refreshData','navigate','setMapView','sendToReview'].includes(reply.action.type))
-    return fallback('操作指令仅在本地处理')
+  if(!enabled)return fallback()
+  if(reply.action&&['draftAmendment','openCorrection','refreshData','navigate','setMapView','sendToReview','switchScope'].includes(reply.action.type))
+    return fallback()
   const selected=selectedEvidence(reply)
-  if(!selected.length)return fallback('操作指令仅在本地处理')
+  if(!selected.length)return fallback()
   const evidence=selected.map((row,i)=>({id:'E'+(i+1),text:row.modelText??row.label+' · '+row.detail}))
   const name=model||services[1]
   try{
     const {result,used,tokens}=await generate({task:'assistant-answer',model:name,question,evidence},signal)
     if(!validAnswer(result,evidence))throw Error()
     const answer=result.parts.map(p=>p.text.trim()+'['+p.id+']').join('\n')||'资料里没有'
-    return {...reply,answer,answerModel:used,answerTokens:tokens,
+    return {...reply,answer,answerModel:used,answerTokens:tokens,aiNotice:undefined,
       evidence:selected.map(({label,detail,url},i)=>({label:'[E'+(i+1)+'] '+label,detail,url}))}
   }catch{
     signal.throwIfAborted()
-    return fallback('AI 辅助不可用')
+    return fallback()
   }
 }

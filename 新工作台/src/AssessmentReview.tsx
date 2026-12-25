@@ -10,7 +10,7 @@ const evidenceRows:[string,(p:Period)=>number|null,number?][]=[
   ['采用温度 ℃',p=>p.temp],['年度原雨量 mm',p=>p.originalRain],['月雨量汇总 mm',p=>p.monthly.precip],
   ['台账雨量 mm',p=>p.ledgerRain],['采用雨量 mm',p=>p.precip],['情景雨量 mm',p=>p.modeledRain],
   ['邻近 CHIRPS mm',p=>p.chirps],['遥感 NDVI',p=>p.ndvi,4],['同源 EVI',p=>p.evi,4],
-  ['EEI 经验分',p=>p.eei,4],['换源 EEI',p=>p.ledgerEei,4],['风险敏感性',p=>p.risk,4],['换源敏感性',p=>p.ledgerRisk,4]
+  ['EEI 生态筛查指数',p=>p.eei,4],['换源 EEI',p=>p.ledgerEei,4],['风险敏感性',p=>p.risk,4],['换源敏感性',p=>p.ledgerRisk,4]
 ]
 export function StationCheck({record:r,rainSha256,part,labels}:{
   record:StationReview;rainSha256?:string|null;part?:'flags'|'inputs'|'sources';labels?:Record<string,string>

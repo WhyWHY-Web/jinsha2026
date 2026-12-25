@@ -53,7 +53,7 @@ export async function pdfReport(cx:Context){
     pen.fillStyle='white';pen.fillRect(0,0,1240,1754)
     pen.fillStyle='#103e36';pen.fillRect(0,0,1240,114)
     write('金沙江流域森林生态智能评估     /     研究简报',80,64,28,true,'#ffffff')
-    write('部分 AI 生成 · 规则统计与原始观测复算',80,96,18,false,'#cbe8dd')
+    write('规则统计与原始观测复算',80,96,18,false,'#cbe8dd')
     write(windowLabel,975,72,25,false,'#d5eee5')
     write(title,80,204,46,true)
     write(info.name+'     '+eventText(info.event)+'     '+info.spec.index+'     '+rainRules[info.spec.rain],80,266,26)

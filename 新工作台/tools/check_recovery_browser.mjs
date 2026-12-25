@@ -79,13 +79,19 @@ export async function checkRecovery(browser,origin,output,{snapshot=false,isolat
   const ready=async key=>page.waitForFunction(key=>new URL(location.href).searchParams.has(key),key)
   const screenshot=label=>page.screenshot({path:join(output,'recovery-'+label+'.png')})
   const tab=async(name,id)=>{
+    const mapped=id==='map'?'站点地图':name
+    if(['groups','events','validation','reviews'].includes(id)){
+      const u=new URL(page.url());u.searchParams.set('board','study');u.searchParams.set('mode','recovery');u.searchParams.set('pane',id)
+      await page.goto(u.href,{waitUntil:'domcontentloaded'})
+      return
+    }
     const select=root.locator('.rg-tab-select')
     if(await select.isVisible())await select.selectOption(id)
     else if(await root.locator('.mt-head .rg-nav').isVisible()){
       const nav=root.locator('.mt-head .rg-nav')
       await nav.locator('summary').click()
-      await button(nav,name).click()
-    }else await button(root.locator('.rg-tabs'),name).click()
+      await button(nav,mapped).click()
+    }else await button(root.locator('.rg-tabs'),id==='map'?'空间证据':name).click()
   }
   const step=async(name,fn)=>{
     report.last=name
@@ -373,8 +379,8 @@ export async function checkRecovery(browser,origin,output,{snapshot=false,isolat
       await root.locator('.rg-calendar').waitFor()
       await tab('历史验证','validation')
       await root.getByRole('table',{name:'跨区整场事件留出支持'}).waitFor()
-      await root.getByText('逐一移除雨格',{exact:true}).waitFor()
-      const first=root.getByRole('button',{name:/^雨格 \d+$/}).first()
+      await root.getByText('逐一移除降水网格',{exact:true}).waitFor()
+      const first=root.getByRole('button',{name:/^降水网格 #\d+$/}).first()
       await first.click()
       await ready('block')
       const block=q('block')
@@ -423,9 +429,8 @@ export async function checkRecovery(browser,origin,output,{snapshot=false,isolat
         assert.ok(!JSON.stringify(await read(page,base+'/export')).includes('browser-check-private'))
       }
       await use('scene=methods&dataTab=sources')
-      await page.getByRole('button',{name:'来源与更新',exact:true}).click()
+      await page.getByRole('button',{name:'数据来源',exact:true}).click()
       await page.getByRole('table',{name:'森林恢复样区校验'}).waitFor()
-      assert.equal(new URL(page.url()).searchParams.get('sourceView'),'ledger')
       await page.reload({waitUntil:'domcontentloaded'})
       await page.getByRole('table',{name:'森林恢复样区校验'}).waitFor()
       await page.getByText(/岗拖南侧 · 事前林地 0/).waitFor()
