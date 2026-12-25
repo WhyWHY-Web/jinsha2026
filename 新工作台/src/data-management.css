@@ -3,7 +3,7 @@
 .workspace-sheet .management-tabs button {background:transparent;border-color:transparent;color:var(--ui-ink);min-height:36px;padding:7px 9px}
 .management-tabs button span {padding:0 6px;border-radius:4px;background:var(--ui-active);font-size:13px}
 .management-summary {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:15px}
-.management-summary article {padding:12px 15px;background:var(--ui-paper);border:1px solid var(--ui-line);border-radius:8px;min-width:0}
+.management-summary article {padding:14px 18px;background:var(--ui-paper);border:1px solid var(--ui-line);border-radius:12px;min-width:0;box-shadow:var(--ui-panel-highlight)}
 .management-summary span {display:block;color:var(--ui-muted);font-size:14px}
 .management-summary strong {display:block;color:var(--ui-accent);font-size:24px;font-weight:600;line-height:1.4;margin:3px 0}
 .management-summary strong small {font-size:14px;color:var(--ui-muted);font-weight:400}
@@ -104,9 +104,9 @@
 
 .reference-validation label{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 12px 8px 0}.reference-validation select,.reference-validation input[type=file]{max-width:100%;padding:7px;color:var(--ui-ink);background:var(--ui-paper);border:1px solid var(--ui-line);border-radius:4px}.reference-validation fieldset>button{margin:6px 8px 6px 0}
 
-.research-workspace-shell>.workspace-sheet{border-color:var(--ui-line);border-radius:9px;background:var(--ui-soft);padding:20px 22px;scrollbar-color:var(--ui-edge) transparent}
+.research-workspace-shell>.workspace-sheet{border-color:var(--ui-line);border-radius:14px;background:var(--ui-soft);padding:22px 26px;scrollbar-color:var(--ui-edge) transparent;box-shadow:var(--ui-panel-highlight)}
 /* Shared data and saved-result surfaces, scoped away from terrain controls. */
-.workspace-sheet :is(.sheet-card,.source-status-card,.saved-key-metrics article,.architecture-layer,.architecture-models article,.learning-scores article,.learning-plot){background:var(--ui-paper);border-color:var(--ui-line)}
+.workspace-sheet :is(.sheet-card,.source-status-card,.saved-key-metrics article,.architecture-layer,.architecture-models article,.learning-scores article,.learning-plot){background:var(--ui-paper);border-color:var(--ui-line);border-radius:14px}
 .workspace-sheet :is(h3,h4,.architecture-apps b,.learning-plot figcaption){color:var(--ui-ink)}
 .workspace-sheet :is(.architecture-models p,.sheet-card p,.sheet-card dt,.source-status-card p,.source-status-card dt,.research-table small,.saved-run-list small,.saved-key-metrics span,.saved-key-metrics small,.algorithm-heading p,.algorithm-model-card>header,.architecture-layer>header span,.architecture-models small,.architecture-apps span,.architecture-apps small,.architecture-sources small,.learning-controls label,.learning-scores span,.learning-scores small,.learning-plot small,.process-parameters label,.process-parameters small){color:var(--ui-muted)}
 .workspace-sheet :is(a,summary,.eyebrow,.saved-key-metrics strong,.architecture-arrow,.architecture-core>svg,.architecture-outcome,.architecture-layer>header,.algorithm-badge,.learning-scores strong,.learning-run-meta){color:var(--ui-accent)}

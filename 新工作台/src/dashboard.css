@@ -21,20 +21,29 @@
 .eco-dashboard button:disabled{cursor:default;opacity:.58}
 .eco-dashboard :is(button,select,input,summary):focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px}
 .board-heading,.board-panel,.board-kpis,.board-footer{
-  background:var(--ui-paper);border:1px solid var(--ui-line);border-radius:10px
+  background:var(--ui-paper);border:1px solid var(--ui-line);border-radius:14px;box-shadow:var(--ui-panel-highlight)
 }
 .board-heading,.board-remote-controls,.board-footer,.board-context,.board-actions,.board-bounds-form{
-  display:flex;align-items:center;flex-wrap:wrap;flex:none;gap:8px 14px
+  display:flex;align-items:center;flex-wrap:wrap;flex:none;gap:8px 12px
 }
-.board-heading,.board-footer{padding:10px 14px}
+.board-heading,.board-footer{padding:8px 14px}
+@media(min-width:1200px){
+  .board-heading{flex-wrap:nowrap;gap:8px 10px}
+  .board-heading label{white-space:nowrap;flex:none}
+  .board-heading select{max-width:165px}
+  .board-heading>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+}
 .board-heading label,.board-remote-controls label,.board-review-filter{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%}
 .board-heading :is(input,select),.board-remote-controls select{min-width:0;max-width:100%}
-.board-heading>span,.board-selection-label,.board-footer>span{color:var(--ui-muted);font-size:var(--board-small)}
+.board-heading>span,.board-selection-label,.board-footer>span{color:var(--ui-muted);font-size:var(--board-small);white-space:nowrap}
 .board-actions,.board-methods{margin-left:auto}
-.board-heading button,.board-context>div button[aria-pressed=true]{
+.board-heading button{
+  color:var(--ui-ink);background:var(--ui-soft);border-color:var(--ui-edge);padding-inline:11px;white-space:nowrap
+}
+.board-heading button.board-primary,.board-context>div button[aria-pressed=true]{
   color:var(--ui-on-accent);background:var(--ui-action);border-color:var(--ui-action);padding-inline:13px
 }
-.board-heading button:enabled:hover,.board-context>div button[aria-pressed=true]:hover{color:var(--ui-on-accent);background:var(--ui-action-hover);border-color:var(--ui-action-hover)}
+.board-heading button.board-primary:enabled:hover,.board-context>div button[aria-pressed=true]:hover{color:var(--ui-on-accent);background:var(--ui-action-hover);border-color:var(--ui-action-hover)}
 .board-context>div,.board-panel>header>div,.board-profile-tabs{display:flex;flex-wrap:wrap;gap:5px}
 .board-context>div button{padding-inline:13px}
 .board-selection-label{display:flex;align-items:center;gap:6px}
@@ -61,11 +70,11 @@
 .board-side{grid-template-rows:auto minmax(520px,1fr);min-height:0}
 .board-distribution{height:clamp(392px,43vh,564px)}
 .board-risk{min-height:0}
-.board-kpis{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));min-width:0;padding-block:12px}
+.board-kpis{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));min-width:0;padding-block:10px}
 .board-kpis article{display:flex;flex-direction:column;justify-content:center;padding:0 clamp(10px,1.2vw,24px);min-width:0}
 .board-kpis article+article{border-left:1px solid var(--ui-line)}
 .board-kpis article>span{font-weight:500}
-.board-kpis strong{font-size:clamp(26px,2vw,44px);line-height:1.25;font-weight:650;color:var(--ui-accent);margin:3px 0}
+.board-kpis strong{font-size:clamp(26px,2vw,42px);line-height:1.25;font-weight:650;color:var(--ui-ink);letter-spacing:-.02em;margin:3px 0}
 .board-kpis strong small,.board-kpis p{font-size:var(--board-small);color:var(--ui-muted);font-weight:400;margin:0}
 .board-kpis strong small{margin-left:6px}
 .board-kpis p button{min-height:0;padding:1px 4px;font-size:inherit}

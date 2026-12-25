@@ -172,7 +172,7 @@
 .rg-evidence footer{border-top:1px solid var(--line);justify-content:space-between;padding:9px 0;gap:6px;flex-wrap:wrap}
 .rg-evidence footer strong{font-size:.97em}
 .rg-evidence footer small{font-size:13px}
-.rg-foot{background:var(--ui-paper);border-top:1px solid var(--line);font-size:13px;color:var(--muted);padding:0 var(--pad);gap:1.6em;min-height:36px}
+.rg-foot{background:var(--ui-ground);border-top:1px solid var(--line);font-size:12px;color:var(--muted);padding:2px var(--pad);gap:1.4em;min-height:28px}
 .rg-foot span{display:flex;align-items:center;gap:5px}
 .rg-foot span:first-child{color:var(--teal);font-weight:600}
 .rg-shell .rg-foot button{padding:.2em;border:none;min-height:32px;font-size:inherit;color:var(--muted)}

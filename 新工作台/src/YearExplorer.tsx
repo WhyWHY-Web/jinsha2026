@@ -83,13 +83,13 @@ function StationTable({rows,active,metric,year,before,pick,highlight,hover,revie
         {Object.entries(stationFilters).filter(([value])=>['all','flagged','green'].includes(value)).map(([value,label])=><option key={value} value={value}>{label}</option>)}
       </select>
       <select aria-label="站点表顺序" value={order} onChange={e=>sort(e.target.value)}>
-        <option value="change">变化幅度</option><option value="alert">复核项数</option><option value="river">登记顺序</option>
+        <option value="change">变化幅度</option><option value="alert">异常提示</option><option value="river">流域上下游</option>
       </select>
       <button disabled={!rows.length} onClick={()=>download(sorted)} title={year+' 年 · '+stationFilters[filter]+' · 同地图及表格'}>导出当前 {rows.length} 站</button>
     </div>
     <div ref={body} className="yr-rows" onPointerLeave={()=>hover()}>
       <table aria-label="年度站点对照表">
-        <thead><tr><th>站点</th><th>{before??'对照'}</th><th>{year}</th><th>差值</th><th>复核项数</th></tr></thead>
+        <thead><tr><th>站点</th><th>{before??'对照'}</th><th>{year}</th><th>变化差值</th><th>异常提示</th></tr></thead>
         <tbody>{sorted.map(s=><tr key={s.id} data-station={s.id} aria-selected={s.id===active} data-hover={s.id===highlight}
           onPointerEnter={()=>hover(s.id)} onClick={()=>pick(s.id)}>
           <th scope="row"><button aria-label={'选择'+s.name} onFocus={()=>hover(s.id)} onBlur={()=>hover()}>{s.name}</button></th>
@@ -115,6 +115,10 @@ function Explorer({view,change,map,history,mode,onAssess,onSample,areas}:{histor
   const [open,show]=useState(false)
   const [overview,setOverview]=useState(false)
   const [caliberOpen,setCaliberOpen]=useState(false)
+  const [onboardOpen,setOnboardOpen]=useState(()=>{
+    try{return window.localStorage.getItem('jinsha-onboard-v1')!=='0'}catch{return false}
+  })
+  const dismissOnboard=()=>{setOnboardOpen(false);try{window.localStorage.setItem('jinsha-onboard-v1','0')}catch{}}
   const [toast,setToast]=useState('')
   const showToast=(msg:string)=>{
     setToast(msg)
@@ -123,6 +127,7 @@ function Explorer({view,change,map,history,mode,onAssess,onSample,areas}:{histor
   const filter=view.trendFilter??'all'
   const selectFilter=(next:StationFilter)=>{setPlaying(false);hover(undefined);change({trendFilter:next==='all'?undefined:next})}
   const [wide,expand]=useState(false)
+  const [shelfOpen,setShelfOpen]=useState(true)
   const expandButton=useRef<HTMLButtonElement>(null)
   const meta=annualLabels[metric]
   const archive=useMemo(()=>valuesFor(history,year,metric,mode),[history,year,metric,mode])
@@ -184,11 +189,11 @@ function Explorer({view,change,map,history,mode,onAssess,onSample,areas}:{histor
   const hasStationIssue=Boolean(warning||conflicts.length>0||matchesStation(s,'missing')||!s.review)
   return <section className="yr-explorer" aria-label={windowLabel+' 生态环境评估'} data-wide={wide}>
     <header className="yr-heading">
-      <div><h2><MapPinned/>{windowLabel} 生态环境评估</h2><small>20 站历年演变 · 滚轮缩放地图，点击圆点联动趋势</small></div>
+      <div><h2><MapPinned/>{windowLabel} 生态环境评估</h2></div>
       <div className="yr-controls">
         <button className="yr-period" title="查看全流域 2015–2025 全期综合对比与子流域覆盖" onClick={()=>{setPlaying(false);setOverview(true)}}><ChartNoAxesCombined/>全期评估</button>
         <select aria-label="地图年度指标" value={metric} onChange={e=>select(e.target.value as YearMetric)}>
-          {(['ndvi','precip','temp','eei'] as const).map(m=><option key={m} value={m}>{annualLabels[m].name}{m==='ndvi'?' NDVI':''}</option>)}
+          {(['ndvi','precip','temp','eei'] as const).map(m=><option key={m} value={m}>{{ndvi:'植被长势 NDVI',precip:'年降水量',temp:'年均气温',eei:'综合生态指数 EEI'}[m]}</option>)}
         </select>
         <div className="yr-modes">{mapModes.map(m=><button key={m} aria-pressed={m===mode}
           title={modeHints[m]}
@@ -203,6 +208,10 @@ function Explorer({view,change,map,history,mode,onAssess,onSample,areas}:{histor
       </div>
     </header>
     {toast&&<div className="yr-note-toast" role="status">{toast}</div>}
+    {onboardOpen&&!wide&&<div className="yr-onboard" role="region" aria-label="快速上手指引">
+      <span><strong>快速上手</strong>① 点地图圆点或右侧按钮聚焦中下游看 20 站变化 → ② 切「生态评估」看三维地形 → ③ 点「森林会审」核查简报</span>
+      <button type="button" onClick={dismissOnboard}>不再提示</button>
+    </div>}
     <TimeRail year={year} mode={mode} seek={seek} playing={playing} play={play} history={history} summary={summary} metric={metric}/>
     {view.trendStation&&view.trendStation!==anchor.id&&<p role="alert">链接站点不在档案中，当前展示 {anchor.name}。</p>}
     <div className="yr-body">
@@ -228,7 +237,7 @@ function Explorer({view,change,map,history,mode,onAssess,onSample,areas}:{histor
           <div className="yr-numbers">
             <span>{year} 年 {meta.short}<b>{reading(metric,s.current)} <small>{meta.unit}</small></b></span>
             <span>{before?before+' 年':'无对照'}<b>{reading(metric,s.prior)}</b></span>
-            <span>同站差值<b data-sign={side(s.delta)}>{reading(metric,s.delta,true)}</b></span>
+            <span>变化差值<b data-sign={side(s.delta)}>{reading(metric,s.delta,true)}</b></span>
           </div>
           {warning&&<div className="yr-caution"><TriangleAlert/>{warning.message}</div>}
           {hasStationIssue&&<div className="yr-caution">{s.review?(conflicts.length?'资料冲突 '+conflicts.length+' 项':'')+(conflicts.length&&matchesStation(s,'missing')?' · ':'')+(matchesStation(s,'missing')?'存在缺测月份或记录不足':''):'缺少资料核查记录'}</div>}
@@ -244,14 +253,15 @@ function Explorer({view,change,map,history,mode,onAssess,onSample,areas}:{histor
     </div>
     {!wide&&<section className="yr-shelf">
       <header><ScopePicker scope={scope} station={s} choose={choose}/>
-        <h3>年度序列</h3><span>{scope!=='station'&&'全期同站等权 · '}实线为当前年，虚线为对照年</span>
-        {!!comparable.length&&before!==year&&opposite>0&&<button type="button" onClick={()=>setCaliberOpen(true)} title="查看植被绿度与 EEI 指标反向原因">{opposite}/{comparable.length} 站 NDVI 与 EEI 反向 · 口径</button>}
+        <h3>年度序列</h3><span>滚轮/点选联动 · 实线为当前年</span>
+        {!!comparable.length&&before!==year&&opposite>0&&<button type="button" onClick={()=>setCaliberOpen(true)} title="查看植被长势与 EEI 指标反向原因">{opposite}/{comparable.length} 站指标反向 · 口径</button>}
+        <button type="button" onClick={()=>setShelfOpen(v=>!v)} aria-expanded={shelfOpen}>{shelfOpen?'收起趋势':'展开趋势'}</button>
       </header>
-      <YearTraces history={history} summary={summary} year={year} metric={metric} select={select} seek={seek}/>
+      {shelfOpen&&<YearTraces history={history} summary={summary} year={year} metric={metric} select={select} seek={seek}/>}
     </section>}
     {caliberOpen&&<Modal title="历年监测数据口径说明" close={()=>setCaliberOpen(false)}>
       <p><b>数据来源与修订：</b>{source}。</p>
-      <p><b>空间尺度边界：</b>此处站点值为站周缓冲区观测，森林小格（约 463 m）为独立网格追踪，两者尺度不同，结论不可直接互推；站点读数也不代表全子流域整体均值。</p>
+      <p><b>交互与空间尺度边界：</b>滚轮可定点缩放地图、拖拽平移，点击站点圆点同步联动趋势；站点值为站周缓冲区观测，森林小格（约 463 m）为独立网格追踪，两者尺度不同，站点读数也不代表全子流域整体均值。</p>
       {!!comparable.length&&before!==year&&<p><b>指标差异提示：</b>图中 {opposite}/{comparable.length} 站出现植被绿度（NDVI）与 EEI 生态筛查指数变化反向。原因是 EEI 主要由降水和气温驱动，而 NDVI 仅反映地表植被绿度，两者反映的生态维度不同。</p>}
       <p><b>图例与摘要校验：</b>带小三角的站点代表触发本指标年度突变提示；当前帧 SHA-256 <code>{frame.sha256??'缺失'}</code>。</p>
     </Modal>}

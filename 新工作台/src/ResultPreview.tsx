@@ -38,6 +38,7 @@ export function DraftPreview({report,onSave,onAssessment,busy}:{
         <h3>{report.scope.name} · {report.comparison?report.comparison.year+' → ':''}{report.year??'台账基准'}</h3>
       </div>
       <div className="handoff-actions">
+        <button type="button" onClick={()=>onAssessment()}>调整条件并去「生态评估」</button>
         <button className="desk-primary" type="button" disabled={busy||!report.summary.count} onClick={onSave}>保存当前评估</button>
       </div>
     </div>

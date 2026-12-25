@@ -1,69 +1,72 @@
-/* Shared Geospatial Observatory (Dark) + Light toggle tokens */
+/* Quiet-Luxury Geospatial Observatory (Dark) + Ceramic Light tokens */
 .research-workbench {
   color-scheme: dark;
-  --desk-gutter: clamp(14px, 1.8vw, 32px);
-  --ui-ground: #0c1216;
-  --ui-deep: #090e12;
-  --ui-paper: #131c22;
-  --ui-soft: #18232a;
-  --ui-line: rgba(214, 232, 228, 0.11);
-  --ui-edge: rgba(214, 232, 228, 0.20);
-  --ui-hover: #1d2b34;
-  --ui-ink: #ecf4f2;
-  --ui-ink-2: #bfd1cd;
-  --ui-muted: #849a96;
-  --ui-active: #173433;
-  --ui-accent: #32c79a;
-  --ui-action: #27a882;
-  --ui-action-hover: #32c79a;
-  --ui-on-accent: #051d16;
-  --ui-focus: #32c79a;
-  --ui-negative: #f27461;
-  --ui-alert: #f2b646;
-  --ui-warning: rgba(242, 182, 70, 0.12);
-  --ui-warning-line: rgba(242, 182, 70, 0.34);
-  --ui-missing: #b09ce8;
-  --ui-unavailable: rgba(176, 156, 232, 0.14);
-  --ui-blue: #46b2d8;
-  --ui-info: rgba(70, 178, 216, 0.13);
-  --ui-map-bg: #091117;
-  --ui-map-label-bg: rgba(15, 24, 30, 0.90);
-  --ui-map-label-edge: rgba(210, 230, 226, 0.24);
-  --ui-map-active-bg: #292112;
-  --ui-map-active-edge: #f2b646;
-  --ui-map-basin-fill: rgba(42, 140, 128, 0.14);
-  --ui-map-basin-stroke: rgba(132, 180, 178, 0.30);
-  --ui-map-river: #38a8cf;
-  --ui-map-stream: rgba(56, 168, 207, 0.38);
-  --ui-header-bg: #10181e;
-  --ui-sunk: #0a1014;
-  --ui-edge-2: rgba(214, 232, 228, 0.28);
-  --ui-accent-edge: rgba(50, 199, 154, 0.42);
-  --ui-negative-bg: rgba(242, 116, 97, 0.15);
-  --ui-panel-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.035);
-  --ui-shadow: 0 6px 24px rgba(0, 0, 0, 0.32);
+  --desk-gutter: clamp(16px, 2vw, 36px);
+  --ui-ground: #0a0e12;
+  --ui-deep: #070a0d;
+  --ui-paper: #11161c;
+  --ui-soft: #161d24;
+  --ui-line: rgba(232, 240, 244, 0.075);
+  --ui-edge: rgba(232, 240, 244, 0.14);
+  --ui-hover: #1c252e;
+  --ui-ink: #eef2f4;
+  --ui-ink-2: #b4c1c8;
+  --ui-muted: #7b8b94;
+  --ui-active: #16302d;
+  --ui-accent: #2ec497;
+  --ui-action: #1f8f70;
+  --ui-action-hover: #28a682;
+  --ui-on-accent: #f4fbf8;
+  --ui-focus: #2ec497;
+  --ui-negative: #eb7363;
+  --ui-alert: #e8b349;
+  --ui-warning: rgba(232, 179, 73, 0.11);
+  --ui-warning-line: rgba(232, 179, 73, 0.30);
+  --ui-missing: #ab98e0;
+  --ui-unavailable: rgba(171, 152, 224, 0.13);
+  --ui-blue: #49b0d6;
+  --ui-info: rgba(73, 176, 214, 0.12);
+  --ui-map-bg: #080d12;
+  --ui-map-label-bg: rgba(13, 18, 23, 0.88);
+  --ui-map-label-edge: rgba(232, 240, 244, 0.14);
+  --ui-map-active-bg: #241d11;
+  --ui-map-active-edge: #e8b349;
+  --ui-map-basin-fill: rgba(46, 196, 151, 0.10);
+  --ui-map-basin-stroke: rgba(146, 186, 186, 0.26);
+  --ui-map-river: #46bce0;
+  --ui-map-stream: rgba(70, 188, 224, 0.36);
+  --ui-header-bg: rgba(13, 18, 23, 0.86);
+  --ui-glass: rgba(16, 22, 28, 0.78);
+  --ui-glass-edge: rgba(232, 240, 244, 0.11);
+  --ui-sunk: #0b1015;
+  --ui-edge-2: rgba(232, 240, 244, 0.22);
+  --ui-accent-edge: rgba(46, 196, 151, 0.30);
+  --ui-negative-bg: rgba(235, 115, 99, 0.14);
+  --ui-panel-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  --ui-shadow: 0 12px 32px rgba(0, 0, 0, 0.42), 0 1px 2px rgba(0, 0, 0, 0.28);
   --rail-width: 0px;
   background: var(--ui-ground);
   color: var(--ui-ink);
+  -webkit-font-smoothing: antialiased;
 }
 html[data-theme="light"] .research-workbench {
   color-scheme: light;
-  --ui-ground: #f5f6f4;
-  --ui-deep: #eef1ee;
+  --ui-ground: #f4f5f3;
+  --ui-deep: #ebeeec;
   --ui-paper: #ffffff;
-  --ui-soft: #f0f3f0;
-  --ui-line: #e2e6e2;
-  --ui-edge: #ccd4ce;
-  --ui-hover: #e7ede9;
-  --ui-ink: #172326;
-  --ui-ink-2: #3b4b50;
-  --ui-muted: #5a696e;
-  --ui-active: #e7f3ef;
-  --ui-accent: #186a58;
-  --ui-action: #186a58;
-  --ui-action-hover: #135547;
+  --ui-soft: #f6f8f7;
+  --ui-hover: #ebf0ee;
+  --ui-line: rgba(20, 32, 36, 0.08);
+  --ui-edge: rgba(20, 32, 36, 0.14);
+  --ui-ink: #131d21;
+  --ui-ink-2: #3d4d53;
+  --ui-muted: #617178;
+  --ui-active: #e5f3ee;
+  --ui-accent: #146c56;
+  --ui-action: #146c56;
+  --ui-action-hover: #105745;
   --ui-on-accent: #ffffff;
-  --ui-focus: #186a58;
+  --ui-focus: #146c56;
   --ui-negative: #b5382a;
   --ui-alert: #9a5b13;
   --ui-warning: #fdf6e9;
@@ -72,38 +75,40 @@ html[data-theme="light"] .research-workbench {
   --ui-unavailable: #efedf5;
   --ui-blue: #1e6288;
   --ui-info: #ebf4f8;
-  --ui-map-bg: #edf2ef;
-  --ui-map-label-bg: rgba(255, 255, 255, 0.94);
-  --ui-map-label-edge: #ccd4ce;
+  --ui-map-bg: #eef2ef;
+  --ui-map-label-bg: rgba(255, 255, 255, 0.92);
+  --ui-map-label-edge: rgba(20, 32, 36, 0.14);
   --ui-map-active-bg: #fef3dc;
   --ui-map-active-edge: #b86a14;
-  --ui-map-basin-fill: rgba(24, 106, 88, 0.08);
-  --ui-map-basin-stroke: rgba(90, 115, 112, 0.45);
-  --ui-map-river: #2880a1;
-  --ui-map-stream: rgba(40, 128, 161, 0.45);
-  --ui-header-bg: #ffffff;
-  --ui-sunk: #eef1ee;
-  --ui-edge-2: #b7c2bc;
-  --ui-accent-edge: #9dc8bb;
+  --ui-map-basin-fill: rgba(20, 108, 86, 0.07);
+  --ui-map-basin-stroke: rgba(90, 115, 112, 0.40);
+  --ui-map-river: #257fa1;
+  --ui-map-stream: rgba(37, 127, 161, 0.40);
+  --ui-header-bg: rgba(255, 255, 255, 0.88);
+  --ui-glass: rgba(255, 255, 255, 0.84);
+  --ui-glass-edge: rgba(20, 32, 36, 0.10);
+  --ui-sunk: #edf0ee;
+  --ui-edge-2: rgba(20, 32, 36, 0.22);
+  --ui-accent-edge: rgba(20, 108, 86, 0.28);
   --ui-negative-bg: #fdeceb;
   --ui-panel-highlight: none;
-  --ui-shadow: 0 4px 16px rgba(23, 35, 38, .08);
+  --ui-shadow: 0 8px 28px rgba(16, 26, 30, 0.08), 0 1px 3px rgba(16, 26, 30, 0.05);
 }
 .research-workbench .workbench[data-desk] {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 48px minmax(0, 1fr) auto;
+  grid-template-rows: 64px minmax(0, 1fr) auto;
   background: var(--ui-ground);
   color: var(--ui-ink);
   color-scheme: inherit;
   accent-color: var(--ui-accent);
   caret-color: var(--ui-accent);
-  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  font-family: "Inter", "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0;
   line-break: strict;
 }
 .research-workbench .workbench[data-desk]:has(.overview-subnav) {
-  grid-template-rows: 48px auto minmax(0, 1fr) auto;
+  grid-template-rows: 64px auto minmax(0, 1fr) auto;
 }
 .research-workbench .workbench[data-desk] > .stage {
   grid-row: 2;
@@ -127,33 +132,38 @@ html[data-theme="light"] .research-workbench {
   gap: 8px;
 }
 .desk-rail {
+  height: 64px;
   background: var(--ui-header-bg);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   justify-content: space-between;
   padding: 0 var(--desk-gutter);
   border-bottom: 1px solid var(--ui-line);
 }
 .desk-brand {
-  gap: 10px;
+  gap: 12px;
 }
 .desk-brand > div {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: nowrap;
 }
 .desk-brand h1 {
   margin: 0;
   color: var(--ui-ink);
-  font-size: 18px;
+  font-size: 20px;
   white-space: nowrap;
-  letter-spacing: .01em;
-  font-weight: 650;
+  letter-spacing: -0.01em;
+  font-weight: 680;
 }
 .desk-brand h1 span {
   color: var(--ui-muted);
-  font-weight: 400;
-  font-size: 13px;
-  margin-left: 8px;
+  font-weight: 450;
+  font-size: 13.5px;
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px solid var(--ui-edge);
 }
 .research-workbench .workbench .app-aigc {
   display: inline-block;
@@ -168,46 +178,66 @@ html[data-theme="light"] .research-workbench {
 }
 .desk-rail button {
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: 10px;
   color: var(--ui-ink-2);
   background: transparent;
   cursor: pointer;
   font-weight: 500;
-  font-size: 14px;
+  font-size: 14.5px;
   line-height: 1.35;
   font-family: inherit;
   white-space: nowrap;
+  transition: background-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1), color 180ms, border-color 180ms, box-shadow 180ms, transform 180ms;
 }
 .desk-nav {
-  gap: 4px;
+  gap: 6px;
 }
 .desk-nav button {
-  height: 32px;
-  padding: 0 12px;
-  font-size: 14px;
+  height: 40px;
+  padding: 0 16px;
+  font-size: 15px;
 }
 .desk-nav button:hover {
   background: var(--ui-soft);
   color: var(--ui-ink);
 }
 .desk-nav button[aria-current] {
-  background: var(--ui-active);
-  color: var(--ui-accent);
+  background: var(--ui-soft);
+  color: var(--ui-ink);
+  border-color: var(--ui-edge);
+  box-shadow: var(--ui-panel-highlight);
   font-weight: 600;
 }
+.desk-nav button[aria-current] svg {
+  color: var(--ui-accent);
+}
 .desk-nav button svg {
-  width: 17px;
+  width: 18px;
   stroke-width: 1.75;
 }
 .desk-nav .nav-assistant-btn {
-  background: var(--ui-active);
-  color: var(--ui-accent);
+  background: transparent;
+  color: var(--ui-ink);
   border-color: var(--ui-edge);
-  font-weight: 600;
+  font-weight: 550;
+}
+.desk-nav .nav-assistant-btn svg {
+  color: var(--ui-accent);
 }
 .desk-nav .nav-assistant-btn:hover {
-  background: var(--ui-action);
-  color: var(--ui-on-accent);
+  background: var(--ui-soft);
+  border-color: var(--ui-accent-edge);
+  color: var(--ui-ink);
+}
+.desk-actions button {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  border-color: var(--ui-line);
+}
+@media (prefers-reduced-motion: reduce) {
+  .desk-rail button, .overview-subnav button { transition: none; }
 }
 .workspace-skeleton {
   max-width: 1200px;
@@ -294,9 +324,9 @@ html[data-theme="light"] .research-workbench {
 .overview-subnav {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px var(--desk-gutter);
-  background: var(--ui-paper);
+  gap: 6px;
+  padding: 5px var(--desk-gutter);
+  background: var(--ui-ground);
   border-bottom: 1px solid var(--ui-line);
   overflow-x: auto;
   scrollbar-width: none;
@@ -305,22 +335,24 @@ html[data-theme="light"] .research-workbench {
   border: 1px solid transparent;
   background: transparent;
   color: var(--ui-muted);
-  font-size: 13px;
+  font-size: 13.5px;
   line-height: 1.35;
   font-weight: 500;
-  padding: 3px 10px;
-  border-radius: 6px;
+  padding: 4px 14px;
+  border-radius: 8px;
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color 160ms, color 160ms, border-color 160ms, box-shadow 160ms;
 }
 .overview-subnav button:hover {
   background: var(--ui-soft);
   color: var(--ui-ink);
 }
 .overview-subnav button[aria-pressed="true"] {
-  background: var(--ui-active);
-  color: var(--ui-accent);
-  border-color: var(--ui-accent);
+  background: var(--ui-paper);
+  color: var(--ui-ink);
+  border-color: var(--ui-edge);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
   font-weight: 600;
 }
 .research-workbench .desk-utilities .export-message,
@@ -393,13 +425,13 @@ html[data-theme="light"] .research-workbench {
       background: var(--ui-hover);
       border-color: var(--ui-muted);
     }
-    &:is([aria-pressed=true], [aria-current=page], [aria-selected=true], .active, .rg-on) {
+    &:is([aria-pressed=true], [aria-current=page], [aria-selected=true], .active, .rg-on):not(.desk-nav button, .overview-subnav button) {
       background: var(--ui-active);
       border-color: var(--ui-accent);
       color: var(--ui-accent);
       font-weight: 600;
     }
-    &:is(.desk-primary, .rg-primary, .primary, .help-skip, .eco-primary, .assistant-launch) {
+    &:is(.desk-primary, .rg-primary, .primary, .help-skip, .eco-primary, .assistant-launch):not(.nav-assistant-btn) {
       background: var(--ui-action);
       border-color: var(--ui-action);
       color: var(--ui-on-accent);
@@ -476,10 +508,10 @@ html[data-theme="light"] .research-workbench {
   }
   .research-workbench .workbench[data-desk] {
     grid-template-columns: 1fr auto;
-    grid-template-rows: 50px minmax(0, 1fr) auto auto;
+    grid-template-rows: 56px minmax(0, 1fr) auto auto;
   }
   .research-workbench .workbench[data-desk]:has(.overview-subnav) {
-    grid-template-rows: 50px auto minmax(0, 1fr) auto auto;
+    grid-template-rows: 56px auto minmax(0, 1fr) auto auto;
   }
   .desk-rail {
     display: contents;
@@ -487,7 +519,7 @@ html[data-theme="light"] .research-workbench {
   .desk-brand, .desk-utilities {
     grid-row: 1;
     background: var(--ui-paper);
-    height: 50px;
+    height: 56px;
     border-bottom: 1px solid var(--ui-line);
   }
   .desk-brand {

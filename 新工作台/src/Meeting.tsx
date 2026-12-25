@@ -159,7 +159,7 @@ export default function Meeting({cx,navigation,onUnsaved,pendingClaimDraft,onCon
           {catalog.primary.map(p=><option key={p.runId} value={p.runId}>{p.name} · {eventText(p)}</option>)}
         </select>
         <div className="mt-context">
-          <span>{info.spec.index} · {total.included} 格中 {total.judged} 格可判（{total.included-total.judged} 格缺测排除） · 数据截至 {studyWindow.to} 年（MOD13Q1 年度合成）</span>
+          <span>{total.judged} / {total.included} 个森林小格可判（{total.included-total.judged} 格缺测排除） · 数据截至 {studyWindow.to} 年</span>
           <button type="button" onClick={()=>setGlossaryOpen(true)}><BookOpen size={14}/> 术语表</button>
           <button data-return="mt-years" onClick={()=>change({page:'years',trendStation:info.spec.area,trendYear:studyWindow.to,trendBase:studyWindow.from,
             trendScope:'station',trendMode:'difference',trendMetric:'ndvi',trendFilter:undefined},true)}>

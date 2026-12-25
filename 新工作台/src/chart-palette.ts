@@ -12,22 +12,22 @@ export const tooltipStyle={
 
 export function getChartPalette(theme:ThemeMode=getTheme()){
   if(theme==='dark'){
-    const ink='#ecf4f2',axis='#8ea5a1',grid='rgba(214,232,228,0.11)',border='rgba(214,232,228,0.22)',cursor='#f2b646'
+    const ink='#eef2f4',axis='#8b9ba4',grid='rgba(232,240,244,0.075)',border='rgba(232,240,244,0.16)',cursor='#e8b349'
     return {
       chartInk:ink,axisInk:axis,gridLine:grid,borderColor:border,cursorInk:cursor,
-      surfaceBg:'#131c22',softBg:'#18232a',radarArea:['#131c22','#18232a'],
-      tooltipStyle:{backgroundColor:'#18232a',borderColor:border,textStyle:{color:ink,fontSize:14,lineHeight:22}},
-      metricColor:{ndvi:'#32c79a',precip:'#46b2d8',temp:'#f28b5b',eei:'#34d399',risk:'#b09ce8',water:'#38bdf8',carbon:'#86c952'},
-      riskPalette:{'高':'#f27461','中':'#f2b646','低':'#32c79a','无法评估':'#7f9794'} as Record<string,string>,
-      accent:'#32c79a',blue:'#46b2d8',gold:'#f2b646',negative:'#f27461',violet:'#b09ce8'
+      surfaceBg:'#11161c',softBg:'#161d24',radarArea:['#11161c','#161d24'],
+      tooltipStyle:{backgroundColor:'rgba(16,22,28,0.95)',borderColor:border,padding:[10,14],extraCssText:'border-radius:10px;backdrop-filter:blur(10px);',textStyle:{color:ink,fontSize:13.5,lineHeight:21}},
+      metricColor:{ndvi:'#2ec497',precip:'#49b0d6',temp:'#eb8a5b',eei:'#2ec497',risk:'#ab98e0',water:'#49b0d6',carbon:'#82c454'},
+      riskPalette:{'高':'#eb7363','中':'#e8b349','低':'#2ec497','无法评估':'#7b8b94'} as Record<string,string>,
+      accent:'#2ec497',blue:'#49b0d6',gold:'#e8b349',negative:'#eb7363',violet:'#ab98e0'
     }
   }
   return {
-    chartInk,axisInk,gridLine,borderColor:'#ccd4ce',cursorInk,
-    surfaceBg:'#ffffff',softBg:'#f5f6f4',radarArea:['#ffffff','#f5f6f4'],
-    tooltipStyle,
+    chartInk,axisInk,gridLine:'rgba(20,32,36,0.08)',borderColor:'rgba(20,32,36,0.15)',cursorInk,
+    surfaceBg:'#ffffff',softBg:'#f6f8f7',radarArea:['#ffffff','#f6f8f7'],
+    tooltipStyle:{...tooltipStyle,padding:[10,14],extraCssText:'border-radius:10px;box-shadow:0 8px 24px rgba(16,26,30,0.09);',textStyle:{color:chartInk,fontSize:13.5,lineHeight:21}},
     metricColor,
-    riskPalette:{'高':'#c94426','中':'#b86a14','低':'#186a58','无法评估':'#7a898e'} as Record<string,string>,
-    accent:'#186a58',blue:'#216ca8',gold:'#b86a14',negative:'#c94426',violet:'#6e52a8'
+    riskPalette:{'高':'#c94426','中':'#b86a14','低':'#146c56','无法评估':'#617178'} as Record<string,string>,
+    accent:'#146c56',blue:'#216ca8',gold:'#b86a14',negative:'#c94426',violet:'#6e52a8'
   }
 }

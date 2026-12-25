@@ -81,7 +81,7 @@ export default function MeetingEvidence({cx,batch,ledger,edit,mobileMap}:{mobile
           onClick={()=>change({cell:undefined,filter:{...cx.view.filter,status}})}>{name}</button>)}</div>
       <div className="mt-cells">{visible.map(r=><button key={r.id} className="mt-cell" aria-pressed={r.id===c?.id}
         aria-label={r.id+' '+outcome(cx,r)} onClick={()=>cx.choose(r.id)}>
-        {r.confirm?<CircleCheck/>:<Clock3/>}{r.id}<small>{r.confirm?'首次回升到线 · 第 '+r.confirm+' 期':r.status==='unknown'?'影像缺失，无法判断':'暂未达线'}</small>
+        {r.confirm?<CircleCheck/>:<Clock3/>}<span className="mt-cell-id">{r.id}</span><small className="mt-cell-meta">{r.confirm?'第 '+r.confirm+' 期达线':r.status==='unknown'?'缺测未定':'暂未达线'}</small>
       </button>)}</div>
     </section>
   if(!c)return <div className="mt-body">

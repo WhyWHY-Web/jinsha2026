@@ -45,9 +45,10 @@ function Trace({history,summary,year,metric,select,seek,current,preview,point}:P
     return ()=>observer.disconnect()
   },[])
 
-  const ticks=[low,(low+high)/2,high].map(t=>String(+t.toFixed(3)))
+  const right=width-17,bottom=height-20,top=9
+  const compactY=bottom-top<32
+  const ticks=(compactY?[low,high]:[low,(low+high)/2,high]).map(t=>String(+t.toFixed(3)))
   const left=Math.max(35,Math.max(...ticks.map(t=>t.length))*7+9)
-  const right=width-17,bottom=height-24,top=11
   const stride=(right-left)/frames.length
   const x=(index:number)=>left+stride*(index+.5)
   const y=(v:number)=>bottom-(v-low)/(high-low)*(bottom-top)
@@ -73,9 +74,9 @@ function Trace({history,summary,year,metric,select,seek,current,preview,point}:P
       aria-valuetext={year+' 年 '+reading(metric,series[active])+unit} onKeyDown={key}
       onPointerMove={e=>{if(e.pointerType!=='touch')point(pick(e.clientX))}} onPointerLeave={()=>point()}
       onClick={e=>move(pick(e.clientX))}>
-      <svg width="100%" height="100%" aria-hidden="true" fontSize="12" fill={axisInk}>
+      <svg width="100%" height="100%" aria-hidden="true" fontSize="11.5" fill={axisInk}>
         {ticks.map((label,k)=>{
-          const pos=bottom-k*(bottom-top)/2
+          const pos=compactY?(k===0?bottom:top):bottom-k*(bottom-top)/2
           return <g key={k}><line x1={left} x2={right} y1={pos} y2={pos} stroke={gridLine} strokeDasharray="3 3"/>
             <text x={left-6} y={pos+4} textAnchor="end">{label}</text></g>
         })}

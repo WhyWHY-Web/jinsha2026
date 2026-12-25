@@ -2,7 +2,7 @@
 // station position for a leader line. Selection and measured values never affect placement.
 export function stationSymbols<T extends {left:number;top:number}>(anchors:T[],space:number){
   const points=anchors.map(p=>({...p,x0:p.left,y0:p.top}))
-  for(let pass=0;pass<24;pass++){
+  for(let pass=0;pass<36;pass++){
     let moved=false
     for(const [i,a] of points.entries())for(let j=i+1;j<points.length;j++){
       const b=points[j],dx=b.left-a.left,dy=b.top-a.top,d=Math.hypot(dx,dy)

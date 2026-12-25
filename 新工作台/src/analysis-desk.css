@@ -44,11 +44,11 @@
 .analysis-workspace .analysis-trend{padding:18px;background:var(--ui-paper);border-color:var(--ui-line)}
 .analysis-workspace .analysis-trend .annual-trend{height:clamp(240px,42vh,540px)}
 .analysis-workspace .analysis-trend :is(.trend-title,select,.trend-caption){font-size:14px}
-.analysis-workspace .analysis-map-view .analysis-map-canvas{min-height:280px}
+.analysis-workspace .analysis-map-view .analysis-map-canvas{min-height:max(460px,calc(100dvh - 210px))}
 .analysis-workspace .analysis-map-view{min-height:330px;gap:10px}
-.analysis-workspace .analysis-map-canvas{border-color:var(--ui-line)}
+.analysis-workspace .analysis-map-canvas{border-color:var(--ui-line);border-radius:14px;overflow:hidden;box-shadow:var(--ui-shadow)}
 .analysis-workspace .analysis-map-toolbar>button{min-height:32px}
-.analysis-workspace .assessment-visual{padding:14px 18px;font-size:14px;border-color:var(--ui-line)}
+.analysis-workspace .assessment-visual{padding:16px 20px;font-size:14px;border-color:var(--ui-line);border-radius:14px;box-shadow:var(--ui-panel-highlight)}
 .analysis-workspace .assessment-visual:not(details){display:flex;flex-direction:column;min-height:min-content}
 .analysis-workspace .assessment-visual .assessment-plot-scroll{max-height:none;overflow:auto}
 .analysis-workspace .assessment-visual>h3{margin:0}

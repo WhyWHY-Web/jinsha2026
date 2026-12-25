@@ -5,7 +5,8 @@ import {pairedInputs, pairedMetric, stationPairs} from './station-comparison'
 import {useStationOrder} from './StationOrder'
 import './assessment-visual.css'
 
-const number=(value:number|null|undefined)=>value==null?'—':value.toLocaleString('zh-CN',{maximumFractionDigits:4})
+const number=(value:number|null|undefined,digits=4)=>value==null?'—':value.toLocaleString('zh-CN',{maximumFractionDigits:digits})
+const metricDigits=(id?:string)=>id && ['eei','risk','water','carbon','temp','precip'].includes(id)?2:3
 const signed=(value:number|null|undefined)=>(value!=null && value>0?'+':'')+number(value)
 const parts={
   habitat:'生境质量',biodiversity:'生物多样性',water:'水源涵养',soil:'土壤保持',
@@ -68,7 +69,7 @@ ${table.current.outerHTML}</html>`,'text/html;charset=UTF-8')
       </select></label>
       {exportable && <button type="button" disabled={!rows.length} onClick={exportChart}>可编辑图表 HTML</button>}
     </div>
-    {active!==metric && <p role="status">该指标没有两期评估序列，当前展示 EEI。原指标可在监测检索中查看。</p>}
+    {active!==metric && <p role="status">该指标没有两期评估序列，当前展示 EEI。原指标可在历年变化中查看。</p>}
     {!!rows.length && <p className="pair-reading" aria-live="polite">
       <strong>{definition?.name} · {definition?.unit}</strong>　{rows.length} 站有共同值　上升 {increases}　下降 {decreases}　持平 {rows.length-increases-decreases}
     </p>}
@@ -79,14 +80,14 @@ ${table.current.outerHTML}</html>`,'text/html;charset=UTF-8')
       <th scope="col"><i className="pair-key after"/>{report.year ?? '台账'}</th><th scope="col">差值</th>
     </tr></thead><tbody>{rows.map(row=><tr key={row.id} data-selected={selected===row.id}>
       <th scope="row">{onSelect?<button type="button" aria-pressed={selected===row.id} onClick={()=>onSelect(row.id)} title="查看本站输入与评估依据">{row.name}</button>:row.name}
-        {row.flagged && <small className="pair-check">复核</small>}
+        {row.flagged && <small className="pair-check">需复核</small>}
       </th>
-      <td>{number(row.before)}</td><td><span className="pair-track" aria-hidden="true">
+      <td>{number(row.before,metricDigits(metric))}</td><td><span className="pair-track" aria-hidden="true">
         <i className="pair-link" style={{left:Math.min(position(row.before),position(row.after))+'%',width:Math.abs(position(row.after)-position(row.before))+'%'}}/>
         <i className="pair-dot before" style={{left:position(row.before)+'%'}}/><i className="pair-dot after" style={{left:position(row.after)+'%'}}/>
-      </span></td><td>{number(row.after)}</td><td><span className="delta-track" aria-hidden="true">
+      </span></td><td>{number(row.after,metricDigits(metric))}</td><td><span className="delta-track" aria-hidden="true">
         <i data-negative={row.change<0} style={{width:Math.abs(row.change)/maxDelta*50+'%'}}/>
-      </span>{signed(row.change)}</td>
+      </span>{signed(Number(row.change.toFixed(metricDigits(metric))))}</td>
     </tr>)}</tbody></table></div>}
   </>
 }
@@ -113,8 +114,8 @@ export function AssessmentVisual({task,report,selected,onSelect,metric,onMetric}
       <thead><tr><th>站点</th>{order.heading('eei','EEI 生态筛查指数（分）')}<th>0 – {number(maximum)} 分</th><th>综合生态风险敏感性（独立指标，不构成因果）</th>{order.heading('ndvi','NDVI')}</tr></thead><tbody>
       {ordered.map(row=><tr key={row.id} data-selected={selected===row.id}>
         <th scope="row"><button type="button" aria-pressed={selected===row.id} onClick={()=>onSelect(row.id)}>{row.name}</button></th>
-        <td>{number(row.metrics.eei)}</td><td><span className="contribution-track" aria-hidden="true"><i style={{width:100*(row.metrics.eei??0)/maximum+'%'}}/></span></td>
-        <td>{row.riskLevel}（{number(row.metrics.risk)}）</td><td>{number(row.ndvi)}</td>
+        <td>{number(row.metrics.eei,2)}</td><td><span className="contribution-track" aria-hidden="true"><i style={{width:100*(row.metrics.eei??0)/maximum+'%'}}/></span></td>
+        <td>{row.riskLevel}（{number(row.metrics.risk,2)}）</td><td>{number(row.ndvi,3)}</td>
       </tr>)}
     </tbody></table></div>}
     <details className="station-eei" open={ordered.length===1||undefined}>

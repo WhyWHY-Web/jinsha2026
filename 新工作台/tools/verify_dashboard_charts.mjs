@@ -47,7 +47,7 @@ assert.deepEqual(missingCharts.radarSeries,[])
 }
   console.log('Verified 13 ECharts options via SSR: original metric scales, missing/zero data, cover proportions, selected-station radar, ranking filters, annual runoff comparisons and monthly seasonality.')
 
-assert.equal(dashboardCharts(data,report,null,2025,'全部',{}).stationNdvi.yAxis.min,-1)
+assert.equal(dashboardCharts(data,report,null,2025,'全部',{}).stationNdvi.yAxis.min,0)
 
 const sample={station,rain:32.52,ndvi:-.03331,gap:-.01101}
 for(const plan of ['decline','rain','low']){

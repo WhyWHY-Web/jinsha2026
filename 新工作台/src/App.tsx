@@ -29,8 +29,8 @@ const sceneGroup=(value:Scene,board?:{view:'charts'|'map'|'study';recovery?:Stud
   return '流域总览'
 }
 const navScenes=[
-  {id:'meeting',name:'森林会审',purpose:'贴一句简报立即核查，对照森林小格（约 463 m）逐期绿度证据。',icon:LayoutDashboard},
   {id:'dashboard',name:'流域总览',purpose:'查看 2015—2025 年流域 20 站历年变化、全流域/单站生态评估与态势图表。',icon:ChartNoAxesCombined},
+  {id:'meeting',name:'森林会审',purpose:'贴一句简报立即核查，对照森林小格（约 463 m）逐期绿度证据。',icon:LayoutDashboard},
   {id:'methods',name:'数据与复核',purpose:'核对数据来源、EEI 公开数据对照、复核提示、单模型回测与成果归档。',icon:Database},
 ] as const
 type NavId=(typeof navScenes)[number]['id']
@@ -531,7 +531,7 @@ export default function App() {
   return <div className="screen-frame research-workbench">
   <main className="workbench workbench-status" data-scene={scene} data-desk="true" data-board={dashboard?boardView.view:undefined} inert={false}>
     <header className="desk-rail">
-      <div className="desk-brand"><svg width="38" height="34" viewBox="0 0 48 42" aria-hidden="true">
+      <div className="desk-brand"><svg width="40" height="36" viewBox="0 0 48 42" aria-hidden="true">
       <defs><linearGradient id="ice" x2=".92" y2="1"><stop stopColor="#2b8a74"/><stop offset=".55" stopColor="#186a58"/><stop offset="1" stopColor="#1f6e78"/></linearGradient></defs>
       <path fill="url(#ice)" d="M1 29 16 7l5 6L28 2l19 28-14-12 1 6L23 14l-5 9-1-7Z"/>
       <path fill="url(#ice)" d="M25 20c-7 6-21 7-20 12 2 4 28 0 18 10 22-13-13-9-9-12 2-2 10-5 11-10Z"/>
@@ -552,9 +552,9 @@ export default function App() {
       </div>
     </header>
     {overviewTab && <nav className="overview-subnav" aria-label="流域总览视图">
-      <button type="button" title="查看 20 站十年变化地图与年度趋势曲线" aria-pressed={overviewTab==='years'} onClick={()=>openOverviewTab('years')}>历年变化</button>
-      <button type="button" title="全流域与单站 EEI 生态综合评估及三维地形" aria-pressed={overviewTab==='ecology'} onClick={()=>openOverviewTab('ecology')}>生态评估</button>
-      <button type="button" title="生态画像雷达、植被分布与敏感性图表看板" aria-pressed={overviewTab==='charts'} onClick={()=>openOverviewTab('charts')}>态势图表</button>
+      <button type="button" title="20 站近十年变化地图与年度趋势曲线" aria-pressed={overviewTab==='years'} onClick={()=>openOverviewTab('years')}>历年变化</button>
+      <button type="button" title="三维地形与全流域/单站综合生态评分" aria-pressed={overviewTab==='ecology'} onClick={()=>openOverviewTab('ecology')}>生态评估</button>
+      <button type="button" title="全流域指标分布、画像雷达与风险排行" aria-pressed={overviewTab==='charts'} onClick={()=>openOverviewTab('charts')}>态势图表</button>
     </nav>}
 
     <div className="stage">

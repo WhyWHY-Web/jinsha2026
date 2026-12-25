@@ -41,7 +41,7 @@
 :is(.analysis-workspace,.handoff-preview) .assessment-plot-scroll td:last-child{white-space:nowrap;font-weight:600}
 :is(.analysis-workspace,.handoff-preview) .assessment-plot-scroll tr:hover{background:var(--ui-hover)}
 :is(.analysis-workspace,.handoff-preview) .assessment-plot-scroll button{font-size:14px;min-height:29px;color:var(--ui-accent);background:transparent;border:0;text-decoration:underline;text-decoration-color:var(--ui-edge);text-underline-offset:4px;padding:1px 2px}
-:is(.analysis-workspace,.handoff-preview) .pair-check{margin-left:8px;font-size:11px;letter-spacing:.05em;color:var(--ui-negative)}
+:is(.analysis-workspace,.handoff-preview) .pair-check{margin-left:8px;padding:1px 6px;border-radius:4px;font-size:11px;font-weight:500;color:var(--ui-alert);background:var(--ui-warning);border:1px solid var(--ui-warning-line)}
 :is(.analysis-workspace,.handoff-preview) .pair-track{background:transparent;height:3px;border-radius:0;border-bottom:1px solid var(--ui-line)}
 :is(.analysis-workspace,.handoff-preview) .pair-link{height:3px}
 :is(.analysis-workspace,.handoff-preview) .pair-dot{height:10px;width:10px;border:1px solid var(--ui-paper)}
