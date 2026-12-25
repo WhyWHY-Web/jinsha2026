@@ -90,16 +90,10 @@ export async function pageHints(output){
     return [...files].filter(path=>!common.has(path))
   }
   const years=page('RecoveryWorkspace','YearExplorer')
-  const study=page('RecoveryWorkspace','RecoveryStudies')
   const center=page('ResearchCenter')
-  const operations=page('operations')
-  const quality=page('QualityResponse')
-  const routes={overview:page('MonitoringOverview'),ecology:page('AnalysisWorkspace','EcologyPane'),
-    engineering:operations,dispatch:operations,quality,emergency:quality,flood:page('FloodPane'),
-    warning:page('WarningPane'),forecast:page('AnalysisWorkspace','ForecastPane'),
-    methods:center,results:center,board:page('EcologicalDashboard'),annual:page('EcologicalDashboard','StudyWorkspace'),dashboard:years,years,
-    meeting:page('RecoveryWorkspace','Meeting'),map:page('RecoveryWorkspace','RecoveryCharts'),events:study,groups:study,validation:study,
-    reviews:page('RecoveryWorkspace','FieldReview'),report:page('RecoveryWorkspace','RecoveryReport')}
+  const routes={ecology:page('AnalysisWorkspace','EcologyPane'),
+    methods:center,results:center,board:page('EcologicalDashboard'),dashboard:years,years,
+    meeting:page('RecoveryWorkspace','Meeting')}
   const catalog=JSON.parse(await readFile(join(output,'snapshot/recovery/catalog.json'),'utf8'))
   const meeting=defaultMeeting(catalog)
   const entry=meeting?{runId:meeting.runId,area:meeting.area}:null
@@ -142,8 +136,7 @@ export async function buildSiteCache(output,boot) {
   addData(['api/agent-sources.json'])
   addData(data)
   files.add('assets/source/context-relief.webp')
-  for(const page of ['MonitoringOverview','AnalysisWorkspace','EcologyPane','AgentWindow','ResearchCenter','EcologicalDashboard',
-    'RecoveryStudies','FieldReview','RecoveryReport','RecoveryCharts'])collect('src/'+page+'.tsx')
+  for(const page of ['AnalysisWorkspace','EcologyPane','AgentWindow','ResearchCenter','EcologicalDashboard'])collect('src/'+page+'.tsx')
   const {area,defaultRun}=catalog.areas[0]
   const trial=runFiles(defaultRun)
   const {spec}=JSON.parse(await read('snapshot/'+trial[0]))

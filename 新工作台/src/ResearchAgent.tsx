@@ -295,7 +295,7 @@ export function ResearchAgent({ecology,onAction,canAmend,view}:{ecology:ReturnTy
     const {reply}=turn
     const historical=turn.historical||!automatic&&!!reply.forest&&gridKey((turn.input?.study as AgentMapContext['study'])?.recovery)!==recoveryKey
     const action=reply.action,key=index+'-'+turn.prompt
-    const canRun=action&&(canAmend||!['draftAmendment','openCorrection','refreshData'].includes(action.type))
+    const canRun=action&&!['draftAmendment','openCorrection','refreshData'].includes(action.type)
     const latest=automatic||index===interactions.length-1
     const list=Array.isArray(reply?.evidence)?reply.evidence:[]
     const forest=!historical&&reply.forest&&Array.isArray(reply.forest.traces)?reply.forest:undefined

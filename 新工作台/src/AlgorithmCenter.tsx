@@ -1,15 +1,12 @@
 import {studyRows,windowLabel} from '../server/study-window.ts'
 import { useEffect,useMemo,useRef,useState } from 'react'
-import { ArrowDown,BrainCircuit,CheckCircle2,Download,Layers3,Play,Satellite,Workflow } from 'lucide-react'
+import { BrainCircuit,CheckCircle2,Download,Play } from 'lucide-react'
 import type { Dashboard,Point } from './data'
-import type { AgentAction,EcologyOptions } from './ecology-types'
+import type { EcologyOptions } from './ecology-types'
 import { learningModelNames,learningResultsCsv,planLearningValidation,type LearningGroup,type LearningModel,type LearningResult,type LearningPrediction,type LearningValidation } from './learning'
 import { downloadText } from './assessment-export'
 import './algorithms.css'
 
-const methods=[
-  {id:'forest',name:'随机森林 RF',family:'机器学习',state:'可运行回测',purpose:'从连续三年 NDVI 学习下一年的非线性关系，与保持基线比较。',input:'年度站点 NDVI；实验使用 24 棵树、最大深度 5。',validation:'末期留出、滚动年份及整水文子流域留出；MAE、RMSE、R² 与保持基线。',url:'https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestRegressor.html'},
-]
 const num=(value:number|null|undefined)=>value==null?'—':value.toLocaleString('zh-CN',{maximumFractionDigits:5})
 const validationNames={holdout:'末期年份留出',rolling:'滚动年份验证',subbasin:'整子流域与末期年份留出'}
 function baselineComparison(mae:number,baseline:number,label='上一年保持') {
@@ -17,8 +14,7 @@ function baselineComparison(mae:number,baseline:number,label='上一年保持') 
   return difference===0?'MAE 与'+label+'基线相同':`MAE 比${label}${difference>0?'降低':'增加'} ${num(Math.abs(difference))}${baseline>0?'（'+(Math.abs(difference)/baseline*100).toFixed(2)+'%）':'；基线误差为零，不计算相对百分比'}`
 }
 
-export function AlgorithmCenter({data,onData,onAssess,onLocate,onPreview,onTestSelect,selectedStation,researchScope,eligible,scopeName}:{researchScope:string;eligible?:string[];scopeName?:string;data:Dashboard|null;onData:(tab:NonNullable<AgentAction['tab']>)=>void;onAssess:(task?:'current'|'change')=>void;onLocate:(station:string,year:number)=>void;onPreview:(rows:LearningPrediction[])=>void;onTestSelect:(id:string)=>void;selectedStation:string|null}) {
-  const [tab,setTab]=useState<'experiment'|'architecture'|'catalog'>('experiment')
+export function AlgorithmCenter({data,onPreview,onTestSelect,selectedStation,researchScope,eligible,scopeName}:{researchScope:string;eligible?:string[];scopeName?:string;data:Dashboard|null;onData?:unknown;onAssess?:unknown;onLocate?:unknown;onPreview:(rows:LearningPrediction[])=>void;onTestSelect:(id:string)=>void;selectedStation:string|null}) {
   const [zone,setZone]=useState(researchScope==='basin'?'all':'current')
   const model:LearningModel='forest'
   const [result,setResult]=useState<LearningResult|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('')
@@ -29,7 +25,7 @@ export function AlgorithmCenter({data,onData,onAssess,onLocate,onPreview,onTestS
   const worker=useRef<Worker|null>(null)
   useEffect(()=>()=>worker.current?.terminate(),[])
   useEffect(()=>{
-    if(tab!=='experiment' || validation!=='subbasin' || groups)return
+    if(validation!=='subbasin' || groups)return
     const controller=new AbortController();setGroupError('')
     fetch('/api/ecology/options',{signal:controller.signal}).then(response=>{
       if(!response.ok)throw new Error('水文子流域归属读取失败，请重试。')
@@ -39,7 +35,7 @@ export function AlgorithmCenter({data,onData,onAssess,onLocate,onPreview,onTestS
       setGroups(value.regions.filter(region=>region.kind==='subbasin').map(region=>({id:region.id,name:region.name,kind:'subbasin',stationIds:region.stationIds ?? []})))
     }).catch(error=>{if(!controller.signal.aborted)setGroupError(error.message)})
     return ()=>controller.abort()
-  },[tab,validation,groups,groupRetry])
+  },[validation,groups,groupRetry])
   const stations=useMemo(()=>data?.stations.filter(station=>zone==='current'?eligible?.includes(station.id):zone==='all' || station.zone===zone) ?? [],[data,zone,eligible])
   const history=useMemo(()=>Object.fromEntries(stations.map(station=>[station.id,studyRows(data?.ndviHistory?.[station.id] ?? [])])),[data,stations])
   const preflight=useMemo(()=>{
@@ -66,26 +62,12 @@ export function AlgorithmCenter({data,onData,onAssess,onLocate,onPreview,onTestS
   }
   function cancel(){worker.current?.terminate();worker.current=null;setBusy(false);setProgress('本次计算已取消');setError('本次计算已取消，可重新运行。')}
   const testRows=result?.predictions.filter(row=>row.year===testYear) ?? []
-  useEffect(()=>{onPreview(tab==='experiment' && mapOpen?testRows:[]);return()=>onPreview([])},[result,testYear,mapOpen,tab])
+  useEffect(()=>{onPreview(mapOpen?testRows:[]);return()=>onPreview([])},[result,testYear,mapOpen])
   const activeTestStation=testRows.some(row=>row.station===selectedStation)?selectedStation:testRows.some(row=>row.station===testStation)?testStation:testRows[0]?.station
-  useEffect(()=>{if(tab==='experiment' && mapOpen && activeTestStation && activeTestStation!==selectedStation)onTestSelect(activeTestStation)},[result,testYear,mapOpen,tab,selectedStation])
+  useEffect(()=>{if(mapOpen && activeTestStation && activeTestStation!==selectedStation)onTestSelect(activeTestStation)},[result,testYear,mapOpen,selectedStation])
   const worstFold=result?.folds.find(fold=>fold.id===result.worstFoldId)
-  return <section className="algorithm-center" aria-label="模型与回测">
-    <header className="algorithm-heading"><div><span className="eyebrow">SINGLE-MODEL BACKTEST</span><h3><BrainCircuit size={24}/>随机森林（RF）年度 NDVI 回测</h3><p>仅保留随机森林单模型进行时间/水文子流域隔离回测，独立于 EEI 生态筛查指数。</p></div><span className="algorithm-badge">单模型研究实验</span></header>
-    <nav className="algorithm-tabs" aria-label="算法中心内容">{([['experiment','随机森林 NDVI 回测'],['architecture','数据—模型—应用'],['catalog','方法说明']] as const).map(([id,name])=><button type="button" aria-pressed={tab===id} key={id} onClick={()=>setTab(id)}>{name}</button>)}</nav>
-    {tab==='architecture' && <>
-      <div className="ecology-architecture" aria-label="生态评估体系架构">
-        <section className="architecture-layer"><header><Satellite size={20}/><b>数据层</b><span>空 · 天 · 地多源观测</span></header><div className="architecture-sources"><button type="button" onClick={()=>onData('methods')}>Landsat<small>RSEI 研究档案</small></button><button type="button" onClick={()=>onData('remote')}>Sentinel-2<small>真实 NDVI 处理</small></button><button type="button" onClick={()=>onData('observations')}>气象 / 土壤<small>公开观测与栅格资料</small></button><button type="button" onClick={()=>onData('field')}>地面 / 无人机<small>手动或 CSV 导入</small></button></div></section>
-        <ArrowDown className="architecture-arrow" size={22}/>
-        <section className="architecture-layer architecture-model"><header><BrainCircuit size={20}/><b>模型层</b><span>对齐时空尺度 → 质量核查 → 模型验证</span></header><div className="architecture-models"><article className="architecture-core"><Workflow size={29}/><h4>生态筛查与林格复核工作流</h4><p>EEI 生态筛查指数 + 独立遥感证据 + 简报核查闭环</p><small>每次运行保留范围、输入、方法与结果哈希</small><button type="button" onClick={()=>onAssess('current')}>打开生态评估</button></article><article><h4>随机森林（RF）回测</h4><p>24 棵树 · 最大深度 5 · 固定种子 20261202</p><small>使用真实年度站点 NDVI 训练与隔离回测</small><button type="button" onClick={()=>setTab('experiment')}>运行随机森林回测</button></article></div></section>
-        <ArrowDown className="architecture-arrow" size={22}/>
-        <section className="architecture-layer"><header><Layers3 size={20}/><b>应用层</b><span>简报核查 · 流域评估 · 证据追溯</span></header><div className="architecture-apps"><button type="button" onClick={()=>onAssess('current')}><b>典型样区监测</b><span>绿度回升复核 · 筛查指数 · 敏感性独立参考</span><small>当前为研究筛查；不输出灾害概率</small></button></div></section>
-      </div>
-    </>}
-    {tab==='catalog' && <>
-      <div className="algorithm-grid">{methods.map(method=><article className="sheet-card algorithm-model-card" key={method.name}><header><span>{method.family}</span><b data-ready={method.state==='可运行回测'}>{method.state}</b></header><h4>{method.name}</h4><p>{method.purpose}</p><dl><div><dt>输入</dt><dd>{method.input}</dd></div><div><dt>验证</dt><dd>{method.validation}</dd></div></dl><a href={method.url} target="_blank" rel="noreferrer">官方方法说明 ↗</a><button type="button" onClick={()=>{reset();setTab('experiment')}}>使用真实样本回测</button></article>)}</div>
-    </>}
-    {tab==='experiment' && <section className="sheet-card learning-experiment"><h3>以真实年度 NDVI 运行随机森林回测</h3>
+  return <section className="algorithm-center" aria-label="随机森林 NDVI 回测">
+    <section className="sheet-card learning-experiment"><h3>以真实年度 NDVI 运行随机森林（RF）回测</h3>
       <p>用前三年 NDVI 预测下一年。末期留出使用最后约 20% 的目标年份；滚动验证在这些年份逐年重训；空间验证将整个水文子流域的站点留作测试，训练只用其他子流域的更早年份。各折独立拟合模型，不用经验 EEI 生成标签。</p>
       <div className="learning-controls">
         <label>研究范围<select aria-label="算法研究范围" value={zone} onChange={event=>{reset();setZone(event.target.value)}}>{researchScope!=='basin' && <option value="current">{scopeName ?? researchScope} · 当前范围</option>}<option value="all">全部项目站</option>{[...new Set(data?.stations.map(station=>station.zone))].map(zone=><option key={zone}>{zone}</option>)}</select></label>
@@ -128,13 +110,13 @@ export function AlgorithmCenter({data,onData,onAssess,onLocate,onPreview,onTestS
           <p>预测 − 档案值为有符号误差，负值为低估。同年逐站详情与导出使用本次回测结果。</p>
           <label>测试站点<select aria-label="回测地图站点" value={activeTestStation ?? ''} onChange={event=>{setTestStation(event.target.value);onTestSelect(event.target.value)}}>{testRows.map(row=><option value={row.station} key={row.fold+row.station}>{data.stations.find(station=>station.id===row.station)?.name ?? row.station}</option>)}</select></label>
           <p role="status">测试站点与误差已同步到当前地图。金色表示低估，绿色表示高估或相等，可点选站点核对。</p>
-          {testRows.filter(row=>row.station===activeTestStation).map(row=><p key={row.fold}>{data.stations.find(station=>station.id===row.station)?.name} · {row.year} · {row.fold} · 实际 {num(row.actual)} · 预测 {num(row.predicted)} · 误差 {num(row.error)} · 保持基线 {num(row.baseline)} <button type="button" onClick={()=>onLocate(row.station,row.year)}>在左侧地图定位年度依据</button></p>)}
+          {testRows.filter(row=>row.station===activeTestStation).map(row=><p key={row.fold}>{data.stations.find(station=>station.id===row.station)?.name} · {row.year} · {row.fold} · 实际 {num(row.actual)} · 预测 {num(row.predicted)} · 误差 {num(row.error)} · 保持基线 {num(row.baseline)}</p>)}
         </section>}
         <div className="learning-exports"><button type="button" onClick={()=>downloadText('金沙江-NDVI-研究回测-'+result.model+'-'+result.validation+'.json',JSON.stringify({kind:'research-backtest',scope:runMeta?.scope,run:runMeta,source:'MODIS 站点年度 NDVI 档案',groupSource:result.validation==='subbasin'?'/api/ecology/options 水文边界几何归属':null,note:'独立研究实验；每折保留训练与测试输入；未完成地面校准，不进入 EEI。',inputs:runInputs,...result},null,2))}><Download size={15}/>导出输入、参数和全部折 JSON</button>
         <button type="button" onClick={()=>downloadText('金沙江-NDVI-逐折样本-'+result.model+'-'+result.validation+'.csv',learningResultsCsv(result),'text/csv;charset=UTF-8')}><Download size={15}/>导出逐折训练与测试 CSV</button></div>
       </>}
       <p className="research-notice">研究实验独立于正式筛查，不输出灾害概率、不改变 EEI。随机森林在浏览器独立计算线程中训练。</p>
-    </section>}
+    </section>
   </section>
 }
 

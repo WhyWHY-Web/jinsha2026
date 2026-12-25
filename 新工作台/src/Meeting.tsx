@@ -229,8 +229,6 @@ export default function Meeting({cx,navigation,onUnsaved,pendingClaimDraft,onCon
       <p>{total.judged?total.judged+' 个可判林格中，无一符合连续两期偏差 ≤ −'+info.spec.drop+' 的条件。':'当前样区的有效观测不足。'}
         未生成复核任务，不能据此判断森林没有受到影响。</p>
       <div className="mt-row">
-        <button className="rg-primary" onClick={()=>change({page:'map',filter:{},cell:undefined,compareCells:undefined,
-          layer:'delta',frame:undefined,review:undefined},true)}>查看全事件证据</button>
         <button disabled={!total.included} onClick={()=>exportRows(scoped(cx,{}),'全事件')}>导出全事件 {total.included} 格</button>
       </div>
     </section>:state&&<>

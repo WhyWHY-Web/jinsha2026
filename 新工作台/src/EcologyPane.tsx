@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
-import { Check, Download, LocateFixed, RotateCcw, Send } from 'lucide-react'
+import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { Download, LocateFixed } from 'lucide-react'
 import { ResearchAgent } from './ResearchAgent'
-import type { Station, StationMark } from './data'
+import type { Station } from './data'
 import { PanelHeader } from './PanelHeader'
 import { useEcology } from './ecology-state'
 import { assessmentComparisonCsv,assessmentComparisonNote,assessmentCsv,assessmentMeans } from './assessment-export'
@@ -10,15 +10,12 @@ import { AssessmentCoverage } from './AssessmentCoverage'
 import { ReviewPanel } from './AssessmentReview'
 import { assessmentEvidence } from './saved-runs'
 import { DataTable } from './DataTable'
-import { dateTime } from './live-state'
 import type {
-  AgentAction, AgentMapContext, AmendmentDraft, AmendmentField, AmendmentHistory, AmendmentPreview,
-  AssessmentReport, EcologyOptions, EcologyStation, MetricValues, RseiArchive, SoilArchive,
+  AgentAction, AgentMapContext,
+  AssessmentReport, EcologyStation, MetricValues, RseiArchive, SoilArchive,
 } from './ecology-types'
 import './ecology.css'
 
-const fieldNames: Record<AmendmentField, string> = { temperature:'年均气温', precipitation:'年降水量' }
-const fieldUnits: Record<AmendmentField, string> = { temperature:'°C', precipitation:'mm' }
 const noStations: Station[] = []
 const usualMetrics = ['eei', 'risk', 'carbon', 'fvc']
 const RseiPairMaps=lazy(()=>import('./RseiPairMaps').then(module=>({default:module.RseiPairMaps})))
@@ -58,7 +55,7 @@ function useEcologyRequest<T>(url: string | null, version = 0) {
 
 type EcologyState = ReturnType<typeof useEcology>
 type PaneProps = {
-  side: 'right' | 'setup' | 'results' | 'summary' | 'station-evidence' | 'assistant' | 'correction'
+  side: 'right' | 'setup' | 'results' | 'summary' | 'station-evidence' | 'assistant'
   ecology: EcologyState
   stations?: Station[]
   onSelectStation: (id: string | null) => void
@@ -92,8 +89,6 @@ function downloadFile(name: string, content: string, type: string) {
 }
 
 function AssessmentFilters({ ecology, stations, onSelectStation,taskControls }: Omit<PaneProps,'side' | 'onOpenData'>) {
-  const [boundaryInput,setBoundaryInput] = useState(ecology.bbox)
-  useEffect(()=>setBoundaryInput(ecology.bbox),[ecology.bbox])
   function chooseScope(value: string) {
     ecology.setScope(value)
     onSelectStation(value.startsWith('station:')?value.slice(8):null)
@@ -101,34 +96,21 @@ function AssessmentFilters({ ecology, stations, onSelectStation,taskControls }: 
   return <EcologyCard title="本次分析条件" tag="历史研究资料">
     {taskControls}
     <div className="eco-form">
-      <label>评估区域<select aria-label="评估区域" value={ecology.activeScope} onChange={event=>chooseScope(event.target.value)}>
+      <label>评估区域<select aria-label="评估区域" value={ecology.activeScope==='bbox'?'basin':ecology.activeScope} onChange={event=>chooseScope(event.target.value)}>
         <option value="basin">全流域研究站 · {stations?.length ?? 0} 站</option>
         <optgroup label="项目研究站">{stations?.map(station => <option key={station.id} value={'station:'+station.id}>{station.name} · {station.zone}</option>)}</optgroup>
         <optgroup label="项目分区">{ecology.options?.regions.filter(region=>region.kind==='section' || region.kind==='zone').map(region=><option key={region.id} value={region.id}>{region.name} · {region.count} 站</option>)}</optgroup>
         <optgroup label="水文子流域">{ecology.options?.regions.filter(region=>region.kind==='subbasin').map(region=><option key={region.id} value={region.id}>{region.name} · {region.count} 站</option>)}</optgroup>
-        <option value="bbox">自定义范围</option>
-        {ecology.activeScope==='stations' && <option value="stations">{ecology.report?.scope.name ?? (ecology.region.replace(/^zone:/,'') || '监测筛选')} · {ecology.stationIds.split(',').filter(Boolean).length} 站</option>}
+        {ecology.activeScope==='stations' && <option value="stations">{ecology.report?.scope.name ?? (ecology.region.replace(/^zone:/,'') || '筛选集合')} · {ecology.stationIds.split(',').filter(Boolean).length} 站</option>}
       </select></label>
-      {ecology.activeScope === 'bbox' && <form className="eco-inline" onSubmit={event=>{event.preventDefault(); ecology.setBbox(boundaryInput)}}>
-        <label>最小经度、最小纬度、最大经度、最大纬度<input value={boundaryInput}
-          onChange={event=>setBoundaryInput(event.target.value)} placeholder="98,26,103,31"
-          pattern="\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*" required/></label>
-        <button type="submit">应用</button>
-      </form>}
-        <label>评估年份<select aria-label="评估年份" value={ecology.year} onChange={event=>ecology.setYear(event.target.value)}>
-          <option value="">台账基准</option>{ecology.options?.years.slice().reverse().map(year=><option key={year} value={year}>{year}</option>)}
-        </select></label>
-      <details className="ecology-advanced" open={ecology.compareYear || ecology.scenario!=='baseline' ? true : undefined}><summary>对照与敏感性条件</summary><div className="eco-form">
-        <label>对照年份<select aria-label="对照年份" value={ecology.compareYear} onChange={event=>ecology.setCompareYear(event.target.value)}>
-          <option value="">关闭</option>{ecology.options?.years.slice().reverse().map(year=><option key={year} value={year}>{year}</option>)}
-        </select></label>
-      <label>评估情景<select aria-label="评估情景" value={ecology.scenario} onChange={event=>ecology.setScenario(event.target.value)}>
-        {(ecology.options?.scenarios ?? [{ id:'baseline', name:'基准情景' }]).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+      <label>评估年份<select aria-label="评估年份" value={ecology.year} onChange={event=>ecology.setYear(event.target.value)}>
+        <option value="">台账基准</option>{ecology.options?.years.slice().reverse().map(year=><option key={year} value={year}>{year}</option>)}
       </select></label>
-      </div></details>
-      {ecology.report?.scenario.id !== 'baseline' && ecology.report?.scenario.description && <p className="eco-note">{ecology.report.scenario.description}</p>}
+      <label>对照年份<select aria-label="对照年份" value={ecology.compareYear} onChange={event=>ecology.setCompareYear(event.target.value)}>
+        <option value="">关闭</option>{ecology.options?.years.slice().reverse().map(year=><option key={year} value={year}>{year}</option>)}
+      </select></label>
       <button type="button" className="eco-primary" onClick={ecology.refresh} disabled={ecology.loading}>生成 / 刷新评估</button>
-      <p className="eco-note">选择条件后自动重算。年度输入截至档案可用年份；经验情景属于敏感性分析。</p>
+      <p className="eco-note">选择条件后自动重算。年度输入截至 2025 年可用档案。</p>
       {ecology.error && <div className="eco-error" role="alert">{ecology.error} <button type="button" onClick={ecology.refresh}>重试</button></div>}
       {ecology.loading && <p className="eco-note" role="status">正在计算所选区域…</p>}
     </div>
@@ -244,139 +226,6 @@ function AssessmentResults({ report, onSelectStation }: { report:AssessmentRepor
         </li>)}</ul>
       </details>}
     </EcologyCard>
-  </>
-}
-
-type DraftValues = Omit<AmendmentDraft,'value' | 'year'> & { value:string; year:string }
-type EditorPreset = { field?:AmendmentField; value?:number; year?:number; stationId?:string; scope?:string }
-type SavedPreview = { draft:AmendmentDraft; state:AmendmentPreview }
-
-function RegionAmendment({ stations, ecology, preset, afterWrite }: {
-  stations: Station[]; ecology:EcologyState; preset:EditorPreset | null; afterWrite:()=>void;
-}) {
-  const regionReport=!preset?.scope || ecology.report?.scope.id===preset.scope?ecology.report:null
-  const eligibleIds=regionReport?.summary.eligibleStationIds ?? regionReport?.stations.map(station=>station.id) ?? []
-  const regionInitialized=useRef(Boolean(eligibleIds.length))
-  const [draft,setDraft] = useState<DraftValues>({
-    stationIds:preset?.stationId ? [preset.stationId] : preset?.scope ? eligibleIds : ecology.selectedStationId ? [ecology.selectedStationId] : eligibleIds,
-    field:preset?.field ?? 'precipitation', year:String(preset?.year ?? (ecology.year || ecology.options?.years.at(-1) || '')),
-    value:preset?.value == null ? '' : String(preset.value), source:'', reason:'',
-  })
-  const [history,setHistory] = useState<AmendmentHistory | null>(null)
-  const [historyVersion,setHistoryVersion] = useState(0)
-  const [preview,setPreview] = useState<SavedPreview | null>(null)
-  const [busy,setBusy] = useState(false)
-  const [notice,setNotice] = useState('')
-  const [error,setError] = useState('')
-  const assessmentStations = eligibleIds
-  useEffect(()=>{
-    const changed=()=>{setHistoryVersion(value=>value+1);setPreview(null)}
-    window.addEventListener('jinsha-workspace-change',changed)
-    return ()=>window.removeEventListener('jinsha-workspace-change',changed)
-  },[])
-  useEffect(()=>{
-    if(!preset?.scope || preset.stationId || regionInitialized.current || !eligibleIds.length)return
-    regionInitialized.current=true;setDraft(current=>({...current,stationIds:eligibleIds}))
-  },[eligibleIds,preset])
-  useEffect(() => {
-    const controller = new AbortController()
-    getJson<AmendmentHistory>('/api/ecology/amendments', { signal:controller.signal })
-      .then(data=>{ if (!controller.signal.aborted) setHistory(data) })
-      .catch(problem=>{ if (!controller.signal.aborted) setError(String(problem?.message ?? problem)) })
-    return () => controller.abort()
-  }, [historyVersion])
-  function update(item: Partial<DraftValues>) {
-    setPreview(null)
-    setNotice('')
-    setError('')
-    setDraft(current=>({...current,...item}))
-  }
-  async function previewEdit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (busy) return
-    setBusy(true)
-    setError('')
-    setNotice('')
-    setPreview(null)
-    const request = { ...draft, year:Number(draft.year), value:Number(draft.value), source:draft.source.trim(), reason:draft.reason.trim() }
-    try { setPreview({ draft:request, state:await postJson<AmendmentPreview>('/api/ecology/amendments/preview',request) }) }
-    catch (problem) { setError(problem instanceof Error ? problem.message : String(problem)) }
-    finally { setBusy(false) }
-  }
-  async function confirm() {
-    if (!preview || busy) return
-    setBusy(true)
-    setError('')
-    try {
-      const response = await postJson<AmendmentHistory>('/api/ecology/amendments', { ...preview.draft, revision:preview.state.revision })
-      setHistory(response)
-      setNotice('已记录修正，评估正在刷新。')
-      setPreview(null)
-      afterWrite()
-    } catch (problem) {
-      setError(problem instanceof Error ? problem.message : String(problem))
-      setPreview(null)
-    } finally { setBusy(false) }
-  }
-  async function revert(id: number) {
-    if (busy) return
-    setBusy(true)
-    setPreview(null)
-    setError('')
-    try {
-      const latest = await getJson<AmendmentHistory>('/api/ecology/amendments')
-      const response = await postJson<AmendmentHistory>('/api/ecology/amendments/'+id+'/revert', { revision:latest.revision })
-      setHistory(response)
-      setNotice('已撤销修正。')
-      afterWrite()
-    } catch (problem) { setError(problem instanceof Error ? problem.message : String(problem)) }
-    finally { setBusy(false) }
-  }
-  return <>
-    {document.documentElement.dataset.jinshaMode==='public' && <p className="eco-note">修正保存在当前浏览器，刷新后保留；其他电脑使用各自的修订。请导出完整评估证据留存采用值与来源。</p>}
-    <form className="eco-form" onSubmit={previewEdit}>
-      <fieldset disabled={busy}>
-        <legend>应用站点 · 已选 {draft.stationIds.length}</legend>
-        {assessmentStations.length > 0 && <button type="button" className="eco-text-button" onClick={()=>update({ stationIds:assessmentStations })}>选中当前评估区域的站点</button>}
-        <div className="eco-checklist">
-          {stations.map(station=><label key={station.id}><input type="checkbox" checked={draft.stationIds.includes(station.id)}
-            onChange={event=>update({ stationIds:event.target.checked ? [...draft.stationIds,station.id] : draft.stationIds.filter(id=>id!==station.id) })}/>
-            {station.name}</label>)}
-        </div>
-      </fieldset>
-      <div className="eco-cols">
-        <label>修正指标<select aria-label="修正指标" value={draft.field} disabled={busy} onChange={event=>update({ field:event.target.value as AmendmentField })}>
-          {Object.entries(fieldNames).map(([id,name])=><option key={id} value={id}>{name}</option>)}
-        </select></label>
-        <label>档案年份<select value={draft.year} disabled={busy} required onChange={event=>update({year:event.target.value})}>
-          {ecology.options?.years.slice().reverse().map(year=><option key={year} value={year}>{year}</option>)}</select></label>
-      </div>
-      <label>修正值（{fieldUnits[draft.field]}）<input type="number" step="any" min={draft.field==='temperature' ? -65 : 0}
-        max={draft.field==='temperature' ? 60 : 12000} value={draft.value} disabled={busy}
-        required onChange={event=>update({ value:event.target.value })}/></label>
-      <label>来源<input value={draft.source} disabled={busy} maxLength={300} required onChange={event=>update({ source:event.target.value })}/></label>
-      <label>修正理由<textarea rows={2} value={draft.reason} disabled={busy} maxLength={600} required onChange={event=>update({ reason:event.target.value })}/></label>
-      <button type="submit" className="eco-primary" disabled={!draft.stationIds.length || busy}>预览修正</button>
-    </form>
-    {preview && <div className="eco-preview">
-      <b>{preview.state.count} 个站点 · {preview.draft.year} 年 {fieldNames[preview.draft.field]}</b>
-      <ul className="eco-evidence">{preview.state.previous.map(item=><li key={item.stationId}>
-        {item.name} · 档案 {valueText(item.original,2)} · 当前 {valueText(item.value,2)} → 采用 {valueText(preview.draft.value,2)} {fieldUnits[preview.draft.field]}
-      </li>)}</ul>
-      <button className="eco-primary" type="button" disabled={busy} onClick={confirm}><Check size={14}/> 确认写入</button>
-    </div>}
-    {error && <p className="eco-error" role="alert">{error}</p>}
-    {notice && <p className="eco-notice" role="status">{notice}</p>}
-    {history?.entries.length ? <details className="eco-details">
-      <summary>修正历史 · {history.entries.length}</summary>
-      <ul className="eco-evidence">{history.entries.slice().sort((a,b)=>b.id-a.id).map(entry=><li key={entry.id}>
-        <b>{entry.year} 年 · {fieldNames[entry.field]} · {valueText(entry.value,2)} {fieldUnits[entry.field]}</b>
-        <span>{entry.stationIds.map(id=>stations.find(station=>station.id===id)?.name ?? id).join('、')}</span>
-        <span>{entry.source} · {entry.reason}</span>
-        {entry.reverted ? <small>已撤销{entry.revertedAt?' · '+dateTime(entry.revertedAt):''}</small> : <button type="button" className="eco-text-button" disabled={busy}
-          onClick={()=>revert(entry.id)}><RotateCcw size={12}/> 撤销此记录</button>}
-      </li>)}</ul>
-    </details> : null}
   </>
 }
 
@@ -526,13 +375,9 @@ function ResearchEvidence({ ecology,initialOpen=false }: { ecology:EcologyState;
   </EcologyCard>
 }
 
-export function EcologyPane({ side, ecology, stations = noStations, onSelectStation, onOpenData,onShowAssessment,onRefreshData,onDataChanged,onViewCommand,taskControls,agentView }: PaneProps) {
-  const [editOpen,setEditOpen] = useState(side==='correction')
-  const [preset,setPreset] = useState<EditorPreset | null>(null)
-  const [editVersion,setEditVersion] = useState(0)
+export function EcologyPane({ side, ecology, stations = noStations, onSelectStation, onOpenData,onShowAssessment,onRefreshData,onViewCommand,agentView }: PaneProps) {
   function applyAction(action: AgentAction) {
     if (action.type === 'showData') { onOpenData?.(action.tab); return }
-    if (action.type === 'openCorrection') {setEditOpen(true);return}
     if (action.type === 'refreshData') {void onRefreshData?.();return}
     if (action.type === 'navigate' || action.type === 'setMapView' || action.type === 'showGrid' || action.type === 'sendToReview' || action.type === 'switchScope') {onViewCommand?.(action);return}
     if (action.stationId && stations.some(station=>station.id===action.stationId)) {
@@ -540,7 +385,7 @@ export function EcologyPane({ side, ecology, stations = noStations, onSelectStat
       onSelectStation(action.stationId)
     }
     else if (action.type === 'showAssessment' && action.scope &&
-      (['basin','bbox','stations'].includes(action.scope) || ecology.options?.regions.some(region=>region.id===action.scope))) {
+      (['basin','stations'].includes(action.scope) || ecology.options?.regions.some(region=>region.id===action.scope))) {
       ecology.setScope(action.scope)
       onSelectStation(null)
     }
@@ -553,12 +398,6 @@ export function EcologyPane({ side, ecology, stations = noStations, onSelectStat
       if(action.region!==undefined)ecology.setRegion(action.region)
     }
     if (action.type==='showStation' || action.type==='showAssessment') onShowAssessment?.(action)
-    if (action.type === 'draftAmendment') {
-      if(action.scope && !action.stationId)ecology.setScope(action.scope)
-      setPreset(action)
-      setEditVersion(current=>current+1)
-      setEditOpen(true)
-    }
   }
   if(side==='summary') {
     const report=ecology.report,means=report ? assessmentMeans(report) : null
@@ -595,10 +434,6 @@ export function EcologyPane({ side, ecology, stations = noStations, onSelectStat
   return <>
     {side==='right' && <ResearchEvidence ecology={ecology}/>}
     {side==='right' && focused && <StationEvidence station={focused}/>}
-    {side!=='correction' && <ResearchAgent ecology={ecology} onAction={applyAction} canAmend view={agentView}/>}
-    {(side!=='assistant' || editOpen) && <EcologyCard title="区域数据修正">
-        <button className="eco-text-button" type="button" onClick={()=>setEditOpen(!editOpen)} aria-expanded={editOpen}>{editOpen ? '收起修正表单' : '打开修正与历史'}</button>
-        {editOpen && <RegionAmendment key={editVersion} ecology={ecology} stations={stations} preset={preset} afterWrite={()=>{ecology.refresh();onDataChanged?.()}}/>}
-    </EcologyCard>}
+    <ResearchAgent ecology={ecology} onAction={applyAction} canAmend={false} view={agentView}/>
   </>
 }

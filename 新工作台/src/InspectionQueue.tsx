@@ -11,7 +11,7 @@ const messages:Record<string,string>={
 }
 type Origin={id:string;year:number}
 export function InspectionQueue({report,station,onAudit,onAssessment}:{
-  report:AssessmentReport;station:string|null;onAudit:(origin:Origin)=>void;onAssessment:(task?:'current'|'change')=>void
+  report:AssessmentReport;station:string|null;onAudit?:(origin:Origin)=>void;onAssessment:(task?:'current'|'change')=>void
 }){
   const review=report.quality.review
   const [id,choose]=useState(station??'')
@@ -61,10 +61,10 @@ export function InspectionQueue({report,station,onAudit,onAssessment}:{
         <select className="inspection-select" aria-label="核查对象" value={current.id} onChange={e=>chooseStation(e.target.value)}>
           {rows.map(row=><option key={row.id} value={row.id}>{row.name}{row.id!==current.id&&' · '+(row.flags.length?row.flags.length+' 项':'无提示')}</option>)}
         </select>
-        <select aria-label="打开气候台账" value="" onChange={event=>onAudit({id:current.id,year:Number(event.target.value)})}>
+        {onAudit && <select aria-label="打开气候台账" value="" onChange={event=>onAudit({id:current.id,year:Number(event.target.value)})}>
           <option value="" disabled>气候台账</option>
           {[current.earlier,current.current].map(r=>r&&<option key={r.year} value={r.year}>{r.year} 年气候台账</option>)}
-        </select>
+        </select>}
       </div>
       <nav className="inspection-tabs" aria-label="本站复核内容">
         {([['flags','复核提示 '+current.flags.length],['inputs','输入对照'],['sources','来源与判据']] as const).map(([id,label])=>

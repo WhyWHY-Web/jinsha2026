@@ -17,7 +17,7 @@ import {PeriodAssessment,ScopePicker} from './PeriodAssessment'
 import './year-explorer.css'
 
 type Props={view:StudyView;change:ChangeView;map?:MapConfig;areas?:AreaInfo[]
-  onAssess:()=>void;onMonitor:()=>void;onClimate:()=>void;onAnnual?:()=>void;onSample:(area:AreaInfo)=>void}
+  onAssess:()=>void;onSample:(area:AreaInfo)=>void}
 const {to,from}=studyWindow
 const modeHints:Record<Mode,string>={
   previous:'对比相邻前一年的变化幅度',
@@ -106,7 +106,7 @@ function StationTable({rows,active,metric,year,before,pick,highlight,hover,revie
   </div>
 }
 
-function Explorer({view,change,map,history,mode,onAssess,onMonitor,onClimate,onAnnual,onSample,areas}:{history:EcologyHistory;mode:Mode}&Props){
+function Explorer({view,change,map,history,mode,onAssess,onSample,areas}:{history:EcologyHistory;mode:Mode}&Props){
   const year=view.trendYear??to,metric=view.trendMetric??'ndvi'
   const frame=history.frames.find(f=>f.year===year)!
   const {before}=frame
@@ -260,8 +260,7 @@ function Explorer({view,change,map,history,mode,onAssess,onMonitor,onClimate,onA
       {s.review?<StationCheck record={s.review} rainSha256={history.rainSha256}/>:<p>评估或对照输入不完整，无法核验该期变化。</p>}
       <p className="yr-hash">{history.method} · 评估 SHA-256 <code>{frame.sha256??'缺失'}</code></p>
       <div className="yr-actions">
-        <button onClick={onClimate}>核对{s.name} {year} 年气候档案<ArrowUpRight/></button>
-        <button onClick={onAssess}>查看本站评估与来源<ArrowUpRight/></button>
+        <button onClick={onAssess}>查看本站生态评估与来源<ArrowUpRight/></button>
       </div>
     </Modal>}
   </section>

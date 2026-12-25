@@ -15,7 +15,7 @@ export async function checkBriefOffline(browser,origin,output,setOriginOffline){
     await page.goto(home,{waitUntil:'domcontentloaded'})
     await page.locator('.mt-summary').waitFor()
     assert.equal(await page.title(),await page.locator('h1').innerText().then(s=>s.replace(/\s+/g,'')))
-    const ai=page.getByText('旱后森林恢复了吗？贴一句话→核查你的简报有没有说过头',{exact:true})
+    const ai=page.locator('.mt-summary strong').filter({hasText:'三步核查生态简报'})
     await ai.waitFor();assert.ok((await ai.boundingBox()).y<720)
     await page.evaluate(async()=>{const r=await navigator.serviceWorker.ready;r.active.postMessage('jinsha-warm')})
     await page.waitForFunction(()=>window.__briefCacheReady===true,{},{timeout:90000})

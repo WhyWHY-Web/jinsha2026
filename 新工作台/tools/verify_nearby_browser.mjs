@@ -10,9 +10,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
-import { checkImprovements } from './check_improvement_browser.mjs'
-import { checkResearchQuality } from './check_research_quality_browser.mjs'
-import { checkRemoteContext } from './check_remote_context_browser.mjs'
 
 const require=createRequire(import.meta.url)
 const {chromium}=require(process.env.JINSHA_PLAYWRIGHT_MODULE || 'playwright-core')
@@ -56,10 +53,9 @@ try {
     }
     await route.fulfill({contentType:'application/json',body:JSON.stringify(result)})
   })
-  await page.goto(new URL('?scene=dashboard&board=map&online=0&year=2025&station=shigu',origin).href,{waitUntil:'domcontentloaded'})
+  await page.goto(new URL('?scene=dashboard&board=charts&online=0&year=2025&station=shigu',origin).href,{waitUntil:'domcontentloaded'})
   await page.locator('.board-assessment-status').waitFor()
   assert.match(await page.locator('.board-assessment-status').textContent(),/加载中/)
-  assert.match(await page.locator('.dashboard-map-selection').textContent(),/加载中/)
   assert.ok((await page.getByRole('group',{name:'风险等级筛选'}).textContent()).includes('无法评估—'))
   assert.equal(await page.locator('.board-risk tbody tr').count(),0)
   await page.screenshot({path:join(output,'dashboard-loading.png')})
@@ -68,7 +64,6 @@ try {
   assert.equal(await page.getByRole('group',{name:'风险等级筛选'}).getByRole('button',{name:/^无法评估\s*0$/}).count(),1)
   assessmentMode='failed';await page.reload({waitUntil:'domcontentloaded'})
   await page.getByRole('button',{name:'重试年度评估',exact:true}).waitFor()
-  assert.match(await page.locator('.dashboard-map-selection').textContent(),/读取失败/)
   assert.ok((await page.getByRole('group',{name:'风险等级筛选'}).textContent()).includes('无法评估—'))
   await page.screenshot({path:join(output,'dashboard-failed.png')})
   assessmentMode='missing';await page.getByRole('button',{name:'重试年度评估',exact:true}).click()
@@ -76,7 +71,7 @@ try {
   assert.equal(await page.getByRole('group',{name:'风险等级筛选'}).getByRole('button',{name:/^无法评估\s*1$/}).count(),1)
   await page.screenshot({path:join(output,'dashboard-real-missing.png')})
   await page.unroute('**/api/ecology/assess?**')
-  report.checks.push('delayed and failed reports never create missing stations; successful reports retain genuine missingness; retry and map selection reflect request state')
+  report.checks.push('delayed and failed reports never create missing stations; successful reports retain genuine missingness; retry and ranking reflect request state')
 
   await page.locator('.assistant-launch').click()
   const earlyComposer=page.getByRole('textbox',{name:'问题或操作命令',exact:true})
@@ -99,34 +94,6 @@ try {
   await page.evaluate(()=>localStorage.clear())
   report.checks.push('rendered multi-station and multi-metric result tables include both values, units, difference and source evidence')
 
-  const reconciliation=await (await fetch(new URL('/api/ecology/climate-reconciliation',origin))).json()
-  const example=reconciliation.records.find(row=>row.station==='金江街' && row.year===2023)
-  await page.goto(new URL('?scene=ecology&online=0&year=2023&scope=station:'+example.stationId+'&station='+example.stationId+'&evidence=1',origin).href,{waitUntil:'domcontentloaded'})
-  await page.getByRole('button',{name:'查看两套气候档案全部对账',exact:true}).first().click()
-  const auditPanel=page.getByRole('region',{name:'气候档案逐项对账'})
-  await auditPanel.getByRole('button',{name:'导出气候对账 CSV（220 对）',exact:true}).waitFor()
-  assert.match(await auditPanel.textContent(),/220.*66.*已解释 0.*待核实 220/s)
-  const auditDownload=page.waitForEvent('download')
-  await auditPanel.getByRole('button',{name:'导出气候对账 CSV（220 对）',exact:true}).click()
-  const auditCsv=await readFile(await (await auditDownload).path(),'utf8')
-  assert.equal(auditCsv.split('\r\n').length,221)
-  assert.match(auditCsv,/climate_annual\.json/)
-  const filter=auditPanel.getByRole('textbox',{name:'筛选气候对账站名或年份'})
-  await filter.fill('金江街 2023');assert.match(await auditPanel.locator('tbody').textContent(),/13\.08.*21\.58/s)
-  await filter.fill('雷波 2020');assert.match(await auditPanel.locator('tbody').textContent(),/1530\.7.*1247\.5/s)
-  await page.screenshot({path:join(output,'climate-reconciliation.png')})
-  report.checks.push('all 220 climate pairs exported with sources, versions and pending status; both real discrepancy examples are searchable on the page')
-
-  await page.goto(new URL('?scene=methods&dataTab=field&online=0',origin).href,{waitUntil:'domcontentloaded'})
-  await page.getByRole('button',{name:'手动添加一条记录',exact:true}).click()
-  for(const [label,value] of [['记录号','browser-date-fixture'],['对象名称','日期校验'],['观测时间（带时区 ISO）','2025-02-30T08:00:00+08:00'],['经度 °E','100'],['纬度 °N','28'],['数值（1，缺测留空）','0.5'],['真实资料来源','浏览器回归资料']])await page.getByLabel(label,{exact:true}).fill(value)
-  await page.getByRole('button',{name:'校验并预览这条记录',exact:true}).click()
-  await page.getByRole('alert').filter({hasText:'2025-02-30T08:00:00+08:00'}).waitFor()
-  assert.equal(await page.getByRole('button',{name:'确认导入并留痕',exact:true}).isDisabled(),true)
-  await page.screenshot({path:join(output,'field-invalid-calendar.png')})
-  report.checks.push('manual input uses the CSV calendar validation; the original invalid date and row number remain visible and import is disabled')
-  await checkResearchQuality(page,origin,output)
-  report.checks.push('external reference comparison, async input locking, rejected-file invalidation, reproducible reference JSON, climate review history without changing inputs, and complete basin coverage export')
   await page.goto(new URL('?scene=ecology&online=0&year=2025',origin).href,{waitUntil:'domcontentloaded'})
   await page.getByRole('table',{name:'年度站点排序'}).waitFor()
   assert.equal(await page.locator('.analysis-map-canvas').count(),0)
@@ -245,8 +212,40 @@ try {
   await page.getByRole('button',{name:'最小化助手',exact:true}).click()
   await page.goto(new URL('?scene=dashboard&board=map&online=0&year=2025',origin).href,{waitUntil:'domcontentloaded'})
   report.checks.push('390 px bottom panel, input and minimize control stay accessible')
-  report.improvements=await checkImprovements(page,origin,output)
-  report.remoteContext=await checkRemoteContext(page,origin,output)
+  await page.setViewportSize({width:1920,height:1080})
+  await page.goto(new URL('?scene=methods&dataTab=algorithms&online=0',origin).href,{waitUntil:'domcontentloaded'})
+  await page.getByRole('button',{name:'运行训练与回测',exact:true}).waitFor()
+  await page.evaluate(()=>{
+    window.jinshaOriginalWorker=window.Worker
+    window.Worker=class extends window.jinshaOriginalWorker {
+      constructor(url,options){
+        if(String(url).includes('learning.worker'))throw new Error('fixture worker unavailable')
+        super(url,options)
+      }
+    }
+  })
+  try {
+    await page.getByRole('button',{name:'运行训练与回测',exact:true}).click()
+    await page.getByRole('alert').filter({hasText:'浏览器无法启动计算线程'}).waitFor()
+    assert.ok(await page.getByRole('button',{name:'运行训练与回测',exact:true}).isEnabled())
+  }finally{await page.evaluate(()=>{window.Worker=window.jinshaOriginalWorker;delete window.jinshaOriginalWorker})}
+  const workerScript='**/learning.worker-*.js'
+  const gate=Promise.withResolvers()
+  const hold=async route=>{await gate.promise;await route.continue().catch(()=>{})}
+  await page.route(workerScript,hold)
+  try{
+    await Promise.all([page.waitForRequest(workerScript),page.getByRole('button',{name:'运行训练与回测',exact:true}).click()])
+    await page.getByRole('button',{name:'取消本次计算',exact:true}).click()
+    await page.getByRole('alert').filter({hasText:'本次计算已取消'}).waitFor()
+  }finally{gate.resolve();await page.unroute(workerScript,hold)}
+  assert.equal(await page.getByRole('table',{name:'逐折模型验证'}).count(),0)
+  await page.getByRole('button',{name:'运行训练与回测',exact:true}).click()
+  await page.getByRole('table',{name:'逐折模型验证'}).waitFor()
+  const [rfExport]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'导出输入、参数和全部折 JSON',exact:true}).click()])
+  const rfResult=JSON.parse(await readFile(await rfExport.path(),'utf8'))
+  assert.equal(rfResult.model,'forest')
+  assert.equal(rfResult.trainCount,120);assert.equal(rfResult.testCount,40)
+  report.checks.push('Single-model RF worker failure/retry, cancellation and JSON export passed')
   await checkWorkbench(page,origin)
   report.recovery=await checkRecovery(browser,origin,output,{isolated:!!child,inject:true})
   assert.deepEqual(errors,[],'No browser runtime exceptions')

@@ -47,7 +47,12 @@ export function readViewQuery(search = window.location.search, onlineDefault = t
   const recovery=q.get('mode')==='recovery'||home
   const studyView=recovery?readStudyView(q):undefined
   if(home&&studyView){
-    Object.assign(studyView,meetingView())
+    studyView.page='years'
+    studyView.trendStation??='shigu'
+    studyView.trendYear=studyWindow.to
+    studyView.trendBase=studyWindow.from
+    studyView.trendMode='difference'
+    studyView.trendScope='all'
   }
   if(studyView&&(home||studyView.page==='years'&&!studyView.trendMode&&!studyView.trendStation)){
     studyView.trendYear??=studyWindow.to
