@@ -24,8 +24,8 @@ const review=common+[
   '有问题时仅输出 JSON 对象 {"rewrite":"...","reason":"..."}（可附带 "claims":[...]，rewrite 为不超过 300 字的简洁改写，不重复原句、不堆砌全部证据；reason 用一句话说明原句问题与依据）；若原句完全符合证据，返回 {"issue":null}（可附带 "claims":[...]）。claims 为原句断言拆分数组，每项含 quote（必须逐字复制原句连续子串，含原标点）、scope（event_included|event_judged|declined_batch|cell|context_prefix|unknown_scope）、cells（如["R16C11"]，无则[]）、count（阿拉伯数字整数或null）、claim（first_reach|gap|decline|scope_included|scope_judged|relapse|boundary_caution|complete_recovery|degrading|causal|extent_overclaim|unit_overclaim|stable_after_reach|full_rate|other）、negated（布尔值）、period（整数期次或null）。',
   claimSchemaNote
 ].join('')
-const gridGuide='具体林格事件期的方向声明以对应 event/格号 记录为准。改写时保留该格号，给出事件期同季偏差与降绿事实（仅 1 句，句末一个“。”），不延伸罗列后续随访期读数。'
-const batchGuide='整批核查。对恢复、退化及数量声明，依据 summary 中的持续降绿、首次达线与缺测未定格数改写（保留阿拉伯数字、单位“格”或“个林格”和“首次达线”“缺测未定”限定词，句末一个“。”），不得写“格林地”，不得写“说明…造成/导致”，只陈述同期变化，不得把首次达线说成完全恢复、把缺测说成持续退化。'
+const gridGuide='具体林格事件期的方向声明以对应 event/格号 记录为准。若 event/格号 显示事件期同季偏差全为负值或明确持续降绿，而原句却声称“明显变绿”“变好”或“回升”，这与事实方向相反，属于错误结论，绝不可返回 {"issue":null}，必须输出 {"rewrite":"...","reason":"..."} 予以纠正。改写时保留该格号，给出事件期同季偏差与降绿事实（仅 1 句，句末一个“。”），不延伸罗列后续随访期读数。'
+const batchGuide='整批核查。对恢复、退化及数量声明，依据 summary 中的持续降绿、首次达线与缺测未定格数改写（保留阿拉伯数字、单位“格”或“个林格”和“首次达线”“缺测未定”限定词，句末一个“。”），不得写“格林地”，不得写“说明…造成/导致”，只陈述同期变化，不得把首次达线说成完全恢复、把缺测说成持续退化。示例：正确写法为“石鼓南侧 9 个林格中，5 格首次达线，4 格缺测未定。”'
 const scopeGuide='请特别核对因果和灾损认定。不得写“格林地”，不得写“说明…造成/导致”，只陈述同期变化。若原句仅涉及因果或灾损而不含数量，依据 limits 改写为“历史观测仅显示同期变化，当前试验未提供独立因果对照和现场灾损认定。”若同时涉及回升/退化数量与因果归因，将 summary 核心格数与 limits 合并为一句，中间用“；”连接、句末保留唯一一个“。”。'
 const followGuide='具体随访问题优先依据 followup/格号 核对。完全恢复须核对首达之后再次低于回升线的反例；涉及亮带新出现时核对 prior/ 的事件前日期与共同掩膜。只保留 1 至 2 个最关键的依据短句（严禁逐期罗列全部 8 期），短句间用“；”连接、句末保留唯一一个“。”。'
 const answer=common+'简明回答 question。返回的 JSON 对象只有 parts 字段，它是数组。数组中每个对象只有 id 和 text 两个字符串。id 逐字复制所用的证据编号。text 必须尽量直接复用对应 evidence 原句或子句，包含对象、结论、单位与原文阿拉伯数字，不要跨多条证据自行改写拼句，也不要只给孤立数字。资料不足或无法回答时返回 {"parts":[]}。'
@@ -91,6 +91,10 @@ export default {
         if(result&&typeof result==='object'&&!Array.isArray(result)&&Object.hasOwn(result,'claims')){
           const obj=result as Record<string,unknown>
           if(!validExtractedClaims(obj.claims,input.sentence))delete obj.claims
+        }
+        if(result&&typeof result==='object'&&!Array.isArray(result)&&typeof (result as {rewrite?:unknown}).rewrite==='string'){
+          const obj=result as {rewrite:string}
+          obj.rewrite=obj.rewrite.replace(/(\d+)\s*格林地/g,'$1 个林格')
         }
       }
       if(!validOutput(input,result))return unavailable('validation')
