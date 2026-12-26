@@ -4,7 +4,8 @@ import {createRecoveryStore} from '../server/recovery-store.ts'
 import {claimModel,parseHints} from '../server/claim-analysis.ts'
 import {classifyClaims} from '../server/agent-cloud.ts'
 import {trialCsv} from '../src/meeting-trial.ts'
-import {checkClaims,initialClaims,canIssue,validClaims,reviewedText,demoDraft,rulesOnly} from '../src/claim-review.ts'
+import {checkClaims,initialClaims,canIssue,validClaims,reviewedText,demoDraft,rulesOnly,sentenceEvidence} from '../src/claim-review.ts'
+import {validateAndProcessRewrite} from '../src/ai-rewrite.ts'
 
 const store=await createRecoveryStore(fileURLToPath(new URL('../data/',import.meta.url)))
 const {info,cells}=store.run('14bd85748b407ac0b91c13b462f01f43')
@@ -117,4 +118,7 @@ assert.ok(trials.every(r=>r.length===columns.length&&r[1][Number(r[2])-1]===r[4]
 for(const method of 'ABC')for(const round of ['1','2','3']){
   assert.equal(trials.filter(r=>r[4]===method&&r[2]===round).length,2)
 }
+const demoEv=sentenceEvidence(cx,rows)
+assert.equal(validateAndProcessRewrite(demoDraft,'石鼓南侧 9 格林地中，5 格首次达线，4 格缺测未定。',demoEv).accepted,false,'必须拒绝「9 格林地」误用量词')
+assert.equal(validateAndProcessRewrite(demoDraft,'石鼓南侧 9 格中，5 格首次达线，4 格缺测未定，说明偏干事件造成持续降绿，但历史观测仅显示同期变化。',demoEv).accepted,false,'必须拒绝「说明…造成」无因果对照断言')
 console.log('Claim review verified: scope, original spans, 5/4 evidence, rulings, model validation and fallback.')

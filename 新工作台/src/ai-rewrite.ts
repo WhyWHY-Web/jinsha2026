@@ -114,6 +114,12 @@ export function validateAndProcessRewrite(
   if (/完全恢复|彻底恢复|恢复如初|100%\s*(?:恢复|回升|达线)|一直(?:保持)?稳定|肯定退化|因果导致|唯一导致|完全由.*造成/.test(strippedOverclaim)) {
     return { accepted: false, rejectionReason: '改写包含未受支持的越权断言，已保留规则' }
   }
+  if (/\d+\s*格林地/.test(processed)) {
+    return { accepted: false, rejectionReason: '改写含误用量词「格林地」，已保留规则' }
+  }
+  if (/说明[^。]{0,12}(?:造成|导致)/.test(processed) && (!/独立因果对照/.test(evText) || /未提供独立因果对照/.test(evText))) {
+    return { accepted: false, rejectionReason: '改写包含无证据因果断言「说明…造成/导致」，已保留规则' }
+  }
 
   return { accepted: true, rewrite: processed }
 }
