@@ -24,14 +24,14 @@ npm run export:web # 导出静态站点
 - `新工作台/node_modules/`、`新工作台/dist/`、`新工作台/tmp/`
 - `系统/data/` 下的二进制与切片：`*.bin`、`detail/`、`tiles/`、`regional-dem/`、`terrain/`、`rsei/`、`lulc/`、`nightlight/`、`population/`
 - `系统/data/**/*.json` 只在需要确认字段时按单个文件读取，不要整目录检索
-- `_fenzu_img/`、`截图/`、`dist/*.zip`、`*.tar.gz`
+- `dist/*.zip`、`*.tar.gz`
 - `.git/`、`node_modules/`、任意 `__pycache__/`
 
 ## 目录约定
 
 - `系统/data/` 是**数据源**，`新工作台/server/index.ts` 通过 `JINSHA_WORKBENCH_SOURCE`（默认 `../系统/`）读取，不要随意移动或重命名。
 - 静态资源映射集中在 `新工作台/server/index.ts` 的 `sourceAssets` 表。
-- 旧版 Python 系统已清理，源码归档为 `归档-旧版系统源码-20261128.tar.gz`，**不要解压**，需要查历史实现时按单个文件 `tar -xOf` 提取。
+- 旧版 Python 系统与历史归档已清理。
 
 ## 注意
 

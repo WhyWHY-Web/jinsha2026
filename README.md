@@ -35,8 +35,7 @@ EEI 沿用项目经验模型，无固定 100 分上限。站点均值不代表�
 | `新工作台/data/` | 新增公开研究资料与地图背景 |
 | `新工作台/data/live-data/` | 后台采集的运行快照，忽略提交 |
 | `dist/` | 软件与网页交付产物，忽略提交 |
-| `调研/` | 产品测评与改进方案 |
 
-旧版 Python 源码已经归档，不再作为启动或发布入口。数据大文件的获取条件见 [数据获取说明](数据获取说明.md)。原始影像、切片、运行数据库及凭据不进入 Git。
+旧版 Python 系统已清理，不再作为启动或发布入口。数据大文件的获取条件见 [数据获取说明](数据获取说明.md)。原始影像、切片、运行数据库及凭据不进入 Git。
 
 提交合入 `main` 后，GitHub Actions 测试、构建并发布公开网站，随后核对线上发布清单中的提交号。静态网站使用公开气象快照，资料时间在工作台内显示。 [发布记录](https://github.com/WhyWHY-Web/jinsha2026/actions/workflows/publish-workbench.yml) · [线上发布清单](https://whywhy-web.github.io/jinsha2026/RELEASE.json)
