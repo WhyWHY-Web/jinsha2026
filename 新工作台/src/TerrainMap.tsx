@@ -36,7 +36,7 @@ const vegetationColors = ['#bc846b','#c8ad67','#90be78','#45ad8e','#43caba']
 const nearbyZoom = 13
 const nearbyPitch = 36
 const stationPadding = {top:84, bottom:0, left:0, right:0}
-const mapPixelRatio = () => Math.min(2, Math.max(1, window.devicePixelRatio || 1))
+const mapPixelRatio = () => Math.min(1.5, Math.max(1, window.devicePixelRatio || 1))
 
 function refreshSource(instance:MapLibreMap,id:string) {
   const source=instance.getSource(id)
@@ -141,6 +141,9 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
   const [modelDemReady,setModelDemReady]=useState(false)
   const [imageReady,setImageReady]=useState(false)
   const [tilesLoading,setTilesLoading]=useState(true)
+  const tilesLoadingRef=useRef(true)
+  const imageReadyRef=useRef(false)
+  const modelDemReadyRef=useRef(false)
   const [nearbyId,setNearbyId]=useState<string>()
   const [nearbyReady,setNearbyReady]=useState<string[]>([])
   const [nearbyDemReady,setNearbyDemReady]=useState<string[]>([])
@@ -173,7 +176,12 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
 
   useEffect(() => {
     if (!ref.current) return
-    setStatus('loading');setTilesLoading(true);setOnlineFailed(false);setLayerError('');setModelReady(false);setModelDemReady(false);setImageReady(false);setNearbyReady([]);setNearbyDemReady([])
+    setStatus('loading');tilesLoadingRef.current=true;setTilesLoading(true);setOnlineFailed(false);setLayerError('');setModelReady(false);modelDemReadyRef.current=false;setModelDemReady(false);imageReadyRef.current=false;setImageReady(false);setNearbyReady([]);setNearbyDemReady([])
+    const setLoadingState=(next:boolean)=>{
+      if(tilesLoadingRef.current===next)return
+      tilesLoadingRef.current=next
+      setTilesLoading(next)
+    }
     failedTiles.current.clear()
     nearbyProtocol()
     const [west,south,east,north] = config.bounds
@@ -210,7 +218,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
           'raster-opacity':1,'raster-brightness-min':0,'raster-brightness-max':1,
           'raster-saturation':0,'raster-contrast':0,'raster-fade-duration':170
         }},
-        ...(config.onlineImagery ? [{id:'detail-imagery',type:'raster' as const,source:'detail-imagery',layout:{visibility:'none' as const},paint:{'raster-opacity':1,'raster-fade-duration':250}}] : []),
+        ...(config.onlineImagery ? [{id:'detail-imagery',type:'raster' as const,source:'detail-imagery',layout:{visibility:'none' as const},paint:{'raster-opacity':1,'raster-fade-duration':0}}] : []),
         { id:'model-base',type:'fill',source:'basin',layout:{visibility:'none'},paint:{'fill-color':'#64735a','fill-antialias':false} },
         { id:'basin-tint', type:'fill', source:'basin', paint:{'fill-opacity':0} },
         { id:'boundaries', type:'line', source:'basin', paint:{'line-color':'#67a6c7','line-width':.8,'line-opacity':.31,'line-dasharray':[3,2]} },
@@ -237,7 +245,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
         ...(initialCamera.current ? {center:[initialCamera.current.lon,initialCamera.current.lat] as [number,number],zoom:initialCamera.current.zoom} : {}),
         canvasContextAttributes:{preserveDrawingBuffer:true}, pixelRatio:mapPixelRatio(),trackResize:false, maxPitch:65, minZoom:minMapZoom, maxZoom:nearbyZoom+1,
         // Tile skirts become visible beneath clipped terrain on a transparent map.
-        terrainSkirtLength:'none', renderWorldCopies:false, attributionControl:false, dragRotate:true, fadeDuration:100
+        terrainSkirtLength:'none', renderWorldCopies:false, attributionControl:false, dragRotate:true, fadeDuration:0
       })
     } catch {
       setStatus('error')
@@ -247,8 +255,8 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     readyMap.current = null
     instance.on('sourcedata',event=>{
       if(event.sourceDataType!=='content')return
-      if(event.sourceId==='model-dem')setModelDemReady(true)
-      if(event.sourceId==='model-imagery' || event.sourceId==='detail-imagery')instance.once('render',()=>setImageReady(true))
+      if(event.sourceId==='model-dem' && !modelDemReadyRef.current){modelDemReadyRef.current=true;setModelDemReady(true)}
+      if((event.sourceId==='model-imagery' || event.sourceId==='detail-imagery') && !imageReadyRef.current){imageReadyRef.current=true;instance.once('render',()=>setImageReady(true))}
       if(event.sourceId?.startsWith('nearby-image-'))instance.once('render',()=>setNearbyReady(current=>current.includes(event.sourceId!.slice(13))?current:[...current,event.sourceId!.slice(13)]))
       if(event.sourceId?.startsWith('nearby-dem-'))setNearbyDemReady(current=>current.includes(event.sourceId!.slice(11))?current:[...current,event.sourceId!.slice(11)])
       if(event.sourceId && instance.getSource(event.sourceId)?.type==='image')failedTiles.current.delete(event.sourceId)
@@ -293,6 +301,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     })
     instance.on('load', () => {
       readyMap.current = instance
+      instance.setSourceTileLodParams(2,3,'dem')
       if(config.onlineImagery)instance.setSourceTileLodParams(2,3,'detail-imagery')
       for(const item of nearbyPackages) {
         instance.addSource('nearby-dem-'+item.id,{type:'raster-dem',tiles:[`jinsha-nearby://${item.id}/{z}/{x}/{y}`],tileSize:256,minzoom:12,maxzoom:12,encoding:'terrarium',bounds:item.elevation.bounds as [number,number,number,number]})
@@ -334,14 +343,15 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       const center = instance.getCenter()
       setZoomLevel(terrainZoomLevel(instance.getZoom()))
       setNearbyId(nearbyAt(center.lng,center.lat)?.id)
-      setTilesLoading(instance.isMoving() || !instance.areTilesLoaded())
+      if(instance.isMoving())setLoadingState(true)
       if(ref.current){ref.current.dataset.zoom=instance.getZoom().toFixed(2);ref.current.dataset.pitch=instance.getPitch().toFixed(1)}
     }
     instance.on('move',()=>{if(!movementFrame)movementFrame=requestAnimationFrame(updateMovement)})
-    instance.on('idle',()=>setTilesLoading(false))
-    instance.on('sourcedataloading',()=>setTilesLoading(true))
+    instance.on('idle',()=>setLoadingState(false))
+    instance.on('sourcedataloading',()=>setLoadingState(true))
     instance.on('moveend', () => {
       updateLabels();updateMovement()
+      setLoadingState(!instance.areTilesLoaded())
       setAtMaxZoom(instance.getZoom()>=instance.getMaxZoom()-.01)
       setModelTopDown(instance.getPitch()<1)
       const center=instance.getCenter()
@@ -454,9 +464,11 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       modelData.current=result
       if(config.modelTerrain) {
         instance.addSource('model-dem',{type:'raster-dem',tiles:[result.url('dem')],tileSize:256,minzoom:5,maxzoom:config.modelTerrain.maxZoom,encoding:'terrarium',bounds:result.bounds})
+        instance.setSourceTileLodParams(2,3,'model-dem')
       }
       if(config.regionalTerrain)instance.addSource('model-local',{type:'raster-dem',tiles:[result.url('local')],tileSize:256,minzoom:5,maxzoom:7,encoding:'terrarium',bounds:result.bounds})
-      instance.addSource('model-rivers',{type:'raster',tiles:[result.url('rivers')],tileSize:256,minzoom:5,maxzoom:13,bounds:result.bounds})
+      instance.addSource('model-rivers',{type:'raster',tiles:[result.url('rivers')],tileSize:256,minzoom:5,maxzoom:10,bounds:result.bounds})
+      instance.setSourceTileLodParams(2,3,'model-rivers')
       instance.addLayer({id:'model-rivers',type:'raster',source:'model-rivers',layout:{visibility:'none'},paint:{'raster-fade-duration':0}})
       const shade={'hillshade-exaggeration':.42,'hillshade-shadow-color':'#172821','hillshade-highlight-color':'#e5dfc3','hillshade-illumination-direction':315}
       if(config.modelTerrain)instance.addLayer({id:'model-hillshade',type:'hillshade',source:'model-dem',minzoom:MODEL_DETAIL_ZOOM,layout:{visibility:'none'},paint:shade},'basin-tint')
@@ -464,7 +476,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       if(config.onlineImagery) {
         instance.addSource('model-imagery',{type:'raster',tiles:[result.url('imagery')],tileSize:256,minzoom:5,maxzoom:config.onlineImagery.maxZoom,bounds:result.bounds})
         instance.setSourceTileLodParams(2,3,'model-imagery')
-        instance.addLayer({id:'model-imagery',type:'raster',source:'model-imagery',minzoom:MODEL_DETAIL_ZOOM,layout:{visibility:'none'},paint:{'raster-fade-duration':120}},'basin-tint')
+        instance.addLayer({id:'model-imagery',type:'raster',source:'model-imagery',minzoom:MODEL_DETAIL_ZOOM,layout:{visibility:'none'},paint:{'raster-fade-duration':0}},'basin-tint')
       }
       setModelReady(true)
     }).catch(error=>{if(!controller.signal.aborted)setModelError(error instanceof Error?error.message:'流域模型补充中')})
@@ -499,13 +511,15 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
       const center=instance.getCenter()
       previousMapView.current={center:[center.lng,center.lat],zoom:instance.getZoom(),pitch:instance.getPitch(),bearing:instance.getBearing(),padding:instance.getPadding()}
       if(modelElevationSource)instance.setTerrain({source:modelElevationSource,exaggeration})
-      fitBasinModel(instance,result)
-      setModelTopDown(false)
       if(restoreModelView.current && initialCamera.current) {
         const saved=initialCamera.current
-        instance.jumpTo({center:[saved.lon,saved.lat],zoom:Math.max(instance.getMinZoom(),saved.zoom)})
+        instance.setMinZoom(minMapZoom)
+        instance.jumpTo({center:[saved.lon,saved.lat],zoom:Math.max(minMapZoom,saved.zoom),pitch:flat?0:48,bearing:38,padding:{top:0,bottom:0,left:0,right:0}})
         restoreModelView.current=false
+      } else {
+        fitBasinModel(instance,result)
       }
+      setModelTopDown(false)
     }
     return ()=>{
       if(active && map.current===instance && previousMapView.current){instance.setMinZoom(minMapZoom);instance.easeTo({...previousMapView.current,duration:0})}
@@ -517,11 +531,12 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     if(!instance || status!=='ready')return
     const overview=model && !closeView
     for(const id of ['context-relief','satellite'])if(instance.getLayer(id))instance.setLayoutProperty(id,'visibility',overview?'none':'visible')
-    instance.setLayoutProperty('relief','visibility',overview||offline?'none':'visible')
+    const hideRelief=overview || offline || (model && modelReady && modelDetail && Boolean(config.modelTerrain))
+    instance.setLayoutProperty('relief','visibility',hideRelief?'none':'visible')
     for(const item of nearbyPackages)instance.setLayoutProperty('nearby-shade-'+item.id,'visibility',offline?'none':'visible')
     if(offline)prefetchTask.current?.abort()
     instance.setLayoutProperty('model-base','visibility',overview?'visible':'none')
-  },[status,model,closeView,offline])
+  },[status,model,closeView,offline,modelReady,modelDetail,config.modelTerrain])
 
   useEffect(()=>{
     if(previousEntire.current===entire)return
@@ -565,7 +580,8 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     if(instance.getLayer('model-hillshade'))instance.setLayoutProperty('model-hillshade','visibility',model && modelReady && modelDetail?'visible':'none')
     if(instance.getLayer('model-local-shade'))instance.setLayoutProperty('model-local-shade','visibility',model && modelReady && modelElevationSource==='model-local'?'visible':'none')
     if(instance.getLayer('model-rivers')) {
-      instance.setLayoutProperty('model-rivers','visibility',model && modelReady && rivers?'visible':'none')
+      const riversHiddenByImagery=(modelImagery && imageReady || localImagery) && zoomLevel>=12
+      instance.setLayoutProperty('model-rivers','visibility',model && modelReady && rivers && !riversHiddenByImagery?'visible':'none')
       instance.setPaintProperty('model-rivers','raster-opacity',modelImagery && imageReady || localImagery?['interpolate',['linear'],['zoom'],9,1,11,0]:1)
     }
     for (const layer of ['river-background','river-glow','river-core','river-flow']) {
@@ -585,7 +601,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
     instance.setPaintProperty('river-core','line-color',['case',['==',['get','role'],'main'],core,'#4aa9cc'])
     instance.setPaintProperty('river-glow','line-color',glow)
     instance.setPaintProperty('river-flow','line-color',core)
-  },[status, scene, relief, rivers, border, expanded, config.expandedRiverUrl,online,onlineFailed,model,modelReady,modelImagery,modelElevationSource,modelDetail,imageReady,localImagery])
+  },[status, scene, relief, rivers, border, expanded, config.expandedRiverUrl,online,onlineFailed,model,modelReady,modelImagery,modelElevationSource,modelDetail,imageReady,localImagery,zoomLevel])
 
   useEffect(()=>{
     const instance=map.current

@@ -70,7 +70,7 @@ export function createBasinRenderer(polygons:ModelPolygon[],lines:ModelLine[]) {
     if(!mask) {
       mask=boundaryMask(polygons,z,x,y)
       masks.set(coordinates,mask)
-      if(masks.size>24)masks.delete(masks.keys().next().value!)
+      if(masks.size>128)masks.delete(masks.keys().next().value!)
     }
     const full=mask.kind==='full'
     const covered=full || (mask.kind==='partial' && mask.covered)

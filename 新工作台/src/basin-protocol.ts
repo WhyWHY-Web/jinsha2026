@@ -8,6 +8,8 @@ import { basinTileRenderer } from './basin-tile-client'
 let sequence=0
 const readTile=createTileCache(24*1024*1024)
 
+const tileUrl=(pattern:string,z:number,x:number,y:number)=>pattern.replace('{z}',String(z)).replace('{x}',String(x)).replace('{y}',String(y))
+
 export async function basinProtocol(config:MapConfig,signal:AbortSignal) {
   const [response,riverResponse]=await Promise.all([fetch(config.basinUrl,{signal}),fetch(config.riverUrl,{signal})])
   if(!response.ok)throw new Error('真实流域边界未能读取')
@@ -31,8 +33,18 @@ export async function basinProtocol(config:MapConfig,signal:AbortSignal) {
   const read=async(kind:string,z:number,x:number,y:number,signal:AbortSignal)=>{
     const pattern=kind==='dem'?config.modelTerrain?.url:kind==='local'?config.regionalTerrain?.url:kind==='imagery'?config.onlineImagery?.url:undefined
     const continuous=z>=MODEL_DETAIL_ZOOM && (kind==='dem' || kind==='imagery')
+    const elevation=kind==='dem' || kind==='local'
     return readTile(JSON.stringify([geometryKey,pattern,kind,z,x,y,continuous]),signal,
-      tileSignal=>renderer.render({kind,z,x,y,pattern,continuous},tileSignal))
+      async tileSignal=>{
+        if(continuous && pattern) {
+          const image=await fetch(tileUrl(pattern,z,x,y),{signal:AbortSignal.any([tileSignal,AbortSignal.timeout(12_000)])})
+          if(!image.ok)throw new Error(`真实${elevation?'高程':'卫星影像'}瓦片读取失败 (${image.status})`)
+          const blob=await image.blob()
+          if(!blob.size)throw new Error('真实瓦片为空')
+          return blob
+        }
+        return renderer.render({kind,z,x,y,pattern,continuous},tileSignal)
+      })
   }
   addProtocol(scheme,async (request,controller)=>{
     const requestSignal=AbortSignal.any([controller.signal,lifetime.signal])
