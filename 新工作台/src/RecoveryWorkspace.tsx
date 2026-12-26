@@ -1,7 +1,7 @@
 import {Component,lazy,Suspense,useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react'
 import {Check,GripVertical} from 'lucide-react'
 import {filterQuery,selectCells,summarize} from '../server/recovery-common.ts'
-import {windowLabel} from '../server/study-window.ts'
+import {studyWindow,windowLabel} from '../server/study-window.ts'
 import type {Catalog,RunInfo} from '../server/recovery-types.ts'
 import {newStudy,patrolRun,type ChangeView,type StudyView} from './recovery-view.ts'
 import {defaultMeeting,evidenceFrame,firstEvidenceCell} from './recovery-entry.ts'
@@ -111,7 +111,10 @@ export default function RecoveryWorkspace({view,update,onAssess,onExit,onData,ma
           }}/>
       </Suspense>:meeting?<Suspense fallback={<Feedback retry={retry}/>}>
         <Meeting key={id??patrolRun} cx={context} dataStatus={{loading:!loaded&&!error,error,onRetry:retry,reset:resetStudy}}
-          navigation={null} onUnsaved={onUnsaved} pendingClaimDraft={pendingClaimDraft} onConsumeClaimDraft={onConsumeClaimDraft}/>
+          navigation={null} onUnsaved={onUnsaved}
+          onOpenYears={()=>change({page:'years',trendStation:'shigu',trendYear:studyWindow.to,trendBase:studyWindow.from,
+            trendScope:'all',trendMode:'difference',trendMetric:'ndvi',trendFilter:undefined},true)}
+          pendingClaimDraft={pendingClaimDraft} onConsumeClaimDraft={onConsumeClaimDraft}/>
       </Suspense>:!context?<Feedback error={error} retry={retry} reset={resetStudy}/>:<Suspense fallback={<Feedback retry={retry}/>}>
         {view.page==='report'?<RecoveryReport cx={context} onData={onData??(()=>{})}/>:
          view.page==='events'||view.page==='groups'||view.page==='validation'?<RecoveryStudies cx={context} annual={()=>onExit('study','test')} algorithms={()=>onData?.('algorithms')}/>:

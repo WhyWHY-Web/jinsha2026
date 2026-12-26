@@ -81,11 +81,11 @@ const staticS3='R16C10 的林地退化完全由本次干旱造成。'
 export type MeetingDataStatus={loading:boolean;error?:JobError;onRetry:()=>void;reset?:()=>void}
 export type MeetingProps={
   cx?:Context;dataStatus?:MeetingDataStatus;navigation:ReactNode
-  onUnsaved:(message:string)=>void
+  onUnsaved:(message:string)=>void;onOpenYears?:()=>void
   pendingClaimDraft?:{id:number;text:string}|null;onConsumeClaimDraft?:()=>void
 }
 
-export default function Meeting({cx,dataStatus,navigation,onUnsaved,pendingClaimDraft,onConsumeClaimDraft}:MeetingProps){
+export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,pendingClaimDraft,onConsumeClaimDraft}:MeetingProps){
   const batch=cx?scoped(cx,{status:'drop'}):undefined
   const {state,update,notice,saving}=useMeeting(batch)
   const [stage,show]=useState<Stage>(()=>stages.find(([id])=>id===window.history.state?.meetingPanel)?.[0]??'claims')
@@ -346,6 +346,36 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,pendingClaim
       </div>
     </section>:<>
       {landingMode&&<section className="mt-landing rg-surface" aria-label="简报核查入口">
+        <section className="mt-decade-strip" aria-label="2015至2025年流域十年结论">
+          <div className="mt-decade-head">
+            <div>
+              <strong>2015—2025 金沙江流域这十年怎么样？</strong>
+              <span>20 站档案、三期遥感与石鼓偏干样本同屏摘要（不同尺度分开统计，不混同）</span>
+            </div>
+            <button type="button" className="mt-decade-link" onClick={()=>{
+              if(onOpenYears)onOpenYears()
+              else cx?.change({page:'years',trendStation:info?.spec.area??'shigu',trendYear:studyWindow.to,trendBase:studyWindow.from,
+                trendScope:'all',trendMode:'difference',trendMetric:'ndvi',trendFilter:undefined},true)
+            }}>查看 20 站历年地图 →</button>
+          </div>
+          <div className="mt-decade-cards">
+            <article>
+              <small>20 站植被绿度 NDVI（7/27 子流域）</small>
+              <b>0.541 → 0.536</b>
+              <span>十年首尾 −0.0055 · 后三年较前三年 −0.0128（同向略降）</span>
+            </article>
+            <article>
+              <small>全流域遥感 RSEI（共同覆盖 75.0%）</small>
+              <b>0.501 → 0.538 → 0.500</b>
+              <span>2015→2020 升、2020→2025 回落（十年首尾近持平 −0.0001）</span>
+            </article>
+            <article>
+              <small>气候与石鼓偏干样本（463 m 林格）</small>
+              <b>均温阶段 +0.60 ℃ · 9 格持续降绿</b>
+              <span>降水/EEI 首尾与阶段反向；石鼓 165/173 可判（5 首达线 / 4 未定）</span>
+            </article>
+          </div>
+        </section>
         <div className="mt-landing-head">
           <p className="mt-landing-prop">贴一段生态简报，30 秒查出哪句没证据</p>
           <p className="mt-landing-meta">当前样区：{landingMeta}· 本地规则 0 Token 断网即用</p>
