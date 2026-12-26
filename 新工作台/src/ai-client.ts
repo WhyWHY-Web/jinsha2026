@@ -19,7 +19,7 @@ const activeUrl=()=>{
 export const aiConfigured=!!url
 export const isAiConfigured=()=>!!activeUrl()
 export const reviewModel=model||services[1]
-export const reviewTimeoutMs=9_500
+export const reviewTimeoutMs=8_000
 export const unavailable='本地规则核查'
 
 const cachePrefix='jinsha-claim-ai-v3:'

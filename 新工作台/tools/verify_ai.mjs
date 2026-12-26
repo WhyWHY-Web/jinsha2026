@@ -231,7 +231,7 @@ assert.equal(validateAndProcessRewrite('8 格完全恢复','8 格首次达线。
 assert.equal(validateAndProcessRewrite(demoDraft,'5 格首次达线。4 格缺测未定。',demoEv).accepted,false)
 assert.equal(validateAndProcessRewrite('R16C11 首次达线后完全恢复', '5 格首次达线。', cases[2].evidence).accepted,false)
 assert.equal(validateAndProcessRewrite('4 格缺测未定', '4 格已经完全恢复。', demoEv).accepted,false)
-assert.equal(reviewTimeoutMs,9500)
+assert.equal(reviewTimeoutMs,8000)
 
 const storeMap=new Map()
 globalThis.sessionStorage={

@@ -141,6 +141,20 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,
     if(patch.cell)focus(patch.cell,patch.frame)
     open('evidence')
   }}:undefined
+  const warmedUp=useRef(false)
+  useEffect(()=>{
+    if(warmedUp.current||!cx||!batch||cx.info.runId!==patrolRun)return
+    if(typeof navigator!=='undefined'&&navigator.onLine===false)return
+    warmedUp.current=true
+    let cancelled=false
+    Promise.all([import('./ai-client.ts'),import('./claim-review.ts')]).then(([{isAiConfigured,warmupBriefExample},{checkClaims,demoDraft,sentenceEvidence}])=>{
+      if(cancelled||!isAiConfigured())return
+      const rows=checkClaims(batch,demoDraft)
+      const ev=sentenceEvidence(batch,rows)
+      void warmupBriefExample(demoDraft,ev,cx.info.runId)
+    }).catch(()=>{})
+    return ()=>{cancelled=true}
+  },[cx?.info.runId,Boolean(batch)])
   useEffect(()=>{
     if(!cx||!state||!pendingStaticAction)return
     const {text,submit}=pendingStaticAction

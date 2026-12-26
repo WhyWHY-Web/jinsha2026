@@ -20,6 +20,7 @@
 .claim-review strong,.claim-review b{color:var(--ui-accent)}
 .claim-review .claim-issue{color:var(--ui-alert)}
 .claim-head,.claim-result{display:flex;align-items:baseline;gap:8px 18px;flex-wrap:wrap;padding:14px 18px}
+.claim-head .claim-inline-retry{width:auto;min-height:30px;padding:3px 12px;font-size:.88em;border-color:var(--ui-accent-edge);color:var(--ui-accent);background:var(--ui-active)}
 .claim-result .claim-action{width:auto;flex:0 0 auto;margin-left:auto;padding:8px 16px}
 .claim-ai-reason{color:var(--ui-muted);font-size:.92em}
 .claim-grid{display:grid;grid-template-columns:1fr 1.13fr 1fr;border-block:1px solid var(--ui-line)}

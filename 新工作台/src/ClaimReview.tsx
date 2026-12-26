@@ -436,6 +436,9 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const previewRows=rows.length?rows:checkClaims(cx,draft)
   const currentAttempts=(state.attempts??[]).filter(a=>(a.draftVersion??state.version)===state.version)
   const totalRequestsLogged=runTelemetry?runTelemetry.requestCount:currentAttempts.reduce((sum,a)=>sum+(a.requestCount??1),0)
+  const totalRetries=runTelemetry?runTelemetry.retryCount:currentAttempts.reduce((sum,a)=>sum+(a.retryCount??0),0)
+  const totalElapsedMs=runTelemetry?runTelemetry.elapsedMs:currentAttempts.reduce((sum,a)=>sum+(a.elapsedMs??0),0)
+  const elapsedSec=(totalElapsedMs/1000).toFixed(1)
   const statusTokens=runTelemetry
     ?runTelemetry.statuses
     :currentAttempts.map(a=>a.httpStatus??(a.status==='收到'?200:null))
@@ -447,37 +450,30 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const hasAnyAttempt=currentAttempts.length>0||runTelemetry!==null
   const anyRejected200=currentAttempts.some(a=>a.stage==='received_rejected'||(a.httpStatus===200&&!!a.discardReason))
   const anyTimeoutFallback=currentAttempts.some(a=>a.stage==='timeout_fallback'||a.status==='回退'||(a.httpStatus!==null&&a.httpStatus!==undefined&&a.httpStatus>=400))
+  const anyTimeout=currentAttempts.some(a=>a.httpStatus===null&&a.status==='回退')
+  const anyHttpFail=currentAttempts.some(a=>a.httpStatus!==null&&a.httpStatus!==undefined&&a.httpStatus>=400)
+  const showInlineRetry=!pending&&hasAnyAttempt&&withFinding===0&&(anyTimeoutFallback||anyRejected200)&&retryable&&cloud
   const headStatus=(()=>{
-    if(pending)return `已发送未返回（请求中 · 已发 ${liveSentCount} 次请求）`
-    if(!hasAnyAttempt)return '尚未发送模型请求 · 仅本地规则核查'
+    if(pending)return `请求中 · 已发 ${liveSentCount} 次`
+    if(!hasAnyAttempt)return cloud?'尚未发送模型请求 · 点击「逐句核查」调用模型':'已关闭智能核查 · 仅本地规则'
     if(withFinding>0){
-      return runTelemetry?.cacheHit
-        ?`已发送 0 次（命中缓存 · ${statusSummary}）· 模型改写已展示 ${withFinding}/${sentences.length} 句（待人工采纳）`
-        :`已发送 ${totalRequestsLogged} 次 · 已返回（${statusSummary}）· 模型改写已展示 ${withFinding}/${sentences.length} 句（待人工采纳）`
-    }
-    if(anyRejected200&&!anyTimeoutFallback){
-      return '已收到模型返回（HTTP 200），但未采用（已保留规则，原因见技术明细）'
+      return `已改写 ${withFinding}/${sentences.length} 句${totalElapsedMs>0?` · ${elapsedSec} 秒`:''}`
     }
     if(completed>0&&!anyTimeoutFallback&&!anyRejected200){
-      return `已发送 ${totalRequestsLogged} 次 · 已返回（${statusSummary}）· 模型已核对 ${completed}/${sentences.length} 句（原句符合证据）`
+      return `已核对 ${completed}/${sentences.length} 句（符合证据）${totalElapsedMs>0?` · ${elapsedSec} 秒`:''}`
     }
-    if(anyRejected200){
-      return `已收到模型返回（HTTP 200），但未采用（已保留规则，原因见技术明细）`
+    if(anyRejected200&&!anyTimeoutFallback){
+      return '模型返回未通过校验，已保留规则'
     }
-    return `模型超时/解析失败，已保留规则（本次请求 ${totalRequestsLogged} 次 · 返回 ${statusSummary}）`
+    return `模型未返回，已保留规则（${anyTimeout?'8 秒超时':anyHttpFail?'服务暂不可用':'请求未完成'}）`
   })()
   const toggleStatus=(()=>{
-    if(!cloud)return '已关闭 · 仅用本地规则'
-    if(pending)return `已开启 · 请求中（已发 ${liveSentCount} 次）`
-    if(runTelemetry){
-      return runTelemetry.cacheHit
-        ?`已开启 · 本次请求 0 次（命中缓存 · ${statusSummary}）`
-        :`已开启 · 本次请求 ${runTelemetry.requestCount} 次 · ${statusSummary}`
-    }
-    if(currentAttempts.length){
-      return `已开启 · 本次请求 ${totalRequestsLogged} 次 · ${statusSummary}`
-    }
-    return '已开启 · 本次请求 0 次 · 待核查'
+    if(!cloud)return '已关闭 · 仅本地规则'
+    if(pending)return `请求中 · 已发 ${liveSentCount} 次`
+    if(withFinding>0)return `已开启 · 已改写 ${withFinding}/${sentences.length} 句`
+    if(completed>0&&!anyTimeoutFallback&&!anyRejected200)return `已开启 · 已核对 ${completed}/${sentences.length} 句`
+    if(hasAnyAttempt)return '已开启 · 未返回，已保留规则'
+    return '已开启 · 待核查'
   })()
   const stageLabel=(stage?:ReviewAttemptStage,status?:ReviewAttempt['status'])=>{
     if(stage==='sent_pending')return '已发送未返回'
@@ -490,6 +486,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     <div className="claim-head">
       <h3>简报核查</h3>
       <strong>{headStatus}</strong>
+      {showInlineRetry&&<button type="button" className="claim-inline-retry" onClick={()=>void run(true)} disabled={pending||dirty||revising}>重试</button>}
       <small>第 {state.version} 版 · 锁定 {state.cells.length} 格 · {cx.info.name} · {cx.info.event.start} 至 {cx.info.event.end}</small>
     </div>
     <div className="claim-grid">
@@ -528,6 +525,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
         <p role="status">{dirty?message+'，请先保存或放弃更改。':notice||meta.notice}</p>
         {((cloudAvailable&&cloud)||!!meta.calls||!!state.attempts?.length)&&<details className="claim-tech">
           <summary>核查技术明细（发送预览与调用记录）</summary>
+          {hasAnyAttempt&&<p><small>已发送 {userClickCount||(hasAnyAttempt?1:0)} 次 · 实发请求 {totalRequestsLogged} 次{totalRetries?` · 重试 ${totalRetries} 次`:''} · {statusSummary}{runTelemetry?.cacheHit?' · 命中预热缓存':''}{totalElapsedMs>0?` · ${totalElapsedMs} ms`:''}</small></p>}
           {cloudAvailable&&cloud&&<div className="claim-send">
             <p>发送前预览（仅本次脱敏原句与对应证据）：</p>
             {([...new Set(previewRows.map(r=>r.sentence))]).map(s=>{
