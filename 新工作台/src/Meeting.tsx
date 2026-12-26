@@ -151,7 +151,8 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,
       if(cancelled||!isAiConfigured())return
       const rows=checkClaims(batch,demoDraft)
       const ev=sentenceEvidence(batch,rows)
-      void warmupBriefExample(demoDraft,ev,cx.info.runId)
+      const warmupSentence=rows.length?demoDraft.slice(rows[0].start,rows.at(-1)!.end):demoDraft
+      void warmupBriefExample(warmupSentence,ev,cx.info.runId)
     }).catch(()=>{})
     return ()=>{cancelled=true}
   },[cx?.info.runId,Boolean(batch)])
@@ -425,11 +426,11 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,
         <p>正在载入林格地图与逐期绿度读数…</p>
       </section>}
       {state&&current&&batch&&cited&&<>
-        {panel==='evidence'&&<div className="mt-observations">
-          <Suspense fallback={<section className="rg-surface mt-evidence-loading" role="status"><p>正在载入林格地图与逐期绿度读数…</p></section>}>
+        <div hidden={panel!=='evidence'} className="mt-observations">
+          {panel==='evidence'&&<Suspense fallback={<section className="rg-surface mt-evidence-loading" role="status"><p>正在载入林格地图与逐期绿度读数…</p></section>}>
             <MeetingEvidence mobileMap={mobileMap} cx={current} batch={batch} ledger={state.ledger} edit={()=>open('claims')}/>
-          </Suspense>
-        </div>}
+          </Suspense>}
+        </div>
         {showClaimReview&&<div id="mt-work" hidden={panel!=='claims'}>
           <small role="status">{pending||(notice?'未同步':saving?'保存中…':'会审记录保存在当前浏览器，换设备或清缓存会丢，留档请导出 PDF')}</small>
           <Suspense fallback={<p>正在打开简报核查…</p>}>

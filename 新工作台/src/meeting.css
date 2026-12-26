@@ -1,9 +1,9 @@
 .rg-shell[data-page=meeting]:has(.meeting){grid-template-rows:minmax(0,1fr) auto}
 .rg-shell[data-page=meeting] .rg-content{padding-bottom:16px;scrollbar-gutter:auto}
 .rg-shell[data-page=meeting] .rg-foot{background:var(--ui-deep)}
-.meeting{display:flex;flex-direction:column;gap:18px;min-height:100%;overflow-wrap:anywhere}
+.meeting{display:flex;flex-direction:column;gap:12px;min-height:100%;overflow-wrap:anywhere}
 .meeting [hidden]{display:none}
-.mt-patrol{padding:13px 18px;background:var(--ui-paper);border:1px solid var(--ui-edge);border-radius:12px}
+.mt-patrol{padding:9px 16px;background:var(--ui-paper);border:1px solid var(--ui-edge);border-radius:12px}
 .mt-patrol>.mt-row{justify-content:space-between}
 .rg-shell .mt-patrol h2{font-size:1.11em}
 .mt-patrol>.mt-row p{font-size:.93em;color:var(--muted);margin-top:3px}

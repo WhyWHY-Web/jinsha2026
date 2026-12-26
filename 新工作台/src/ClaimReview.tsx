@@ -413,7 +413,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
       const result=results[groups.indexOf(row.sentence)]
       const protectedSentence=current.rows.some(p=>p.sentence===row.sentence&&p.decidedAt)
       if(protectedSentence&&curRow)return curRow
-      return result?.status==='fulfilled'?{...row,ai:result.value.ai,finding:result.value.finding}:(curRow?{...row,ai:curRow.ai,finding:curRow.finding}:row)
+      return result?.status==='fulfilled'&&(result.value.finding||result.value.issueNull)?{...row,ai:result.value.ai,finding:result.value.finding}:(curRow?{...row,ai:curRow.ai,finding:curRow.finding}:row)
     })
     const failed=results.some(r=>r.status==='rejected')
     latest.current.onChange({...current,rows:reviewed,attempts:(current.attempts??[]).map(a=>
@@ -462,8 +462,8 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const statusSummary=formatHttpStatuses(statusTokens)
   const hasAnyAttempt=currentAttempts.length>0||runTelemetry!==null
   const anyRejected200=currentAttempts.some(a=>a.stage==='received_rejected'||(a.httpStatus===200&&!!a.discardReason))
-  const anyTimeoutFallback=currentAttempts.some(a=>a.stage==='timeout_fallback'||a.status==='回退'||(a.httpStatus!==null&&a.httpStatus!==undefined&&a.httpStatus>=400))
-  const anyTimeout=currentAttempts.some(a=>a.httpStatus===null&&a.status==='回退')
+  const anyTimeoutFallback=currentAttempts.some(a=>a.stage==='timeout_fallback'||(!a.stage&&a.status==='回退')||(a.httpStatus!==null&&a.httpStatus!==undefined&&a.httpStatus!==200&&a.httpStatus>=400))
+  const anyTimeout=currentAttempts.some(a=>a.stage==='timeout_fallback'&&(a.httpStatus===null||a.httpStatus===504))
   const anyHttpFail=currentAttempts.some(a=>a.httpStatus!==null&&a.httpStatus!==undefined&&a.httpStatus>=400)
   const showInlineRetry=!pending&&hasAnyAttempt&&withFinding===0&&(anyTimeoutFallback||anyRejected200)&&retryable&&cloud
   const headStatus=(()=>{
@@ -485,6 +485,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     if(pending)return `请求中 · 已发 ${liveSentCount} 次`
     if(withFinding>0)return `已开启 · 已改写 ${withFinding}/${sentences.length} 句`
     if(completed>0&&!anyTimeoutFallback&&!anyRejected200)return `已开启 · 已核对 ${completed}/${sentences.length} 句`
+    if(anyRejected200&&!anyTimeoutFallback)return '已开启 · 未通过校验，已保留规则'
     if(hasAnyAttempt)return '已开启 · 未返回，已保留规则'
     return '已开启 · 待核查'
   })()

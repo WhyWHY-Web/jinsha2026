@@ -270,24 +270,31 @@ async function verifyR1AndR2Browser(browserInstance, origin, report) {
   page.on('pageerror', (err) => errors.push(err.stack ?? err.message))
 
   try {
-    // R2: 0 AI requests on initial mount
+    // 00: Decade summary strip visible on landing without scrolling
     await page.goto(new URL('?online=1&model=1', origin).href, { waitUntil: 'domcontentloaded' })
     await page.locator('.mt-landing').waitFor()
+    const decadeText = await page.locator('.mt-decade-strip').innerText()
+    assert.match(decadeText, /2015—2025.*这十年怎么样/, '00: decade strip title missing')
+    assert.match(decadeText, /0\.541.*0\.536/, '00: NDVI decade summary missing')
+    assert.match(decadeText, /0\.501.*0\.538.*0\.500/, '00: RSEI 3-epoch summary missing')
     await page.waitForTimeout(500)
-    assert.equal(aiRequests.length, 0, `R2: expected 0 AI requests on initial landing mount, got ${aiRequests.length}`)
+    assert.ok(aiRequests.every((r) => r.task === 'review-sentence'), '03: warmup must never fire extract-claims')
+    assert.ok(aiRequests.length <= 1, `04: warmup must send at most 1 review-sentence request, got ${aiRequests.length}`)
 
-    // Open sample 1 -> opens ClaimReview, still 0 AI requests before clicking 逐句核查
+    // Open sample 1 -> opens ClaimReview; edit to sample 2 so cache doesn't skip in-flight check
     await page.getByRole('button', { name: /示例 1/ }).click()
     await page.locator('.claim-review').waitFor()
-    await page.waitForTimeout(500)
-    assert.equal(aiRequests.length, 0, `R2: expected 0 AI requests before clicking 逐句核查, got ${aiRequests.length}`)
+    const techDefaultOpen = await page.locator('.claim-tech').getAttribute('open')
+    assert.equal(techDefaultOpen, null, '07: 核查技术明细 must be collapsed by default')
 
     const smartCheckbox = page.getByRole('checkbox', { name: /智能核查/ })
     if ((await smartCheckbox.count()) > 0 && !(await smartCheckbox.isChecked())) {
       await smartCheckbox.check()
     }
 
-    // R2 in-flight state ("已发送未返回") + R1 model rewrite display (<10s)
+    const singleDraftBox = page.locator('.claim-review textarea').first()
+    await singleDraftBox.fill('石鼓南侧九处林地中五处已经完全恢复，四处仍在退化。')
+    aiRequests = []
     aiMode = 'hold'
     let resolveStarted
     const startedPromise = new Promise((r) => {
@@ -304,68 +311,71 @@ async function verifyR1AndR2Browser(browserInstance, origin, report) {
 
     await page.getByRole('button', { name: '逐句核查', exact: true }).click()
     await startedPromise
-    await page.locator('.claim-head').getByText(/已发送未返回/).first().waitFor({ timeout: 5000 })
+    await page.locator('.claim-head').getByText(/请求中 · 已发 1 次/).first().waitFor({ timeout: 1000 })
     releaseHold()
 
     const rewriteLocator = page.locator('.claim-ai-box p').filter({ hasText: /整句改写.*5 格首次达线.*4 格缺测未定/ }).first()
     await rewriteLocator.waitFor({ timeout: 10000 })
 
-    // Verify zero duplicate clauses in UI / evidence preview
+    // 03: at most 1 POST per click (no extract-claims)
+    assert.equal(aiRequests.length, 1, `03: expected 1 POST for single click, got ${aiRequests.length}`)
+    assert.equal(aiRequests[0].task, 'review-sentence', '03: must use merged review-sentence only')
+
+    // 07: 智能版 badge only on .claim-ai-box, not on .claim-parts buttons
+    assert.equal(await page.locator('.claim-parts .claim-ai-badge').count(), 0, '07: .claim-parts must not show 智能版 badge')
+    assert.ok((await page.locator('.claim-ai-box .claim-ai-badge').count()) >= 1, '07: .claim-ai-box must show 智能版 badge')
+
+    // 04: Success state head must never show 超时 / 无响应 / 502 / HTTP
+    const headText1 = await page.locator('.claim-head').innerText()
+    assert.match(headText1, /已改写/, `04: expected 已改写 in header, got: ${headText1}`)
+    assert.doesNotMatch(headText1, /超时|无响应|502|HTTP|未发送/, `04: success header leaked failure/HTTP text: ${headText1}`)
+
+    // 06: No internal evidence keys leaked in ClaimReview UI
+    const visibleBodyBeforeTech = await page.locator('.claim-review').innerText()
+    for (const leakedKey of ['limits', 'summary', 'event/', 'prior/', 'followup/']) {
+      assert.equal(visibleBodyBeforeTech.includes(leakedKey), false, `06: leaked internal key "${leakedKey}" in ClaimReview`)
+    }
+
+    // Open 技术明细 and verify raw details + zero duplicate clauses
     const techSummary = page.locator('.claim-tech summary')
     await techSummary.click()
     const bodyText = await page.locator('.claim-review').innerText()
     assert.doesNotMatch(bodyText, /5 格首次达线[。.]\s*5 格首次达线/, 'R1: duplicated "5 格首次达线" visible in ClaimReview')
     assert.doesNotMatch(bodyText, /4 格缺测未定[。.]\s*4 格随访缺测未定/, 'R1: duplicated "4 格缺测未定" visible in ClaimReview')
     assert.doesNotMatch(bodyText, /缺测不能判为退化[。.]\s*缺测不能判为退化/, 'R1: duplicated "缺测不能判为退化" visible in ClaimReview')
+    assert.match(bodyText, /HTTP\s*200/, '04: 技术明细 must retain HTTP 200')
+    for (const leakedKey of ['limits', 'summary', 'event/', 'prior/', 'followup/']) {
+      assert.equal(bodyText.includes(leakedKey), false, `06: leaked internal key "${leakedKey}" in 技术明细`)
+    }
 
-    // R2: toggle telemetry + header request count & HTTP 200 must match intercepted requests
-    const firstRunCount = aiRequests.length
-    assert.ok(firstRunCount >= 1, 'R2: at least 1 AI request must have fired')
-    const toggleText1 = await page.locator('.claim-smart-toggle').innerText()
-    assert.match(toggleText1, new RegExp(`本次请求\\s*${firstRunCount}\\s*次`), `R2: toggle telemetry "${toggleText1}" must match ${firstRunCount} requests`)
-    assert.match(toggleText1, /HTTP\s*200/, `R2: toggle telemetry "${toggleText1}" must include HTTP 200`)
-    const headText1 = await page.locator('.claim-head').innerText()
-    assert.match(headText1, /HTTP\s*200/, `R2: header "${headText1}" must report HTTP 200`)
-    assert.doesNotMatch(headText1, /未发送/, 'R1/R2: header must never say 未发送 after requests occurred')
-
-    // R2: 502 retry + HTTP 200 discarded rewrite must record exact request count, HTTP 502/200, "已收到...未采用", and discard reason in 技术明细
+    // 03+04: 502 retry + HTTP 200 discarded rewrite must record retry separately, show 模型未通过校验，已保留规则 + 重试 button
     aiRequests = []
     reviewAttemptInRun = 0
     aiMode = 'retryThenReject'
     const draftBox = page.locator('.claim-review textarea').first()
     await draftBox.fill('石鼓南侧五处已经完全恢复。')
     await page.getByRole('button', { name: '逐句核查', exact: true }).click()
-    await page.locator('.claim-head').getByText(/未采用|保留规则/).first().waitFor({ timeout: 10000 })
+    await page.locator('.claim-head').getByText(/未通过校验，已保留规则/).first().waitFor({ timeout: 10000 })
 
-    const secondRunCount = aiRequests.length
-    assert.ok(secondRunCount >= 2, `R2: expected retry request count >= 2, got ${secondRunCount}`)
-    const toggleText2 = await page.locator('.claim-smart-toggle').innerText()
-    assert.match(toggleText2, new RegExp(`本次请求\\s*${secondRunCount}\\s*次`), `R2: toggle "${toggleText2}" must match ${secondRunCount} intercepted requests`)
-    assert.match(toggleText2, /502|200/, `R2: toggle "${toggleText2}" must report HTTP 502/200 status`)
-    const headText2 = await page.locator('.claim-head').innerText()
-    assert.match(headText2, /已收到.*未采用|HTTP 200.*未采用/, `R2: expected "已收到...未采用" in header, got: ${headText2}`)
-    assert.doesNotMatch(headText2, /未发送/, 'R2: header must not display 未发送')
+    assert.equal(aiRequests.length, 2, `03: expected 1 primary + 1 retry POST = 2, got ${aiRequests.length}`)
+    assert.ok((await page.locator('.claim-head .claim-inline-retry').count()) >= 1, '04: inline 重试 button must be visible on rejected rewrite')
 
     const techBox = page.locator('.claim-tech')
     if ((await techBox.getAttribute('open')) === null) await techBox.locator('summary').click()
     const techText2 = await techBox.innerText()
+    assert.match(techText2, /重试 1 次/, `03: 技术明细 must note retry separately, got: ${techText2}`)
     assert.match(techText2, /99|证据外|数字|校验|丢弃|未采用|保留规则/, `R2: 技术明细 must record rejection/discard reason, got: ${techText2}`)
 
-    // R1: Failure state must display "模型超时/解析失败，已保留规则" (never "未发送")
+    // 04: Failure state must display "模型未返回，已保留规则" + 重试 button
     aiRequests = []
     aiMode = 'fail502'
     await page.getByRole('button', { name: /示例 3/ }).click()
     await page.getByRole('button', { name: '逐句核查', exact: true }).click()
-    await page.locator('.claim-head').getByText(/模型超时\/解析失败，已保留规则/).first().waitFor({ timeout: 10000 })
-    const headText3 = await page.locator('.claim-head').innerText()
-    assert.doesNotMatch(headText3, /未发送/, 'R1: failure header must never say 未发送')
-    const failCount = aiRequests.length
-    const toggleText3 = await page.locator('.claim-smart-toggle').innerText()
-    assert.match(toggleText3, new RegExp(`本次请求\\s*${failCount}\\s*次`), `R2: failure toggle "${toggleText3}" must match ${failCount}`)
-    assert.match(toggleText3, /502/, `R2: failure toggle "${toggleText3}" must include 502`)
+    await page.locator('.claim-head').getByText(/模型未返回，已保留规则/).first().waitFor({ timeout: 10000 })
+    assert.ok((await page.locator('.claim-head .claim-inline-retry').count()) >= 1, '04: inline 重试 button must be visible on failure')
 
-    assert.deepEqual(errors, [], 'R1/R2 browser errors')
-    report.checks.push('R1+R2: 0 requests on mount, in-flight state, <10s rewrite display, zero duplicate clauses, 502/200 exact request accounting, discard reason in 技术明细, and failure fallback copy verified.')
+    assert.deepEqual(errors, [], '00-07 browser errors')
+    report.checks.push('00-07: decade strip, warmup, 1-POST merged call, 3-state separation, zero internal keys, collapsed tech details and retry button verified.')
   } finally {
     await context.close()
   }
@@ -508,29 +518,39 @@ async function verifyR5AndR6Browser(browserInstance, origin, report) {
   page.on('pageerror', (err) => errors.push(err.stack ?? err.message))
 
   try {
-    // R5: ?scene=methods
+    // 09: ?scene=methods — check top conclusion banner without opening any <details>
+    const llmReport = JSON.parse(await readFile(join(root, 'src', 'data', 'llm-eval-report.json'), 'utf8'))
     await page.goto(new URL('?scene=methods&online=0&model=0', origin).href, { waitUntil: 'domcontentloaded' })
-    await page.getByText('大模型核查评测').waitFor({ timeout: 15000 })
+    await page.locator('.eval-top-banner').waitFor({ timeout: 15000 })
+    const bannerText = await page.locator('.eval-top-banner').innerText()
+    assert.match(bannerText, /规则回归\s*40\s*题\s*100%/, '09: top banner missing rule regression 40/100%')
+    assert.match(bannerText, new RegExp(`大模型\\s*${llmReport.totalQuestions}\\s*题`), '09: top banner missing LLM question count')
+    assert.match(bannerText, new RegExp(`${llmReport.metrics.fieldAccuracyPct}%`), '09: top banner missing field accuracy')
+    assert.match(bannerText, new RegExp(`${llmReport.metrics.refusalRatePct}%`), '09: top banner missing refusal rate')
+    assert.match(bannerText, new RegExp(`${llmReport.metrics.fabricationRatePct}%`), '09: top banner missing fabrication rate')
+    assert.match(bannerText, /为什么低/, '09: top banner missing explanation of why accuracy is low')
+    assert.equal(await page.locator('.eval-top-banner .eval-failure-item').count(), 2, '09: top banner must show 2 real failure samples')
+
     const methodsText = await page.evaluate(() => document.body.innerText)
-    for (const token of ['字段级一致率', '50%', '73.3%', '0%']) {
+    for (const token of ['字段级一致率', `${llmReport.metrics.fieldAccuracyPct}%`, `${llmReport.metrics.refusalRatePct}%`, `${llmReport.metrics.fabricationRatePct}%`]) {
       assert.ok(methodsText.includes(token), `R5: missing "${token}" on ?scene=methods`)
     }
-    assert.match(methodsText, /15\s*\/\s*30/, 'R5: missing 15 / 30 on ?scene=methods')
-    assert.match(methodsText, /6\s*\/\s*12/, 'R5: missing 6 / 12 on ?scene=methods')
-    assert.match(methodsText, /4\.27\s*s/, 'R5: missing 4.27 s on ?scene=methods')
+    assert.match(methodsText, new RegExp(`${llmReport.counts.passedCount}\\s*/\\s*${llmReport.counts.totalQuestions}`), 'R5: missing passed/total on ?scene=methods')
+    assert.match(methodsText, new RegExp(`${(llmReport.metrics.p95LatencyMs / 1000).toFixed(2)}\\s*s`), 'R5: missing P95 s on ?scene=methods')
     const failureItems = await page.locator('.eval-failure-item').count()
     assert.ok(failureItems >= 2, `R5: expected >= 2 failure samples, got ${failureItems}`)
     assert.match(methodsText, /小模型|glm-4-flash/, 'R5: missing small-model limitation explanation')
     assert.match(methodsText, /下一步/, 'R5: missing next steps explanation')
-    assert.doesNotMatch(methodsText, /评分|答辩|实录|应用证明/, 'R6: forbidden wording found on ?scene=methods')
+    assert.doesNotMatch(methodsText, /评分|答辩|实录|应用证明|真实缺陷|3 位真人/, '08/R6: forbidden wording found on ?scene=methods')
 
-    // R6: ?scene=results
+    // 08: ?scene=results — non-real-user walkthrough record wording
     await page.goto(new URL('?scene=results&online=0&model=0', origin).href, { waitUntil: 'domcontentloaded' })
     const trialCard = page.locator('.trial-records-card')
     await trialCard.waitFor({ timeout: 15000 })
     const trialText = await trialCard.innerText()
+    assert.match(trialText, /模拟走查记录（3 条 · 非真人）· 真实用户 0 位/, '08: title must prominently state 真实用户 0 位')
     assert.match(trialText, /3\s*\/\s*3/, `R6: expected 3 / 3 filled slots in TrialRecordsPanel, got: ${trialText.slice(0, 200)}`)
-    assert.doesNotMatch(trialText, /空表结构|—（待填）|待实测填写/, 'R6: contradictory empty-slot copy still present')
+    assert.doesNotMatch(trialText, /真实缺陷|3 位真人|空表结构|—（待填）|待实测填写/, '08/R6: forbidden wording in TrialRecordsPanel')
     const rows = trialCard.locator('tbody tr')
     assert.equal(await rows.count(), 3, 'R6: expected 3 trial rows')
     for (let i = 0; i < 3; i++) {
@@ -540,32 +560,143 @@ async function verifyR5AndR6Browser(browserInstance, origin, report) {
       assert.match(rowText, /愿意|有条件愿意|不愿意/, `R6: row ${i + 1} missing willingness`)
       assert.ok(rowText.includes('“') || rowText.includes('"'), `R6: row ${i + 1} missing quote`)
     }
-    assert.match(trialText, /BUG-|已修.*Bug|真实.*修复|缺陷修复/, 'R6: expected >= 1 real bugfix record visible')
+    assert.match(trialText, /BUG-|走查发现的缺陷修复记录|缺陷修复/, '08/R6: expected bugfix record visible')
 
     const resultsBody = await page.evaluate(() => document.body.innerText)
-    assert.doesNotMatch(resultsBody, /评分|答辩|实录|应用证明/, 'R6: forbidden wording found on ?scene=results')
+    assert.doesNotMatch(resultsBody, /评分|答辩|实录|应用证明|真实缺陷|3 位真人/, '08/R6: forbidden wording found on ?scene=results')
 
     // Check rendered forbidden wording on landing & report pages too
     for (const q of ['', '?pane=repo&online=0&model=0', '?board=study&mode=recovery&pane=meeting&online=0&model=0']) {
       await page.goto(new URL(q, origin).href, { waitUntil: 'domcontentloaded' })
       await page.locator('.workbench').waitFor()
       const txt = await page.evaluate(() => document.body.innerText)
-      assert.doesNotMatch(txt, /评分|答辩|实录|应用证明/, `R6: forbidden wording found on route "${q}"`)
+      assert.doesNotMatch(txt, /评分|答辩|实录|应用证明|真实缺陷|3 位真人/, `08/R6: forbidden wording found on route "${q}"`)
     }
 
-    assert.deepEqual(errors, [], 'R5/R6 browser errors')
-    report.checks.push('R5+R6: 50% 字段级一致率 + 2 failure samples + boundary + limits/next-steps verified; 3/3 trial records + bugfix record verified; zero forbidden terms.')
+    assert.deepEqual(errors, [], '08/09/R6 browser errors')
+    report.checks.push('08+09+R6: top eval banner + 2 failure samples + non-real-user walkthrough record (真实用户 0 位) + zero forbidden terms verified.')
   } finally {
     await context.close()
   }
 
-  // Static workspace scan: zero occurrences of "应用证明" in src/ and public/
+  // Static workspace scan: zero occurrences of "应用证明", "真实缺陷", "3 位真人" in src/ and public/
   for (const sub of ['src', 'public']) {
     const files = await scanFilesRecursive(join(root, sub))
     for (const file of files) {
       if (/\.(png|webp|svg|woff2|gz|ico|tif)$/i.test(file)) continue
       const content = await readFile(file, 'utf8')
-      assert.equal(content.includes('应用证明'), false, `R6 static: forbidden term "应用证明" found in ${file}`)
+      for (const term of ['应用证明', '真实缺陷', '3 位真人']) {
+        assert.equal(content.includes(term), false, `08/R6 static: forbidden term "${term}" found in ${file}`)
+      }
+    }
+  }
+}
+
+async function verifySelfCheckAndMap3D(browserInstance, origin, report) {
+  // 1. 1440x900 first-screen check + 5 consecutive 逐句核查 clicks
+  {
+    const context = await browserInstance.newContext({
+      viewport: { width: 1440, height: 900 },
+      serviceWorkers: 'block',
+    })
+    const errors = []
+    let postCount = 0
+    await installNetworkGuards(context, origin, async (route) => {
+      postCount++
+      return route.fulfill({
+        status: 200,
+        json: {
+          model: route.request().postDataJSON()?.model || 'glm-4-flash-250414',
+          promptVersion: reviewVersion,
+          result: {
+            rewrite: '石鼓南侧 9 个林格中，5 格首次达线，4 格缺测未定；历史观测仅显示同期变化，当前试验未提供独立因果对照和现场灾损认定。',
+            reason: '原句将首次达线夸大为完全恢复，并将缺测推断为退化及单一因果归因。',
+          },
+          usage: { tokens: 180 },
+        },
+      })
+    })
+    const page = await context.newPage()
+    page.setDefaultTimeout(20000)
+    page.on('pageerror', (err) => errors.push(err.stack ?? err.message))
+    try {
+      await page.goto(new URL('?online=1&model=1', origin).href, { waitUntil: 'domcontentloaded' })
+      await page.locator('.mt-landing').waitFor()
+      await page.getByRole('button', { name: /示例 1/ }).click()
+      await page.locator('.claim-review').waitFor()
+      const checkBtn = page.getByRole('button', { name: '逐句核查', exact: true })
+      await checkBtn.click()
+      await page.locator('.claim-ai-box').first().waitFor({ timeout: 10000 })
+
+      const textareaBox = await page.locator('.claim-review textarea').first().boundingBox()
+      const btnBox = await checkBtn.boundingBox()
+      const verdictBox = await page.locator('.claim-review h4').filter({ hasText: '判定结果' }).first().boundingBox()
+      const aiBox = await page.locator('.claim-ai-box').first().boundingBox()
+      for (const [label, box] of [['textarea', textareaBox], ['逐句核查', btnBox], ['判定结果', verdictBox], ['模型改写', aiBox]]) {
+        assert.ok(box && box.y + box.height <= 900, `1440x900 overflow: ${label} bottom=${box ? Math.round(box.y + box.height) : 'null'} > 900`)
+      }
+
+      // 5 consecutive clicks on 逐句核查
+      const postsAfterFirst = postCount
+      assert.ok(postsAfterFirst <= 1, `Expected <= 1 POST after first click (incl warmup), got ${postsAfterFirst}`)
+      postCount = 0
+      for (let i = 0; i < 5; i++) {
+        await checkBtn.click()
+        await page.waitForFunction(() => !document.querySelector('.claim-review[data-pending="true"]'))
+      }
+      assert.ok(postCount <= 5, `5 consecutive clicks sent too many POSTs: ${postCount}`)
+      const headText = await page.locator('.claim-head').innerText()
+      assert.match(headText, /已改写/)
+      assert.doesNotMatch(headText, /502|超时|无响应|HTTP/)
+      assert.deepEqual(errors, [], '1440x900 layout & 5x click errors')
+      report.checks.push(`Self-check layout (1440x900): textarea/button/verdict/ai-box bottoms = [${Math.round(textareaBox.y + textareaBox.height)}, ${Math.round(btnBox.y + btnBox.height)}, ${Math.round(verdictBox.y + verdictBox.height)}, ${Math.round(aiBox.y + aiBox.height)}] <= 900; 5x clicks sent ${postCount} POSTs.`)
+    } finally {
+      await context.close()
+    }
+  }
+
+  // 2. 10x fresh incognito cold-start <= 5s
+  const coldStartMs = []
+  for (let i = 0; i < 10; i++) {
+    const context = await browserInstance.newContext({ viewport: { width: 1366, height: 840 }, serviceWorkers: 'block' })
+    await installNetworkGuards(context, origin)
+    const page = await context.newPage()
+    try {
+      const t0 = Date.now()
+      await page.goto(new URL('?online=0&model=0', origin).href, { waitUntil: 'domcontentloaded' })
+      await page.locator('.mt-decade-strip').waitFor({ state: 'visible', timeout: 5000 })
+      await page.getByRole('button', { name: /示例 1/ }).waitFor({ state: 'visible', timeout: 5000 })
+      await page.getByRole('button', { name: '逐句核查', exact: true }).waitFor({ state: 'visible', timeout: 5000 })
+      const elapsed = Date.now() - t0
+      assert.ok(elapsed <= 5000, `Cold start #${i + 1} took ${elapsed}ms > 5000ms`)
+      coldStartMs.push(elapsed)
+    } finally {
+      await context.close()
+    }
+  }
+  report.checks.push(`Self-check 10x incognito cold start <= 5000ms: max=${Math.max(...coldStartMs)}ms, min=${Math.min(...coldStartMs)}ms.`)
+
+  // 3. 3D basin model deep-link refresh check
+  {
+    const context = await browserInstance.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' })
+    const errors = []
+    await installNetworkGuards(context, origin)
+    const page = await context.newPage()
+    page.setDefaultTimeout(25000)
+    page.on('pageerror', (err) => errors.push(err.stack ?? err.message))
+    try {
+      const t0 = Date.now()
+      await page.goto(new URL('?scene=ecology&year=2025&compareYear=2015&analysis=change&pairMetric=eei&view=map&lon=98.99980&lat=29.84354&zoom=13.77&online=0', origin).href, { waitUntil: 'domcontentloaded' })
+      await page.locator('.maplibregl-canvas').waitFor({ state: 'visible', timeout: 15000 })
+      await page.locator('[data-map-view="model"][data-model-ready="true"]').waitFor({ timeout: 20000 })
+      await page.locator('[data-map-view="model"][data-render-status="ready"]').waitFor({ timeout: 20000 })
+      const readyMs = Date.now() - t0
+      const zoom = Number(await page.locator('.terrain').getAttribute('data-zoom'))
+      assert.ok(zoom >= 13, `3D deep-link zoom bounced to overview (${zoom})`)
+      assert.deepEqual(errors, [], '3D deep-link runtime errors')
+      report.checks.push(`3D basin model deep-link ready in ${readyMs}ms at z=${zoom} with 0 errors.`)
+    } finally {
+      await context.close()
     }
   }
 }
@@ -594,6 +725,7 @@ try {
   await verifyR3Browser(browser, origin, report)
   await verifyR4Browser(browser, origin, report)
   await verifyR5AndR6Browser(browser, origin, report)
+  await verifySelfCheckAndMap3D(browser, origin, report)
 
   report.passed = true
   await writeFile(join(output, 'verify-r1-r6-report.json'), JSON.stringify(report, null, 2) + '\n')
