@@ -21,7 +21,11 @@ class WorkbenchBoundary extends Component<{children:ReactNode},{failed:boolean;o
   state={failed:false,online:typeof navigator==='undefined'?true:navigator.onLine}
   static getDerivedStateFromError(){return {failed:true,online:typeof navigator==='undefined'?true:navigator.onLine}}
   private handleOnline=()=>{
-    this.setState({failed:false,online:true})
+    if(this.state.failed){
+      location.reload()
+      return
+    }
+    this.setState({online:true})
   }
   private handleOffline=()=>{
     this.setState({online:false})
@@ -41,7 +45,7 @@ class WorkbenchBoundary extends Component<{children:ReactNode},{failed:boolean;o
       <strong>{offline?'离线可用 · 部分动态模块暂未就绪':'部分模块载入中断'}</strong>
       <p>{offline?'当前处于离线状态，已缓存页面与本地规则仍可继续使用，也可恢复联网后重试。':'请检查网络。如果已提示有新版本，可以先更新工作台。'}</p>
       <div style={{display:'flex',gap:'12px',alignItems:'center',flexWrap:'wrap'}}>
-        <button type="button" onClick={()=>this.setState({failed:false,online:typeof navigator==='undefined'?true:navigator.onLine})}>重试</button>
+        <button type="button" onClick={()=>location.reload()}>重试</button>
         <a href={location.href} onClick={e=>{e.preventDefault();location.reload()}}>重新打开当前页面</a>
       </div>
     </section>

@@ -6,11 +6,11 @@ import type {Catalog,RunInfo} from '../server/recovery-types.ts'
 import {newStudy,patrolRun,type ChangeView,type StudyView} from './recovery-view.ts'
 import {defaultMeeting,evidenceFrame,firstEvidenceCell} from './recovery-entry.ts'
 import {root,useRecovery,type Context,type GridList} from './recovery-data.ts'
+import Meeting from './Meeting'
 import {Feedback,RecoveryEvidence} from './RecoveryEvidence'
 import './recovery.css'
 import type {MapConfig} from './data'
 const Years=lazy(()=>import('./YearExplorer'))
-const Meeting=lazy(()=>import('./Meeting'))
 const RecoveryReport=lazy(()=>import('./RecoveryReport'))
 const RecoveryStudies=lazy(()=>import('./RecoveryStudies'))
 const FieldReview=lazy(()=>import('./FieldReview'))
@@ -109,13 +109,12 @@ export default function RecoveryWorkspace({view,update,onAssess,onExit,onData,ma
             const targetRun=view.runId && area.choices.some(c=>c.runId===view.runId)?view.runId:area.defaultRun
             switchRun(targetRun,'meeting')
           }}/>
-      </Suspense>:meeting?<Suspense fallback={<Feedback retry={retry}/>}>
-        <Meeting key={id??patrolRun} cx={context} dataStatus={{loading:!loaded&&!error,error,onRetry:retry,reset:resetStudy}}
+      </Suspense>:meeting?<Meeting key={id??patrolRun} cx={context} dataStatus={{loading:!loaded&&!error,error,onRetry:retry,reset:resetStudy}}
           navigation={null} onUnsaved={onUnsaved}
           onOpenYears={()=>change({page:'years',trendStation:'shigu',trendYear:studyWindow.to,trendBase:studyWindow.from,
             trendScope:'all',trendMode:'difference',trendMetric:'ndvi',trendFilter:undefined},true)}
           pendingClaimDraft={pendingClaimDraft} onConsumeClaimDraft={onConsumeClaimDraft}/>
-      </Suspense>:!context?<Feedback error={error} retry={retry} reset={resetStudy}/>:<Suspense fallback={<Feedback retry={retry}/>}>
+      :!context?<Feedback error={error} retry={retry} reset={resetStudy}/>:<Suspense fallback={<Feedback retry={retry}/>}>
         {view.page==='report'?<RecoveryReport cx={context} onData={onData??(()=>{})}/>:
          view.page==='events'||view.page==='groups'||view.page==='validation'?<RecoveryStudies cx={context} annual={()=>onExit('study','test')} algorithms={()=>onData?.('algorithms')}/>:
          view.page==='reviews'?<FieldReview key={info!.runId} cx={context}/>:

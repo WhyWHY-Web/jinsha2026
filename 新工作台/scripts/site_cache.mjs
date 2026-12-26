@@ -87,7 +87,10 @@ export async function pageHints(output){
   for(const [key,item] of Object.entries(manifest))if(item.isEntry)include(manifest,common,key)
   const page=(...modules)=>{
     const files=new Set(common)
-    for(const mod of modules)include(manifest,files,'src/'+mod+'.tsx')
+    for(const mod of modules){
+      const key='src/'+mod+'.tsx'
+      if(Object.hasOwn(manifest,key)||!['RecoveryWorkspace','Meeting'].includes(mod))include(manifest,files,key)
+    }
     return [...files].filter(path=>!common.has(path))
   }
   const years=page('RecoveryWorkspace','YearExplorer')
@@ -109,7 +112,10 @@ export async function buildSiteCache(output,boot) {
   const files=new Set(['index.html',boot])
   const collect=name=>include(manifest,files,name)
   for(const [key,item] of Object.entries(manifest))if(item.isEntry)collect(key)
-  for(const page of ['RecoveryWorkspace','Meeting','YearExplorer'])collect('src/'+page+'.tsx')
+  for(const page of ['RecoveryWorkspace','Meeting','YearExplorer']){
+    const key='src/'+page+'.tsx'
+    if(Object.hasOwn(manifest,key)||page==='YearExplorer')collect(key)
+  }
   const initial=Array.from(files)
   const data=[
     'api/dashboard.json','recovery/catalog.json','derived/ecology/years/'+studyWindow.from+'.json',

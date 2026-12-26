@@ -132,7 +132,22 @@ async function startPublicSite(){
   ].join('\n')
   const name='start-'+createHash('sha256').update(start).digest('hex').slice(0,16)+'.js'
   await save(join(runtime,name),start)
-  const boot='<link rel="modulepreload" crossorigin href="'+script[1]+'">\n    <script type="module" src="./runtime/'+name+'"></script>'
+  const manifest=JSON.parse(await readFile(join(output,'.vite','manifest.json'),'utf8'))
+  const entryPreloads=[]
+  const seenPreload=new Set([script[1]])
+  const collectPreload=key=>{
+    const item=manifest[key]
+    if(!item)return
+    const href='./'+item.file
+    if(!seenPreload.has(href)&&!markup.includes(item.file)){
+      seenPreload.add(href)
+      entryPreloads.push('<link rel="modulepreload" crossorigin href="'+href+'">')
+    }
+    for(const dep of item.imports??[])collectPreload(dep)
+  }
+  for(const item of Object.values(manifest))if(item.isEntry)for(const dep of item.imports??[])collectPreload(dep)
+  const boot=['<link rel="modulepreload" crossorigin href="'+script[1]+'">',...entryPreloads,
+    '<script type="module" src="./runtime/'+name+'"></script>'].join('\n    ')
   const hints=await pageHints(output)
   // A classic script after a stylesheet waits for that stylesheet to arrive.
   // Start route requests with the entry, before the first external CSS link.

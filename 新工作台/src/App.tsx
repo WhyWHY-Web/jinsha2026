@@ -3,6 +3,7 @@ import {studyWindow,windowLabel} from '../server/study-window.ts'
 import {newStudy,meetingView,patrolRun,yearContext,type StudyView} from './recovery-view'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, BookOpen, ChartNoAxesCombined, Copy, Database, LayoutDashboard, MapPin, Search, Sparkles, X } from 'lucide-react'
+import RecoveryWorkspace from './RecoveryWorkspace'
 import type { AgentAction } from './ecology-types'
 import { ecologyMarks, useEcology } from './ecology-state'
 import type { Dashboard, RseiLayer, Scene, Station } from './data'
@@ -18,7 +19,6 @@ const TerrainMap = lazy(()=>import('./TerrainMap').then(module=>({default:module
 const EcologyPane = lazy(()=>import('./EcologyPane').then(module=>({default:module.EcologyPane})))
 const ResearchCenter = lazy(()=>import('./ResearchCenter').then(module=>({default:module.ResearchCenter})))
 const AnalysisWorkspace = lazy(()=>import('./AnalysisWorkspace').then(module=>({default:module.AnalysisWorkspace})))
-const RecoveryWorkspace = lazy(()=>import('./RecoveryWorkspace'))
 const EcologicalDashboard = lazy(()=>import('./EcologicalDashboard').then(module=>({default:module.EcologicalDashboard})))
 const AssessmentVisual = lazy(()=>import('./AssessmentVisual').then(module=>({default:module.AssessmentVisual})))
 const GlossaryModal = lazy(()=>import('./GlossaryModal').then(module=>({default:module.GlossaryModal})))
@@ -78,9 +78,21 @@ function StationInformation({ station }: { station: Station }) {
 
 const onlineMapPreference='jinsha-online-map'
 
+function TimedFallback({label}:{label:string}){
+  const [slow,setSlow]=useState(false)
+  useEffect(()=>{
+    const timer=window.setTimeout(()=>setSlow(true),8000)
+    return ()=>window.clearTimeout(timer)
+  },[])
+  return <div className="stage-message" role="status">
+    <span>{slow?label+'耗时较长，请检查网络或重新加载':label}</span>
+    {slow&&<button type="button" onClick={()=>location.reload()}>重新加载</button>}
+  </div>
+}
+
 export default function App() {
   if(new URLSearchParams(window.location.search).get('print')==='brief'){
-    return <Suspense fallback={<p className="stage-message">正在整理打印简报…</p>}><PrintBriefPage/></Suspense>
+    return <Suspense fallback={<TimedFallback label="正在整理打印简报…"/>}><PrintBriefPage/></Suspense>
   }
   return <WorkbenchApp/>
 }
@@ -476,7 +488,7 @@ function WorkbenchApp() {
     try {await navigator.clipboard.writeText(share.href);setExportMessage('链接已复制')}
     catch {setExportMessage('请从地址栏复制链接')}
   }
-  const mapCanvas=data && <Suspense fallback={<p className="stage-message" role="status">正在加载地图</p>}><TerrainMap config={data.map} stations={data.stations} selected={selected} scene={scene} relief={relief} rivers={rivers}
+  const mapCanvas=data && <Suspense fallback={<TimedFallback label="正在加载地图"/>}><TerrainMap config={data.map} stations={data.stations} selected={selected} scene={scene} relief={relief} rivers={rivers}
     border={border} expanded={expanded} entire={entire} onSelect={focusStation}
     marks={marks} stationIds={stationIds} basinId={regionalId} onBasin={eco ? selectBasin : undefined} focusTick={focusTick}
     rsei={ecologicalLayer?.data ?? undefined}
@@ -588,8 +600,7 @@ function WorkbenchApp() {
     </nav>}
 
     <div className="stage">
-      {recoveryOpen && <Suspense fallback={<p className="stage-message" role="status">正在载入森林恢复研究台…</p>}>
-        <RecoveryWorkspace view={boardView.recovery!} map={data?.map} update={next=>setBoardView(v=>({...v,recovery:next}))}
+      {recoveryOpen && <RecoveryWorkspace view={boardView.recovery!} map={data?.map} update={next=>setBoardView(v=>({...v,recovery:next}))}
           onAssess={()=>assessFromDashboard(selectedId,year)}
           onData={openData}
           canLeaveMeeting={canLeaveMeeting} onUnsaved={setUnsavedMeeting}
@@ -600,15 +611,14 @@ function WorkbenchApp() {
             window.history.pushState(null,'')
             if(yearsOpen){ecology.setScope('basin');ecology.setBbox('');ecology.setStationIds('');ecology.setRegion('')}
             setBoardView({...boardView,view,...(study?{study}:{}),recovery:undefined})
-          }}/>
-      </Suspense>}
-      {dashboard && data && !recoveryOpen && <Suspense fallback={<p className="stage-message" role="status">正在加载态势图表大屏</p>}><EcologicalDashboard data={data} live={live} year={year} onYear={selectYear} onStationCount={()=>{}} selected={selected} onSelect={setSelected}
+          }}/>}
+      {dashboard && data && !recoveryOpen && <Suspense fallback={<TimedFallback label="正在加载态势图表大屏"/>}><EcologicalDashboard data={data} live={live} year={year} onYear={selectYear} onStationCount={()=>{}} selected={selected} onSelect={setSelected}
         board={boardView} onBoard={setBoardView} dataVersion={dataRetry}
         scope={ecology.scope} onScope={ecology.setScope} compareYear={ecology.compareYear} onCompareYear={ecology.setCompareYear} bbox={ecology.bbox}
         stationIds={ecology.stationIds} regionId={ecology.region} expectedRun={expectedRun} onRun={setExpectedRun}
         onAssess={assessFromDashboard}
         onManage={()=>changeScene('methods')}/></Suspense>}
-      {eco && <Suspense fallback={<p className="stage-message">正在加载生态评估工作区</p>}><AnalysisWorkspace compact={compact} tasks={ecologicalTasks}
+      {eco && <Suspense fallback={<TimedFallback label="正在加载生态评估工作区"/>}><AnalysisWorkspace compact={compact} tasks={ecologicalTasks}
         context={<>
           {returnToDashboard && <button type="button" onClick={()=>window.history.back()}>返回上级视图</button>}
           <label>范围<select aria-label="工作区分析范围" value={ecology.activeScope==='bbox'?'basin':ecology.activeScope} onChange={event=>{const value=event.target.value;ecology.setScope(value);if(value.startsWith('station:'))focusById(value.slice(8));else setSelected(null)}}>

@@ -3,12 +3,11 @@ import {BookOpen,Download,FilePenLine,Layers,X} from 'lucide-react'
 import {eventText,type Context,type JobError} from './recovery-data.ts'
 import {meetingView,patrolRun} from './recovery-view.ts'
 import {studyWindow,windowLabel} from '../server/study-window.ts'
-import {download,exportCells} from './RecoveryTable'
-import MeetingEvidence from './MeetingEvidence'
 import {outcomeText} from '../server/brief-facts.ts'
 import {canReplace,readBatch,scoped,startMeeting,storeBatch,type MeetingState} from './meeting-storage.ts'
 import {GlossaryModal} from './GlossaryModal'
 import './meeting.css'
+const MeetingEvidence=lazy(()=>import('./MeetingEvidence'))
 const ClaimReview=lazy(()=>import('./ClaimReview')) as unknown as ComponentType<
   ComponentProps<typeof import('./ClaimReview')['default']> & {onExportPdf?:()=>void;pdfPending?:boolean}
 >
@@ -235,7 +234,9 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,
   }
   function exportRows(scope:Context,label:string){
     if(!info)return
-    download(label+'-'+scope.visible.length+'格-'+info.runId.slice(0,10)+'.csv',exportCells(scope),'text/csv')
+    void import('./RecoveryTable').then(({download,exportCells})=>{
+      download(label+'-'+scope.visible.length+'格-'+info.runId.slice(0,10)+'.csv',exportCells(scope),'text/csv')
+    })
   }
   const stageNav=<nav className="mt-stages" aria-label="会审环节">
     <select id="mt-stage-select" aria-label="切换会审环节" value={panel} onChange={e=>selectStage(e.target.value as Stage)}>
@@ -409,9 +410,11 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,
         <p>正在载入林格地图与逐期绿度读数…</p>
       </section>}
       {state&&current&&batch&&cited&&<>
-        <div hidden={panel!=='evidence'} className="mt-observations">
-          <MeetingEvidence mobileMap={mobileMap} cx={current} batch={batch} ledger={state.ledger} edit={()=>open('claims')}/>
-        </div>
+        {panel==='evidence'&&<div className="mt-observations">
+          <Suspense fallback={<section className="rg-surface mt-evidence-loading" role="status"><p>正在载入林格地图与逐期绿度读数…</p></section>}>
+            <MeetingEvidence mobileMap={mobileMap} cx={current} batch={batch} ledger={state.ledger} edit={()=>open('claims')}/>
+          </Suspense>
+        </div>}
         {showClaimReview&&<div id="mt-work" hidden={panel!=='claims'}>
           <small role="status">{pending||(notice?'未同步':saving?'保存中…':'会审记录保存在当前浏览器，换设备或清缓存会丢，留档请导出 PDF')}</small>
           <Suspense fallback={<p>正在打开简报核查…</p>}>
