@@ -16,6 +16,19 @@ export type ClaimReviewProps={cx:Context;state:ClaimState;onChange:(state:ClaimS
   pendingDraft?:{id:number;text:string}|null;onConsumeDraft?:()=>void
   onExportPdf?:()=>void;pdfPending?:boolean}
 
+function formatEvidenceLabel(id:string){
+  if(id==='limits')return '边界说明'
+  if(id==='summary')return '批次摘要'
+  if(id==='criteria')return '判定标准'
+  if(id==='checked/original')return '原句核验'
+  if(id.startsWith('event/'))return '事件期记录（'+id.slice(6)+'）'
+  if(id.startsWith('followup/'))return '随访记录（'+id.slice(9)+'）'
+  if(id.startsWith('prior/'))return '事件前记录（'+id.slice(6)+'）'
+  const parts=id.split('/')
+  if(parts.length>=4&&/^R\d+C\d+$/i.test(parts[1]))return `逐期观测（${parts[1]} · ${parts[2]}）`
+  return '研究记录'
+}
+
 function SuggestionDiff({original,suggested}:{original:string;suggested:string}){
   const before=Array.from(original),after=Array.from(suggested)
   let start=0,end=0
@@ -61,13 +74,13 @@ function EvidenceList({cx,row,revised=false}:{cx:Context;row:ClaimRow;revised?:b
           </button>
         })}
       </div>
-      {focus&&<small>证据编号 {focus}</small>}
+      {focus&&<small>证据编号 {formatEvidenceLabel(focus)}</small>}
     </>}
     {row.external?.map(e=><div key={e.id} className="claim-counter">
       <h4>早于事件的影像反证</h4><p>{e.text}</p>
       <p>下一步核对历史地表用途与巡护记录，再对照北部林缘和南部林冠。</p>
       <button type="button" onClick={()=>cx.change({patrol:'site'})}>查看日期影像与共同像元表</button>
-      <small>证据 {e.id} · {cx.info.spec.version}</small>
+      <small>证据 {formatEvidenceLabel(e.id)} · {cx.info.spec.version}</small>
     </div>)}
   </section>
 }
@@ -121,8 +134,8 @@ function RulingForm({cx,row,parts,sentence,reviewer,pending,save,edit,discard,ca
       {finding.reason&&<p className="claim-ai-reason">核查说明：{finding.reason}</p>}
       <p>整句改写：「{finding.rewrite}」</p>
       <SuggestionDiff original={sentence} suggested={finding.rewrite}/>
-      <details><summary>引用依据 · {(ai?.evidenceIds??finding.evidenceIds).join('、')}</summary>
-        {sentenceEvidence(cx,parts).filter(e=>(ai?.evidenceIds??finding.evidenceIds).includes(e.id)).map(e=><p key={e.id}><b>{e.id}</b> {e.text}</p>)}
+      <details><summary>引用依据 · {[...new Set((ai?.evidenceIds??finding.evidenceIds).map(formatEvidenceLabel))].join('、')}</summary>
+        {sentenceEvidence(cx,parts).filter(e=>(ai?.evidenceIds??finding.evidenceIds).includes(e.id)).map(e=><p key={e.id}><b>{formatEvidenceLabel(e.id)}</b> {e.text}</p>)}
       </details>
     </div>}
     {!finding&&pending&&!ai&&<div aria-live="polite" className="claim-ai-box claim-ai-pending">
@@ -531,7 +544,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
             {([...new Set(previewRows.map(r=>r.sentence))]).map(s=>{
               const parts=previewRows.filter(r=>r.sentence===s)
               return <div key={s}><b>第 {s} 句</b><p>{draft.slice(parts[0].start,parts.at(-1)!.end)}</p>
-                {sentenceEvidence(cx,parts).map(e=><p key={e.id}><small>{e.id}</small> {e.text}</p>)}</div>
+                {sentenceEvidence(cx,parts).map(e=><p key={e.id}><small>{formatEvidenceLabel(e.id)}</small> {e.text}</p>)}</div>
             })}
           </div>}
           {!!meta.calls&&<small>{meta.model} · {meta.calls} 次 · {meta.elapsedMs} ms · {meta.tokens??'未知'} tokens</small>}
