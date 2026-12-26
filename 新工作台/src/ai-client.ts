@@ -17,6 +17,7 @@ const activeUrl=()=>{
   return typeof override==='string'?override:''
 }
 export const aiConfigured=!!url
+export const isAiConfigured=()=>!!activeUrl()
 export const reviewModel=model||services[1]
 export const reviewTimeoutMs=9_500
 export const unavailable='本地规则核查'

@@ -1,5 +1,5 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
-import {AICallError,aiConfigured,extractClaims,reviewModel,reviewSentence,unavailable,type HttpRequestRecord,type ReviewAttemptStage} from './ai-client.ts'
+import {AICallError,extractClaims,isAiConfigured,reviewModel,reviewSentence,unavailable,type HttpRequestRecord,type ReviewAttemptStage} from './ai-client.ts'
 import {reviewVersion} from '../server/ai-evidence.ts'
 import {claimPromptVersion,structuredClaims,type StructuredClaim,type StructuredClaimType} from '../server/claim-analysis.ts'
 import {briefStatusNames as statusNames,normalizeCounts,outcomeText,periodCounts} from '../server/brief-facts.ts'
@@ -185,7 +185,9 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const [revision,reset]=useState(0)
   const [index,setIndex]=useState(0)
   const [pending,setPending]=useState(false)
-  const [cloud,setCloud]=useState(aiConfigured)
+  const cloudAvailable=isAiConfigured()
+  const [cloudPref,setCloudPref]=useState(true)
+  const cloud=cloudAvailable&&cloudPref
   const [notice,setNotice]=useState('')
   const [revising,setRevising]=useState(false)
   const [liveSentCount,setLiveSentCount]=useState(0)
@@ -251,21 +253,40 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   async function run(retry=false){
     const error=claimInputError(draft)
     if(error){setNotice(error);return}
-    if((!retry&&hasRuling)||revising)return
+    if(revising){setNotice('正在归档上一版本，请稍候再点「逐句核查」。');return}
+    if(!retry&&hasRuling){setNotice('本版已有人工裁决，请先点击「归档并另起审稿修订」后再核查。');return}
     if((state.attempts?.length??0)>176){setNotice('本版请求记录已满，请先下载交接包，再另起修订。');return}
-    setIndex(0);setNotice('')
+    setIndex(0)
     const next=retry?state:{...state,version:state.version+(rows.length?1:0),checkedAt:new Date().toISOString(),rows:checkClaims(cx,draft),meta:rulesOnly}
-    if(!retry)onChange(next)
-    if(!cloud)return
-    if(privatePattern.test(draft)||localOnly.test(draft)||piiPattern.test(draft)){setNotice(piiHint(draft)||unavailable);return}
+    if(!cloud){
+      if(!retry)onChange(next)
+      setNotice(cloudAvailable?'已按本地规则完成核查（当前未开启智能核查）。':'已按本地规则完成核查（未配置模型代理）。')
+      return
+    }
+    if(privatePattern.test(draft)||localOnly.test(draft)||piiPattern.test(draft)){
+      if(!retry)onChange(next)
+      setNotice(piiHint(draft)||'原句含敏感或隐私信息，已仅按本地规则核查。')
+      return
+    }
+    if(typeof navigator!=='undefined'&&navigator.onLine===false){
+      if(!retry)onChange(next)
+      setNotice('当前处于离线状态，已按本地规则完成核查。')
+      return
+    }
+    const groups=[...new Set(next.rows.filter(r=>!retry||!r.ai&&!next.rows.some(p=>p.sentence===r.sentence&&p.decidedAt)).map(r=>r.sentence))]
+    if(!groups.length){
+      if(!retry)onChange(next)
+      setNotice(retry?'所有未裁决句子均已完成核查，无需重试。':'未识别到可核查的句段，请检查待审原文。')
+      return
+    }
+    setNotice('')
     const controller=new AbortController()
     active.current?.abort()
     active.current=controller
     const requestGeneration=++generation.current
     setPending(true)
-    setLiveSentCount(0)
+    setLiveSentCount(groups.length)
     setRunTelemetry(null)
-    const groups=[...new Set(next.rows.filter(r=>!retry||!r.ai&&!next.rows.some(p=>p.sentence===r.sentence&&p.decidedAt)).map(r=>r.sentence))]
     const started=groups.map(sentence=>{
       const parts=next.rows.filter(p=>p.sentence===sentence)
       return {sentence,start:parts[0].start,end:parts.at(-1)!.end,at:new Date().toISOString(),elapsedMs:0,model:reviewModel,promptVersion:reviewVersion,
@@ -473,7 +494,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
         {piiHint(draft)&&<small role="alert" className="claim-issue">{piiHint(draft)}</small>}
         {hasRuling?<><small>本版已有人工意见。要修改原文，请先归档这版并另起修订。</small>
           <button type="button" onClick={()=>void revise()} disabled={revisionLocked||pending||dirty||revising}>归档并另起审稿修订</button></>:
-          <><small>每次最多 600 字。编辑原文后须重新核查。本地规则 0 Token 断网可用{aiConfigured?'；联网智能核查超时自动静默保留本地规则。':'。'}</small>
+          <><small>每次最多 600 字。编辑原文后须重新核查。本地规则 0 Token 断网可用{cloudAvailable?'；联网智能核查超时自动静默保留本地规则。':'。'}</small>
           {cx.visible.length>0&&(()=>{
             const confirmedCount=cx.visible.filter(cell=>cell.confirm!==null).length
             const unknownCount=cx.visible.filter(cell=>cell.status==='unknown').length
@@ -489,17 +510,17 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
           })()}</>}
         <div className="claim-check-bar">
           <button type="button" className="claim-action" onClick={()=>void run()} disabled={pending||dirty||hasRuling||revising}>逐句核查</button>
-          {aiConfigured&&<label className="claim-smart-toggle" data-enabled={cloud||undefined}>
-            <input type="checkbox" aria-label="智能核查（将脱敏句子和对应证据发送给智谱复核）" disabled={pending} checked={cloud} onChange={e=>setCloud(e.target.checked)}/>
+          {cloudAvailable&&<label className="claim-smart-toggle" data-enabled={cloud||undefined}>
+            <input type="checkbox" aria-label="智能核查（将脱敏句子和对应证据发送给智谱复核）" disabled={pending} checked={cloud} onChange={e=>setCloudPref(e.target.checked)}/>
             <span>智能核查</span>
             <small>{toggleStatus}</small>
           </label>}
         </div>
         {cloud&&retryable&&<button type="button" onClick={()=>void run(true)} disabled={pending||dirty||revising}>仅重试未完成且未裁决的句子</button>}
         <p role="status">{dirty?message+'，请先保存或放弃更改。':notice||meta.notice}</p>
-        {((aiConfigured&&cloud)||!!meta.calls||!!state.attempts?.length)&&<details className="claim-tech">
+        {((cloudAvailable&&cloud)||!!meta.calls||!!state.attempts?.length)&&<details className="claim-tech">
           <summary>核查技术明细（发送预览与调用记录）</summary>
-          {aiConfigured&&cloud&&<div className="claim-send">
+          {cloudAvailable&&cloud&&<div className="claim-send">
             <p>发送前预览（仅本次脱敏原句与对应证据）：</p>
             {([...new Set(previewRows.map(r=>r.sentence))]).map(s=>{
               const parts=previewRows.filter(r=>r.sentence===s)
