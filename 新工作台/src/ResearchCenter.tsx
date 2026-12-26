@@ -214,8 +214,8 @@ export function ResearchCenter({mode,error,report,onNavigate,selectedTab,onTab,d
             <b>为什么低：</b>规则回归是本地确定性校验，大模型评测是真实接口裸跑；轻量模型（{llmEvalReport.model}）在多数字拆句边界与严格引用枚举下易偏离 JSON 契约，代理校验层会直接拦截并计为未通过，从而守住 {llmEvalReport.metrics.fabricationRatePct}% 编造底线。
           </p>
           <div className="eval-top-samples" aria-label="两条代表性真实失败样例">
-            {['L01','L14'].map(id=>llmEvalReport.failureSamples.find(sample=>sample.id===id)).filter((sample):sample is NonNullable<typeof sample>=>Boolean(sample)).map(sample=><div key={sample.id} className="eval-failure-item">
-              <strong>{sample.id} · {sample.category}{sample.subType?`（${sample.subType}）`:''} · {sample.modelVerdict}</strong>
+            {llmEvalReport.failureSamples.slice(0,2).map(sample=><div key={sample.id} className="eval-failure-item">
+              <strong>{sample.id} · {sample.category}{'subType' in sample&&sample.subType?`（${sample.subType}）`:''} · {sample.modelVerdict}</strong>
               <p><b>题目：</b>{sample.prompt}</p>
               <small><b>人工 gold：</b>{sample.humanGold}{sample.failureReason?` ｜ 拦截：${sample.failureReason}`:''}</small>
             </div>)}
@@ -322,13 +322,13 @@ export function ResearchCenter({mode,error,report,onNavigate,selectedTab,onTab,d
               </table>
             </div>
             <div className="eval-failure-list" aria-label="大模型真实偏差样例">
-              <h4>代表性未通过样例与原因分析（L01、L14；共 {llmEvalReport.failureSamples.length} 条照实保留，完整明细见下表）</h4>
-              {['L01','L14'].map(id=>llmEvalReport.failureSamples.find(sample=>sample.id===id)).filter((sample):sample is NonNullable<typeof sample>=>Boolean(sample)).map(sample=><div key={sample.id} className="eval-failure-item">
-                <strong>{sample.id} · {sample.category}{sample.subType?`（${sample.subType}）`:''} · {sample.latencyMs} ms</strong>
+              <h4>代表性未通过样例与原因分析（共 {llmEvalReport.failureSamples.length} 条照实保留，完整明细见下表）</h4>
+              {llmEvalReport.failureSamples.slice(0,2).map(sample=><div key={sample.id} className="eval-failure-item">
+                <strong>{sample.id} · {sample.category}{'subType' in sample&&sample.subType?`（${sample.subType}）`:''} · {sample.latencyMs} ms</strong>
                 <p><b>题目：</b>{sample.prompt}</p>
                 <small><b>规则判定：</b>{sample.ruleVerdict} ｜ <b>模型判定：</b>{sample.modelVerdict} ｜ <b>人工 gold：</b>{sample.humanGold}</small>
                 {sample.failureReason&&<small><b>拦截返回：</b>{sample.failureReason}</small>}
-                {sample.rootCauseNote&&<small><b>原因分析：</b>{sample.rootCauseNote}</small>}
+                {'rootCauseNote' in sample&&typeof sample.rootCauseNote==='string'&&sample.rootCauseNote&&<small><b>原因分析：</b>{sample.rootCauseNote}</small>}
               </div>)}
             </div>
             <div className="research-actions">
@@ -340,7 +340,7 @@ export function ResearchCenter({mode,error,report,onNavigate,selectedTab,onTab,d
                 <thead><tr><th>编号</th><th>类别</th><th>题目</th><th>规则判定</th><th>模型判定</th><th>人工 gold</th><th>结果</th></tr></thead>
                 <tbody>{llmEvalReport.cases.map(c=><tr key={c.id}>
                   <td>{c.id}</td><td>{c.category}</td><td>{c.prompt}</td>
-                  <td>{c.ruleVerdict}</td><td>{c.modelVerdict}</td><td>{c.humanGold}</td>
+                  <td>{c.ruleVerdict}</td><td>{c.modelVerdict.startsWith('undefined')?'建议改写（{rewrite,reason}）':c.modelVerdict}</td><td>{c.humanGold}</td>
                   <td>{c.passed?'通过':'未通过'} · {c.latencyMs} ms</td>
                 </tr>)}</tbody>
               </table>

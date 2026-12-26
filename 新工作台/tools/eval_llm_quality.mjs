@@ -742,7 +742,7 @@ for (let i = 0; i < questionSpecs.length; i++) {
       modelVerdict = '支持（issue:null）'
       modelOutput = '{"issue":null}'
     } else {
-      modelVerdict = `${r.type}（${(r.evidenceIds ?? []).join(',')}）`
+      modelVerdict = r.type ? `${r.type}（${(r.evidenceIds ?? []).join(',')}）` : '建议改写（{rewrite,reason}）'
       modelOutput = String(r.rewrite ?? '')
     }
   } else {

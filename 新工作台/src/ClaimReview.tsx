@@ -560,7 +560,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
             setIndex(i)
             if(window.innerWidth<960)requestAnimationFrame(()=>document.querySelector('[aria-label="审稿证据"]')?.scrollIntoView({block:'start'}))
           }}>
-            <span className="claim-part-meta">第 {row.sentence} 句 · {row.verdict} · {row.decision}</span>
+            <span className="claim-part-meta">第 {row.sentence} 句 · 规则 {row.verdict} · {row.decision}</span>
             <span className="claim-part-text">{row.text}</span>
           </button>)}
         </div>
