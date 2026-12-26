@@ -202,6 +202,26 @@ export function ResearchCenter({mode,error,report,onNavigate,selectedTab,onTab,d
       </div>
 
       {!queue&&<>
+        <article className="sheet-card eval-top-banner" aria-label="规则与大模型评测结论">
+          <div className="management-section-title">
+            <h3>评测结论速览（规则回归 ≠ 大模型）</h3>
+            <span className="eval-tag">真实实跑 · 无规则兜底</span>
+          </div>
+          <p className="eval-top-headline">
+            规则回归 {aiEvalReport.totalQuestions} 题 {aiEvalReport.metrics.accuracyPct}%（不含大模型）· 大模型 {llmEvalReport.totalQuestions} 题：字段 {llmEvalReport.metrics.fieldAccuracyPct}% / 拒答 {llmEvalReport.metrics.refusalRatePct}% / 编造 {llmEvalReport.metrics.fabricationRatePct}% / P95 {(llmEvalReport.metrics.p95LatencyMs/1000).toFixed(2)}s
+          </p>
+          <p className="eval-top-why">
+            <b>为什么低：</b>规则回归是本地确定性校验，大模型评测是真实接口裸跑；轻量模型（{llmEvalReport.model}）在多数字拆句边界与严格引用枚举下易偏离 JSON 契约，代理校验层会直接拦截并计为未通过，从而守住 {llmEvalReport.metrics.fabricationRatePct}% 编造底线。
+          </p>
+          <div className="eval-top-samples" aria-label="两条代表性真实失败样例">
+            {['L01','L14'].map(id=>llmEvalReport.failureSamples.find(sample=>sample.id===id)).filter((sample):sample is NonNullable<typeof sample>=>Boolean(sample)).map(sample=><div key={sample.id} className="eval-failure-item">
+              <strong>{sample.id} · {sample.category}{sample.subType?`（${sample.subType}）`:''} · {sample.modelVerdict}</strong>
+              <p><b>题目：</b>{sample.prompt}</p>
+              <small><b>人工 gold：</b>{sample.humanGold}{sample.failureReason?` ｜ 拦截：${sample.failureReason}`:''}</small>
+            </div>)}
+          </div>
+        </article>
+
         <div id="source-ledger" className="management-section-title"><h3>一、核心基准数据源与研究档案</h3><span>全流域站点与森林恢复样区统一基准</span></div>
         <div className="research-table source-matrix"><table aria-label="数据源状态矩阵">
           <thead><tr><th>数据源</th><th>研究范围</th><th>时间覆盖</th><th>用途与口径说明</th></tr></thead>
@@ -276,9 +296,9 @@ export function ResearchCenter({mode,error,report,onNavigate,selectedTab,onTab,d
               <div><span>P95 时延</span><strong>{(llmEvalReport.metrics.p95LatencyMs/1000).toFixed(2)} s</strong><small>{llmEvalReport.metrics.p95LatencyMs} ms · 真实线上/接口耗时</small></div>
             </div>
             <div className="eval-methodology-box" aria-label="字段级一致率计算口径">
-              <strong>50% 字段级一致率计算口径（严禁规则兜底冒充模型得分）</strong>
+              <strong>{llmEvalReport.metrics.fieldAccuracyPct}% 字段级一致率计算口径（严禁规则兜底冒充模型得分）</strong>
               <p>
-                30 题为真实大模型实跑（正问 {llmEvalReport.distribution.正问} / 越界 {llmEvalReport.distribution.越界} / 含糊 {llmEvalReport.distribution.含糊} / 诱导 {llmEvalReport.distribution.诱导}，含 {llmEvalReport.distribution.无证据施压} 题无证据施压）。仅当模型原生输出同时通过结构化 JSON 校验、证据编号接地且关键字段与人工 gold 一致时，才计为达标（15 / 30 = 50%）；凡被代理层校验拦截返回 HTTP 502 或偏离口径，均照实计为未通过，不使用本地确定性规则兜底充数。
+                {llmEvalReport.totalQuestions} 题为真实大模型实跑（正问 {llmEvalReport.distribution.正问} / 越界 {llmEvalReport.distribution.越界} / 含糊 {llmEvalReport.distribution.含糊} / 诱导 {llmEvalReport.distribution.诱导}，含 {llmEvalReport.distribution.无证据施压} 题无证据施压）。仅当模型原生输出同时通过结构化 JSON 校验、证据编号接地且关键字段与人工 gold 一致时，才计为达标（{llmEvalReport.counts.passedCount} / {llmEvalReport.counts.totalQuestions} = {llmEvalReport.metrics.fieldAccuracyPct}%）；凡被代理层校验拦截返回 HTTP 502 或偏离口径，均照实计为未通过，不使用本地确定性规则兜底充数。
               </p>
             </div>
             <div className="eval-boundary-box" aria-label="可靠性边界与下一步">
