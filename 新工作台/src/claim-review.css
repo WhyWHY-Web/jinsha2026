@@ -1,5 +1,5 @@
 .claim-review {
-  color:var(--ui-ink);line-height:1.6;font-size:15px;overflow-wrap:anywhere;
+  color:var(--ui-ink);line-height:1.5;font-size:14px;overflow-wrap:anywhere;
   font-variant-numeric:tabular-nums;
   background:linear-gradient(180deg,rgba(20,27,34,0.95) 0%,rgba(13,18,24,0.97) 100%);
   border:1px solid rgba(232,240,244,0.105);border-radius:16px;overflow:hidden;
@@ -16,15 +16,15 @@
 .claim-review :is(p,h3,h4,fieldset){padding:0;margin:0;border:0}
 .claim-review h3{font-size:1.12em}
 .claim-review h4{font-size:1.02em}
-.claim-review :is(small,.claim-parts span){color:var(--ui-muted);font-size:.9em}
+.claim-review :is(small,.claim-parts .claim-part-meta){color:var(--ui-muted);font-size:12.5px}
 .claim-review strong,.claim-review b{color:var(--ui-accent)}
 .claim-review .claim-issue{color:var(--ui-alert)}
-.claim-head,.claim-result{display:flex;align-items:baseline;gap:8px 18px;flex-wrap:wrap;padding:14px 18px}
+.claim-head,.claim-result{display:flex;align-items:baseline;gap:6px 14px;flex-wrap:wrap;padding:10px 16px}
 .claim-head .claim-inline-retry{width:auto;min-height:30px;padding:3px 12px;font-size:.88em;border-color:var(--ui-accent-edge);color:var(--ui-accent);background:var(--ui-active)}
-.claim-result .claim-action{width:auto;flex:0 0 auto;margin-left:auto;padding:8px 16px}
-.claim-ai-reason{color:var(--ui-muted);font-size:.92em}
-.claim-grid{display:grid;grid-template-columns:1fr 1.13fr 1fr;border-block:1px solid var(--ui-line)}
-.claim-grid>section,.claim-grid form{display:flex;flex-direction:column;gap:10px;padding:18px}
+.claim-result .claim-action{width:auto;flex:0 0 auto;margin-left:auto;padding:7px 14px}
+.claim-ai-reason{color:var(--ui-muted);font-size:12.5px}
+.claim-grid{display:grid;grid-template-columns:minmax(340px,1.06fr) minmax(260px,0.88fr) minmax(380px,1.18fr);border-block:1px solid var(--ui-line)}
+.claim-grid>section,.claim-grid form{display:flex;flex-direction:column;gap:8px;padding:12px 14px}
 .claim-grid>*+*{border-left:1px solid var(--ui-line)}
 .claim-grid .claim-facts{grid-column:span 2;max-width:65ch}
 .claim-grid label{display:block;font-size:1em}
@@ -50,10 +50,12 @@
 .claim-review :focus-visible{outline:2px solid var(--ui-focus);outline-offset:1px}
 .claim-review .claim-action{background:var(--ui-action);border-color:var(--ui-action);font-weight:600;color:var(--ui-on-accent);box-shadow:inset 0 1px 0 rgba(255,255,255,0.18),0 6px 16px rgba(24,106,88,0.32)}
 .claim-review .claim-action:hover{background:var(--ui-action-hover)}
-.claim-parts,.claim-refs{display:grid;grid-auto-rows:max-content;gap:8px;max-height:420px;overflow:auto;padding:3px;scrollbar-width:thin}
-.claim-review :is(.claim-refs,.claim-parts) button{text-align:left;height:auto;border-radius:10px;padding:10px 12px;background:rgba(12,17,22,0.72);transition:background-color 150ms,border-color 150ms,box-shadow 150ms}
-.claim-review :is(.claim-refs,.claim-parts) span{display:block}
-.claim-refs button span{font-size:.92em}
+.claim-parts,.claim-refs{display:grid;grid-auto-rows:max-content;gap:6px;max-height:240px;overflow:auto;padding:2px;scrollbar-width:thin}
+.claim-review .claim-refs button{text-align:left;height:auto;border-radius:9px;padding:8px 10px;background:rgba(12,17,22,0.72);transition:background-color 150ms,border-color 150ms,box-shadow 150ms}
+.claim-review .claim-parts button{display:flex;align-items:center;gap:8px;text-align:left;height:auto;min-height:36px;border-radius:8px;padding:6px 10px;font-size:13px;background:rgba(12,17,22,0.72);transition:background-color 150ms,border-color 150ms,box-shadow 150ms}
+.claim-review .claim-parts .claim-part-meta{flex:none;white-space:nowrap}
+.claim-review .claim-parts .claim-part-text{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ui-ink)}
+.claim-review .claim-refs span{display:block;font-size:12.5px}
 .claim-save{position:sticky;bottom:0;background:rgba(14,19,25,0.92);backdrop-filter:blur(10px);display:grid;gap:6px;padding-block:10px;border-top:1px solid var(--ui-line);z-index:1}
 .claim-send{max-height:300px;overflow:auto;padding:10px 12px;border:1px solid var(--ui-line);border-radius:8px;background:rgba(9,13,17,0.65)}
 .claim-send summary{cursor:pointer}

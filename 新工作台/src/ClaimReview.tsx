@@ -505,7 +505,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     <div className="claim-grid">
       <section>
         <label>待审原文 {draft===demoDraft&&<small>· 模拟初稿，含待核实表述</small>}
-          <textarea rows={5} maxLength={600} value={draft} readOnly={hasRuling} disabled={dirty||revising} placeholder="粘贴一段脱敏初稿"
+          <textarea rows={3} maxLength={600} value={draft} readOnly={hasRuling} disabled={dirty||revising} placeholder="粘贴一段脱敏初稿"
             onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!pending&&!dirty&&!hasRuling&&!revising){e.preventDefault();void run()}}}
             onChange={e=>edit(e.target.value)}/>
         </label>
@@ -560,8 +560,8 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
             setIndex(i)
             if(window.innerWidth<960)requestAnimationFrame(()=>document.querySelector('[aria-label="审稿证据"]')?.scrollIntoView({block:'start'}))
           }}>
-            <span>第 {row.sentence} 句 · 规则 {row.verdict} · {row.decision}</span>{row.text}
-            {row.finding&&<small className="claim-ai-badge">智能版</small>}
+            <span className="claim-part-meta">第 {row.sentence} 句 · {row.verdict} · {row.decision}</span>
+            <span className="claim-part-text">{row.text}</span>
           </button>)}
         </div>
       </section>

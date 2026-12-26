@@ -308,20 +308,12 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,
         {dataStatus.reset&&<button type="button" onClick={dataStatus.reset}>恢复主试验</button>}
       </div>
     </div>}
-    {!landingMode&&cx&&info&&batch&&t&&t.included>0&&<div className="mt-summary">
+    {!landingMode&&cx&&info&&batch&&t&&t.included>0&&panel!=='claims'&&<div className="mt-summary">
       <div className="mt-summary-intro">
-        <strong>{panel==='claims'?'三步核查生态简报：① 粘贴或点选示例句 → ② 点击「逐句核查」比对证据 → ③ 查看判定与改写建议':'贴一句话，对照森林小格绿度证据核查有没有说过头'}</strong>
+        <strong>贴一句话，对照森林小格绿度证据核查有没有说过头</strong>
         <p>{info.name} 持续下降批共 {t.included} 个森林小格（约 463 m），其中 {outcomeText(batch.visible)}。</p>
-        {pdfNotice&&<small className="mt-pdf-status" role="status">{pdfNotice}</small>}
       </div>
-      {panel==='claims'?<div className="mt-quick-actions">
-        {showClaimReview&&<button type="button" disabled={!canExportPdf||pdfPending}
-          title={!cx.rows.length?'正在载入事件资料…':'导出带文字层的 4–5 页会审简报 PDF'}
-          onClick={()=>void handleExportPdf()}>
-          <Download size={15}/> {pdfPending?'正在生成 PDF…':'导出 PDF'}
-        </button>}
-        <button type="button" onClick={()=>selectStage('evidence')}><Layers size={15}/> 查看林格地图</button>
-      </div>:<form className="mt-quick-check" onSubmit={e=>{
+      <form className="mt-quick-check" onSubmit={e=>{
         e.preventDefault()
         startClaimsCheck(quickDraft.trim()||'5格已经完全恢复，4格仍在退化。')
         open('claims')
@@ -332,11 +324,20 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,
           <button type="submit" className="rg-primary">立即核查</button>
           <button type="button" onClick={()=>{setQuickDraft('5格已经完全恢复，4格仍在退化。')}}>填入示例句</button>
         </div>
-      </form>}
+      </form>
     </div>}
     {!landingMode&&cx&&view&&t&&t.included>0&&<div className="mt-toolbar">
       {stageNav}
-      {panel==='claims'?<span className="mt-scope">整批 {t.included} 格 · 不受清单筛选影响</span>:
+      {panel==='claims'?<div className="mt-counts">
+        <span className="mt-scope">整批 {t.included} 格 · 不受清单筛选影响</span>
+        {pdfNotice&&<small className="mt-pdf-status" role="status">{pdfNotice}</small>}
+        {showClaimReview&&<button type="button" disabled={!canExportPdf||pdfPending}
+          title={!cx.rows.length?'正在载入事件资料…':'导出带文字层的 4–5 页会审简报 PDF'}
+          onClick={()=>void handleExportPdf()}>
+          <Download size={15}/> {pdfPending?'正在生成 PDF…':'导出 PDF'}
+        </button>}
+        <button type="button" onClick={()=>selectStage('evidence')}><Layers size={15}/> 查看林格地图</button>
+      </div>:
         <div className="mt-counts">
           <button disabled={!visible.length} onClick={()=>exportRows(cx,'当前')}><Download/>导出清单</button>
           <select aria-label="筛选持续下降的林格" value={view.filter.status??'drop'}

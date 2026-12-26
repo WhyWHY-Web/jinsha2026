@@ -178,9 +178,9 @@
 }
 /* 会审视图 */
 .rg-shell[data-page=meeting] .meeting{gap:10px}
-.rg-shell .meeting .mt-head{grid-template-columns:minmax(0,1fr) auto auto;gap:2vw;min-height:clamp(72px,9vh,116px)}
+.rg-shell .meeting .mt-head{grid-template-columns:minmax(0,1fr) auto auto;gap:2vw;min-height:clamp(58px,6.8vh,84px)}
 .rg-shell .meeting .mt-head>div{display:grid;gap:1px}
-.rg-shell .meeting .mt-head h2{font-size:clamp(28px,2.35vw,42px);letter-spacing:.025em}
+.rg-shell .meeting .mt-head h2{font-size:clamp(24px,2vw,34px);letter-spacing:.025em}
 .rg-shell .meeting .mt-head>div>select{font-size:1em;min-height:34px}
 
 .mt-head .mt-context{font-size:13px;color:var(--ui-ink-2)}
