@@ -71,7 +71,7 @@ export function SavedForest({run}:{run:SavedRecovery}){
       <span>范围：{info.name}</span> · <span>期次：{info.event.start} → {info.event.end}</span>
       {preset&&<> · <span>裁决留痕：{preset.adjudicationLabel}</span></>}
     </p>
-    {preset?.replacementSlot&&<p className="preset-replacement-note">初始第 2 条占位 · 完成 3 位真人试用并保存新分析后，可点下方「移除本地副本」删除本占位并替换为新归档。</p>}
+    {preset?.replacementSlot&&<p className="preset-replacement-note">初始第 2 条占位 · 当前真实用户 0 位（下方为模拟走查记录），完成后续真人试用并保存新分析后，可点下方「移除本地副本」删除本占位并替换为新归档。</p>}
     <p>{filterLabel(view.filter)} · {totals.rain} 个雨量格 · {totals.soils} 个土点</p>
     <div className="saved-key-metrics">{([['纳入',totals.included],['可判',totals.judged],['持续下降',totals.declined],['确认回升',totals.confirmed]] as const)
       .map(([k,n])=><div key={k}><span>{k}</span><strong>{n} 格</strong></div>)}</div>

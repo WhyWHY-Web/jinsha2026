@@ -136,17 +136,17 @@ export function TrialRecordsPanel() {
       const normalized = normalizeSlots(list)
       setSlots(normalized)
       saveSlots(normalized)
-      setMessage('已导入 3 位用户模拟试用反馈记录表（空缺字段已由默认记录补齐）。')
+      setMessage('已导入模拟走查记录（3 条 · 非真人，空缺字段已由默认记录补齐）。')
     } catch (err) {
       setMessage(err instanceof Error ? err.message : '导入未成功，请检查 JSON 格式')
     }
   }
 
   return (
-    <article className="sheet-card trial-records-card" aria-label="3 人模拟试用反馈记录表">
+    <article className="sheet-card trial-records-card" aria-label="模拟走查记录（非真人）">
       <div className="management-section-title">
-        <h3><ClipboardList size={18}/> 3 位用户模拟试用反馈记录表（{filledCount}/3 已预填，含真实缺陷修复关联）</h3>
-        <span>已填 {filledCount} / 3 个角色席位</span>
+        <h3><ClipboardList size={18}/> 模拟走查记录（3 条 · 非真人）· 真实用户 0 位</h3>
+        <span>真实用户 0 位 · 已填 {filledCount} / 3</span>
       </div>
       <p className="eco-note">
         统一测试任务：<strong>{TASK_LABEL}</strong>。{trialRecordsData.simulationNotice}
@@ -156,7 +156,7 @@ export function TrialRecordsPanel() {
       </p>
 
       <div className="research-table">
-        <table aria-label="3 人模拟试用反馈记录表">
+        <table aria-label="模拟走查记录表">
           <thead>
             <tr>
               <th>试用角色席位</th>
@@ -273,9 +273,9 @@ export function TrialRecordsPanel() {
         )
       })()}
 
-      <section className="trial-bugfix-box" aria-label="已修真实 Bug 修复记录">
+      <section className="trial-bugfix-box" aria-label="走查发现的缺陷修复记录">
         <div className="management-section-title">
-          <h4><Bug size={16}/> 已修真实 Bug 修复记录（共 {BUGFIX_RECORDS.length} 条 · 关联本次 R1–R5 改进）</h4>
+          <h4><Bug size={16}/> 走查发现的缺陷修复记录（共 {BUGFIX_RECORDS.length} 条 · 关联本次 R1–R5 改进）</h4>
           <span>代码级修复与回归验证闭环</span>
         </div>
         <div className="trial-bugfix-list">
@@ -303,7 +303,7 @@ export function TrialRecordsPanel() {
           type="button"
           onClick={() =>
             downloadText(
-              '金沙江-3人模拟试用反馈与缺陷修复记录.json',
+              '金沙江-模拟走查记录与缺陷修复清单.json',
               JSON.stringify(
                 {
                   generatedAt: new Date().toISOString(),
