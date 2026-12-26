@@ -125,12 +125,24 @@ try{
     const {task,model,...data}=input
     assert.deepEqual(JSON.parse(sent.body.messages[1].content),data)
     assert.equal(sent.body.temperature,0.1)
-    assert.equal(sent.body.max_tokens,input.task==='review-sentence'?350:600)
+    assert.equal(sent.body.max_tokens,input.task==='review-sentence'?500:600)
     if(input.task==='review-sentence'){
       assert.match(sent.body.messages[0].content,/只改写给定的待审原句.*严禁跨句拼接.*\{"rewrite":"\.\.\.","reason":"\.\.\."\}/)
     }
     assert.deepEqual(await response.json(),{model,promptVersion:input.sentence?reviewVersion:answerVersion,result:output})
   }
+  const mergedRewrite={rewrite:'9 格持续降绿，其中 5 格首次达线，4 格缺测未定。',reason:'原文夸大恢复，已按证据改写。',
+    claims:[{quote:'五处已经完全恢复',scope:'declined_batch',cells:[],count:5,claim:'complete_recovery',negated:false,period:null}]}
+  globalThis.fetch=async()=>Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(mergedRewrite)}}]})
+  const mergedRes=await invoke(cases[0])
+  assert.equal(mergedRes.status,200)
+  assert.deepEqual((await mergedRes.json()).result,mergedRewrite)
+  // If optional claims inside review-sentence are malformed, worker strips claims and keeps valid rewrite
+  const dirtyClaimsRewrite={rewrite:simpleRewrite.rewrite,reason:simpleRewrite.reason,claims:[{quote:'不在原文的引用',scope:'declined_batch',cells:[],count:5,claim:'first_reach',negated:false,period:null}]}
+  globalThis.fetch=async()=>Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(dirtyClaimsRewrite)}}]})
+  const strippedRes=await invoke(cases[0])
+  assert.equal(strippedRes.status,200)
+  assert.deepEqual((await strippedRes.json()).result,simpleRewrite)
   // Test primary {rewrite, reason} and invalid {rewrite, reason} rejection through worker
   globalThis.fetch=async()=>Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(simpleRewrite)}}]})
   const rwRes=await invoke(cases[0])
@@ -249,18 +261,19 @@ try{
         return new Response(null,{status:502})
       }
       const res=req.sentence===demoDraft
-        ?{rewrite:'5 格首次达线，4 格随访缺测未定；历史观测仅显示同期变化。',reason:'已按证据改写为首次达线、缺测未定与同期变化边界。'}
+        ?{rewrite:'5 格首次达线，4 格随访缺测未定；历史观测仅显示同期变化。',reason:'已按证据改写为首次达线、缺测未定与同期变化边界。',
+          claims:[{quote:'五处已经完全恢复',scope:'declined_batch',cells:[],count:5,claim:'complete_recovery',negated:false,period:null}]}
         :{type:'越权结论',evidenceIds:['summary'],rewrite:'5 格首次达线。4 格随访缺测未定。',confidence:0.9}
       return Response.json({model:req.model,promptVersion:reviewVersion,result:res,usage:{tokens:222}})
     }
     throw new Error('unexpected task '+req.task)
   }
   await warmupBriefExample(demoDraft,demoEv,info.runId)
-  assert.equal(networkCalls,3,'预热应包含 1 次 extract + 1 次 502 后单次重试 review')
+  assert.equal(networkCalls,2,'预热应仅发起 1 次合并 review + 1 次 502 后单次重试（不再单独发起 extract）')
   // Repeat checks of same text must trigger 0 network requests
   const extCached=await extractClaims(demoDraft,new AbortController().signal,info.runId)
   const revCached=await reviewSentence(demoDraft,demoEv,new AbortController().signal,info.runId)
-  assert.equal(networkCalls,3,'同文重复核查必须 0 次网络请求')
+  assert.equal(networkCalls,2,'同文重复核查必须 0 次网络请求')
   assert.equal(revCached.httpRequests.length,0)
   assert.equal(revCached.httpStatus,200)
   assert.equal(revCached.stage,'received_adopted')
@@ -275,13 +288,13 @@ try{
   assert.equal(badRev.stage,'received_rejected')
   assert.match(badRev.discardReason,/跨句|断句/)
   assert.equal(badRev.httpRequests.length,1)
-  assert.equal(networkCalls,4)
+  assert.equal(networkCalls,3)
   // Second check on discarded sentence also hits cache (0 network requests) and keeps discardReason
   const badRev2=await reviewSentence(badLenSentence,cases[0].evidence,new AbortController().signal,info.runId)
   assert.equal(badRev2.finding,undefined)
   assert.equal(badRev2.httpRequests.length,0)
   assert.match(badRev2.discardReason,/跨句|断句/)
-  assert.equal(networkCalls,4)
+  assert.equal(networkCalls,3)
 }finally{
   globalThis.fetch=origFetch
   delete globalThis.__JINSHA_TEST_AI_URL__

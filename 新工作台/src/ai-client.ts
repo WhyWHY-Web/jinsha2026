@@ -30,6 +30,7 @@ export type HttpRequestRecord={
   httpStatus:number|null
   ok:boolean
   elapsedMs:number
+  isRetry?:boolean
   error?:string
 }
 export type ReviewAttemptStage='sent_pending'|'timeout_fallback'|'received_rejected'|'received_adopted'
@@ -60,6 +61,7 @@ type ClaimCacheEntry={
 
 export type ReviewSentenceResult={
   finding:Finding|undefined
+  extracted?:StructuredClaim[]
   tokens:number|null
   ai:{model:string;promptVersion:string;evidenceIds:string[];accepted:boolean}
   httpStatus:number|null
@@ -67,6 +69,8 @@ export type ReviewSentenceResult={
   stage:ReviewAttemptStage
   issueNull?:boolean
   httpRequests:HttpRequestRecord[]
+  retryCount:number
+  elapsedMs:number
   fromCache:boolean
 }
 
@@ -140,29 +144,30 @@ async function generate(input:AIRequest,signal:AbortSignal,onRequest?:(rec:HttpR
   const deadlineMs=input.task==='assistant-answer'?timeoutMs:reviewTimeoutMs
   const stop=AbortSignal.any([signal,AbortSignal.timeout(deadlineMs)])
   const httpRequests:HttpRequestRecord[]=[]
-  const sendOnce=async():Promise<Response>=>{
+  const sendOnce=async(isRetry=false):Promise<Response>=>{
     const start=performance.now()
     try{
       const resp=await fetch(endpointUrl,{method:'POST',body:JSON.stringify(input),signal:stop,
         headers:{'Content-Type':'application/json'},credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'})
       const rec:HttpRequestRecord={task:input.task,httpStatus:resp.status,ok:resp.ok,elapsedMs:Math.round(performance.now()-start),
-        ...(resp.ok?{}:{error:'HTTP '+resp.status})}
+        ...(isRetry?{isRetry:true}:{}),...(resp.ok?{}:{error:'HTTP '+resp.status})}
       httpRequests.push(rec)
       onRequest?.(rec)
       return resp
     }catch(error){
       const msg=error instanceof Error?(/Timeout|Abort/.test(error.name)?'请求超时或已取消':error.message||error.name):'网络请求失败'
-      const rec:HttpRequestRecord={task:input.task,httpStatus:null,ok:false,elapsedMs:Math.round(performance.now()-start),error:msg}
+      const rec:HttpRequestRecord={task:input.task,httpStatus:null,ok:false,elapsedMs:Math.round(performance.now()-start),
+        ...(isRetry?{isRetry:true}:{}),error:msg}
       httpRequests.push(rec)
       onRequest?.(rec)
       throw new AICallError(msg,null,httpRequests)
     }
   }
-  let response=await sendOnce()
+  let response=await sendOnce(false)
   if(response.status===502&&input.task!=='assistant-answer'){
     await response.body?.cancel().catch(()=>{})
     await waitWithAbort(retryBackoffMs,stop)
-    response=await sendOnce()
+    response=await sendOnce(true)
   }
   if(!response.ok)throw new AICallError('HTTP '+response.status,response.status,httpRequests)
   let data:unknown
@@ -253,6 +258,7 @@ export async function reviewSentence(
   if(cached?.hasReview){
     return {
       finding:cached.finding,
+      extracted:cached.extracted,
       tokens:cached.tokens,
       ai:{model:cached.model||reviewModel,promptVersion:reviewVersion,evidenceIds:cached.finding?.evidenceIds??[],accepted:false},
       httpStatus:cached.httpStatus??200,
@@ -260,12 +266,15 @@ export async function reviewSentence(
       stage:cached.stage??(cached.finding||cached.issueNull?'received_adopted':'received_rejected'),
       issueNull:cached.issueNull,
       httpRequests:[],
+      retryCount:0,
+      elapsedMs:0,
       fromCache:true
     }
   }
   const active=inflightReviews.get(key)
   if(active)return active
   const task=(async()=>{
+    const callStart=performance.now()
     try{
       const name=reviewModel
       const {result,used,tokens,httpStatus,httpRequests}=await generate({task:'review-sentence',model:name,sentence,evidence},signal,onRequest)
@@ -274,7 +283,11 @@ export async function reviewSentence(
       let discardReason=''
       let stage:ReviewAttemptStage='received_adopted'
       let issueNull=false
-      if(exact(result,['issue'])&&result.issue===null){
+      const rawClaims=(result&&typeof result==='object'&&!Array.isArray(result)&&Object.hasOwn(result,'claims'))
+        ?validExtractedClaims((result as {claims:unknown}).claims,sentence)
+        :null
+      const extracted=rawClaims??undefined
+      if((exact(result,['issue'])||exact(result,['issue','claims'])&&!!rawClaims)&&result.issue===null){
         issueNull=true
         stage='received_adopted'
       }else if(validRewrite(result,sentence,evidence)){
@@ -299,9 +312,11 @@ export async function reviewSentence(
         discardReason='模型返回结构不符合契约，已保留规则'
         stage='received_rejected'
       }
-      writeCache(key,{finding,hasReview:true,tokens,model:used,httpStatus,discardReason,stage,issueNull})
+      writeCache(key,{finding,hasReview:true,tokens,model:used,httpStatus,discardReason,stage,issueNull,
+        ...(extracted?{extracted,extractModel:used,extractTokens:tokens}:{})})
       return {
         finding,
+        extracted,
         tokens,
         ai:{model:used,promptVersion:reviewVersion,evidenceIds:finding?.evidenceIds??[],accepted:false},
         httpStatus,
@@ -309,6 +324,8 @@ export async function reviewSentence(
         stage,
         issueNull,
         httpRequests,
+        retryCount:httpRequests.filter(r=>r.isRetry).length,
+        elapsedMs:Math.round(performance.now()-callStart),
         fromCache:false
       }
     }catch(error){
@@ -329,14 +346,11 @@ export function warmupBriefExample(sentence:string,evidence:EvidenceText[],runId
   const resolvedRunId=inferRunId(evidence,runId)
   const key=claimCacheKey(resolvedRunId,sentence)
   const cached=readCache(key)
-  if(cached?.extracted&&cached?.hasReview)return Promise.resolve()
+  if(cached?.hasReview)return Promise.resolve()
   const active=inflightWarmups.get(key)
   if(active)return active
   const controller=new AbortController()
-  const job=Promise.allSettled([
-    extractClaims(sentence,controller.signal,resolvedRunId),
-    reviewSentence(sentence,evidence,controller.signal,resolvedRunId)
-  ]).then(()=>undefined,()=>undefined).finally(()=>{inflightWarmups.delete(key)})
+  const job=reviewSentence(sentence,evidence,controller.signal,resolvedRunId).then(()=>undefined,()=>undefined).finally(()=>{inflightWarmups.delete(key)})
   inflightWarmups.set(key,job)
   return job
 }

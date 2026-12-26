@@ -39,7 +39,7 @@ export function validOutput(input:AIRequest,result:unknown){
     return exact(result,['claims'])&&!!validExtractedClaims(result.claims,input.sentence)
   }
   if(input.task==='assistant-answer')return validAnswer(result,input.evidence)
-  if(exact(result,['issue'])&&result.issue===null)return true
+  if((exact(result,['issue'])||(exact(result,['issue','claims'])&&!!validExtractedClaims(result.claims,input.sentence)))&&result.issue===null)return true
   const plain=(s:string)=>s.replace(/[\s，。！？；、,.!?;“”「」]/g,'')
   if(validRewrite(result,input.sentence,input.evidence)){
     const pr=plain(result.rewrite),ps=plain(input.sentence)

@@ -29,7 +29,7 @@ export type ClaimState={
 export type ReviewAttemptStage='sent_pending'|'timeout_fallback'|'received_rejected'|'received_adopted'
 export type ReviewAttempt={sentence:number;start:number;end:number;at:string;elapsedMs:number;model:string;promptVersion:string;
   status:'未完成'|'收到'|'回退'|'取消';error:string;tokens:number|null;costCny:number|null;draftVersion?:number;quote?:string;
-  httpStatus?:number|null;requestCount?:number;stage?:ReviewAttemptStage;discardReason?:string}
+  httpStatus?:number|null;requestCount?:number;retryCount?:number;stage?:ReviewAttemptStage;discardReason?:string}
 export const claimTypeLabels:Record<StructuredClaimType,string>={
   first_reach:'首次达线',gap:'影像缺失/未定',decline:'持续下降',scope_included:'纳入总数',scope_judged:'可判总数',
   relapse:'首达后回落',boundary_caution:'口径提醒',complete_recovery:'声称完全恢复',degrading:'声称持续恶化/未恢复',

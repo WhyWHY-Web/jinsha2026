@@ -1,4 +1,5 @@
 import {validOutput,validRequest} from '../server/ai-request.ts'
+import {validExtractedClaims} from '../server/claim-analysis.ts'
 import {answerVersion,desktopEvidenceOrigin,extractVersion,reviewVersion,services,workerTimeoutMs} from '../server/ai-evidence.ts'
 import {requestZhipu} from '../server/zhipu.ts'
 
@@ -17,7 +18,7 @@ const review=common+[
   '逐句审稿。只改写给定的待审原句（sentence），保留原句中的范围（样区、格号或整批）、触发条件与判据、缺测表述及核心限定词（如“首次达线”“缺测未定”“连续两期”“偏干”“持续降绿”）。',
   '辨别首次达线与完全恢复、缺测与退化、林格与地块、同期观测与因果归因；按事件期偏差核对变绿等方向性表述。',
   '严禁新增 evidence 中不存在的数字、格号、日期、期次或结论；严禁跨句拼接或拆出多余句子，单句输入时只在句末保留唯一一个“。”，多条短句用“；”或“，”连接。',
-  '有问题时仅输出 JSON 对象 {"rewrite":"...","reason":"..."}（rewrite 为不超过 300 字的简洁改写，不重复原句、不堆砌全部证据；reason 用一句话说明原句问题与依据）；若原句完全符合证据，仅返回 {"issue":null}。'
+  '有问题时仅输出 JSON 对象 {"rewrite":"...","reason":"..."}（可附带 "claims":[...]，rewrite 为不超过 300 字的简洁改写，不重复原句、不堆砌全部证据；reason 用一句话说明原句问题与依据）；若原句完全符合证据，返回 {"issue":null}（可附带 "claims":[...]）。claims 为原句断言拆分数组，每项含 quote（必须逐字复制原句连续子串）、scope（event_included|event_judged|declined_batch|cell|context_prefix|unknown_scope）、cells（如["R16C11"]，无则[]）、count（阿拉伯数字整数或null）、claim（first_reach|gap|decline|scope_included|scope_judged|relapse|boundary_caution|complete_recovery|degrading|causal|extent_overclaim|unit_overclaim|stable_after_reach|full_rate|other）、negated（布尔值）、period（整数期次或null）。'
 ].join('')
 const gridGuide='具体林格事件期的方向声明以对应 event/格号 记录为准。改写时保留该格号，给出事件期同季偏差与降绿事实（仅 1 句，句末一个“。”），不延伸罗列后续随访期读数。'
 const batchGuide='整批核查。对恢复、退化及数量声明，依据 summary 中的持续降绿、首次达线与缺测未定格数改写（保留阿拉伯数字、单位“格”和“首次达线”“缺测未定”限定词，句末一个“。”），不得把首次达线说成完全恢复、把缺测说成持续退化。'
@@ -61,7 +62,7 @@ export default {
         prompt=review+guide
       }
       const call=(name:string)=>requestZhipu(env.JINSHA_ZHIPU_API_KEY,name,prompt,
-        JSON.stringify(data),extracting?450:checking?350:600,signal)
+        JSON.stringify(data),extracting?450:checking?500:600,signal)
       let used=model,upstream=await call(used)
       // Reuse the existing assistant's backup within the same deadline.
       if(task==='assistant-answer'&&model===services[0]&&upstream.status===429){
@@ -82,6 +83,11 @@ export default {
         const checked=input.evidence.find(e=>e.id==='checked/original')
         // A synonymous model rewrite cannot turn already checked facts into an error.
         if(checked&&plain(checked.text)===plain(input.sentence))result={issue:null}
+        // Strip optional claims if malformed so a valid rewrite is never blocked by extract noise.
+        if(result&&typeof result==='object'&&!Array.isArray(result)&&Object.hasOwn(result,'claims')){
+          const obj=result as Record<string,unknown>
+          if(!validExtractedClaims(obj.claims,input.sentence))delete obj.claims
+        }
       }
       if(!validOutput(input,result))return unavailable('validation')
       const tokens=Number.isSafeInteger(body.usage?.total_tokens)&&body.usage!.total_tokens!>=0?body.usage!.total_tokens!:null

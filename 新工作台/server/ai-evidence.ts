@@ -1,4 +1,4 @@
-import {claimModel,type StructuredClaim} from './claim-analysis.ts'
+import {claimModel,validExtractedClaims,type StructuredClaim} from './claim-analysis.ts'
 import {sourceClauses} from './brief-facts.ts'
 
 export const services=['glm-4.7-flash',claimModel] as const
@@ -18,7 +18,7 @@ export type AIRequest={model:string;includeUsage?:true}&(
   {task:'assistant-answer';question:string;evidence:EvidenceText[]}|
   {task:'extract-claims';sentence:string})
 const categories=['越权结论','无依据','数值不符','表述不当'] as const
-export type SimpleRewrite={rewrite:string;reason:string}
+export type SimpleRewrite={rewrite:string;reason:string;claims?:StructuredClaim[]}
 export type Finding={type:typeof categories[number];evidenceIds:string[];rewrite:string;confidence:number;reason?:string}
 export type Answer={parts:{id:string;text:string}[]}
 export type ExtractedClaims={claims:StructuredClaim[]}
@@ -75,9 +75,15 @@ export function grounded(text:unknown,refs:EvidenceText[],legacy=false){
   })
 }
 export function validRewrite(value:unknown,sentence:string,evidence:EvidenceText[]):value is SimpleRewrite{
-  if(!exact(value,['rewrite','reason']))return false
-  if(!safeRewriteText(value.rewrite)||!safeReasonText(value.reason))return false
-  const orig=sentence.trim(),rew=value.rewrite.trim()
+  const hasClaims=!!value&&typeof value==='object'&&!Array.isArray(value)&&Object.hasOwn(value,'claims')
+  if(hasClaims){
+    if(!exact(value,['rewrite','reason','claims'])||!validExtractedClaims(value.claims,sentence))return false
+  }else if(!exact(value,['rewrite','reason'])){
+    return false
+  }
+  const obj=value as Record<string,unknown>
+  if(!safeRewriteText(obj.rewrite)||!safeReasonText(obj.reason))return false
+  const orig=sentence.trim(),rew=obj.rewrite.trim()
   if(!orig||rew.length>Math.max(120,Math.ceil(orig.length*1.8)))return false
   const origCount=countSentences(orig),rewCount=countSentences(rew)
   if(!origCount||rewCount!==origCount)return false
