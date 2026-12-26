@@ -573,7 +573,7 @@ function WorkbenchApp() {
       onClick={()=>openPrimary(id)}><Icon size={18} aria-hidden="true"/><span>{name}</span><kbd className="obs-kbd" aria-hidden="true">{index+1}</kbd></button>)}
       <button type="button" className="nav-assistant-btn assistant-launch" title="基于当前界面和研究数据直接提问与核对依据" onClick={()=>openAgent()}><Sparkles size={18} aria-hidden="true"/><span>证据助手</span></button></nav>
       <div className="desk-utilities">
-        {live.offlineSnapshot && <span className="desk-snapshot-badge" role="status">离线快照</span>}
+        {(live.offlineSnapshot || !live.online) && <span className="desk-snapshot-badge" role="status">{!live.online ? '离线可用（本地规则核查就绪）' : '离线快照'}</span>}
         <div className="desk-actions">
           <button type="button" onClick={()=>setGlossaryOpen(true)} title="查看常见生态指标与术语通俗说明" aria-label="术语速查"><BookOpen size={16}/><span>术语速查</span></button>
           <button type="button" onClick={copyLink} title="复制当前视图链接" aria-label="复制链接"><Copy size={16}/><span>复制链接</span></button>
@@ -583,7 +583,7 @@ function WorkbenchApp() {
     </header>
     {overviewTab && <nav className="overview-subnav" aria-label="流域总览视图">
       <button type="button" title="20 站近十年变化地图与年度趋势曲线" aria-pressed={overviewTab==='years'} onClick={()=>openOverviewTab('years')}>历年变化</button>
-      <button type="button" title="三维地形与全流域/单站综合生态评分" aria-pressed={overviewTab==='ecology'} onClick={()=>openOverviewTab('ecology')}>生态评估</button>
+      <button type="button" title="三维地形与全流域/单站综合生态评估" aria-pressed={overviewTab==='ecology'} onClick={()=>openOverviewTab('ecology')}>生态评估</button>
       <button type="button" title="全流域指标分布、画像雷达与风险排行" aria-pressed={overviewTab==='charts'} onClick={()=>openOverviewTab('charts')}>态势图表</button>
     </nav>}
 
@@ -591,14 +591,15 @@ function WorkbenchApp() {
       {recoveryOpen && <Suspense fallback={<p className="stage-message" role="status">正在载入森林恢复研究台…</p>}>
         <RecoveryWorkspace view={boardView.recovery!} map={data?.map} update={next=>setBoardView(v=>({...v,recovery:next}))}
           onAssess={()=>assessFromDashboard(selectedId,year)}
+          onData={openData}
           canLeaveMeeting={canLeaveMeeting} onUnsaved={setUnsavedMeeting}
           pendingClaimDraft={pendingClaimDraft} onConsumeClaimDraft={()=>setPendingClaimDraft(null)}
-          onExit={view=>{
+          onExit={(view,study)=>{
             if(!canLeaveMeeting())return
             lastForest.current=boardView.recovery
             window.history.pushState(null,'')
             if(yearsOpen){ecology.setScope('basin');ecology.setBbox('');ecology.setStationIds('');ecology.setRegion('')}
-            setBoardView({...boardView,view,recovery:undefined})
+            setBoardView({...boardView,view,...(study?{study}:{}),recovery:undefined})
           }}/>
       </Suspense>}
       {dashboard && data && !recoveryOpen && <Suspense fallback={<p className="stage-message" role="status">正在加载态势图表大屏</p>}><EcologicalDashboard data={data} live={live} year={year} onYear={selectYear} onStationCount={()=>{}} selected={selected} onSelect={setSelected}
@@ -659,7 +660,7 @@ function WorkbenchApp() {
           changeScene('ecology');setOpenStationEvidence(false);setWorkspaceView('chart')
         }}
         selectedTab={managementTab} onTab={setManagementTab} data={data ?? null} onNavigate={changeScene}/></Suspense>}
-      {!data && !recoveryOpen && <div className="stage-message data-connection-message" role="status"><b>{response?.error ? '离线快照待连接' : '正在加载流域档案'}</b>{response?.error && <><p>{response.detail}</p><button type="button" onClick={()=>{setDataRetry(value=>value+1);live.refresh()}}>重新连接</button></>}</div>}
+      {!data && !recoveryOpen && <div className="stage-message data-connection-message" role="status"><b>{response?.error ? (!live.online ? '离线可用 · 待联网同步档案' : '离线快照待连接') : '正在加载流域档案'}</b>{response?.error && <><p>{response.detail}</p><button type="button" onClick={()=>{setDataRetry(value=>value+1);live.refresh()}}>重试 · 重新连接</button></>}</div>}
     </div>
   </main>
   {AgentWindow ? <AgentWindow open={agentOpen} hidden={!agentOpen} modal={false} onElement={setAgentElement}

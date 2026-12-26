@@ -4,7 +4,7 @@ import {claimModel,claimPromptVersion,parseHints,splitDraft,structuredClaims,str
   type ClaimAnalysis,type ClaimKind,type StructuredClaim,type StructuredClaimType,type StructuredScope} from '../server/claim-analysis.ts'
 import type {Context} from './recovery-data.ts'
 import type {ResultCell} from '../server/recovery-types.ts'
-import {exact,reviewVersion,services,validFinding,type EvidenceText,type Finding} from '../server/ai-evidence.ts'
+import {exact,reviewVersion,services,validFinding,validRewrite,type EvidenceText,type Finding} from '../server/ai-evidence.ts'
 import {chineseNumber,normalizeCounts,outcomeText} from '../server/brief-facts.ts'
 import {priorEvidence} from './patrol/study.ts'
 
@@ -26,8 +26,10 @@ export type ClaimState={
   runId:string;selection:string;eventId:string;sourceVersion:string;cells:string[];checkedAt:string
   attempts?:ReviewAttempt[]
 }
+export type ReviewAttemptStage='sent_pending'|'timeout_fallback'|'received_rejected'|'received_adopted'
 export type ReviewAttempt={sentence:number;start:number;end:number;at:string;elapsedMs:number;model:string;promptVersion:string;
-  status:'未完成'|'收到'|'回退'|'取消';error:string;tokens:number|null;costCny:number|null;draftVersion?:number;quote?:string}
+  status:'未完成'|'收到'|'回退'|'取消';error:string;tokens:number|null;costCny:number|null;draftVersion?:number;quote?:string;
+  httpStatus?:number|null;requestCount?:number;stage?:ReviewAttemptStage;discardReason?:string}
 export const claimTypeLabels:Record<StructuredClaimType,string>={
   first_reach:'首次达线',gap:'影像缺失/未定',decline:'持续下降',scope_included:'纳入总数',scope_judged:'可判总数',
   relapse:'首达后回落',boundary_caution:'口径提醒',complete_recovery:'声称完全恢复',degrading:'声称持续恶化/未恢复',
@@ -352,7 +354,7 @@ export function parseClaimClause(
   let negated=/未曾|并未|并没有|没有|并非|不是|无(?!法|论)|没(?!法|有确定)/.test(body)
   let exactPredicate:string|undefined
   const isContextPrefix=sentenceContext.hasMoreInSentence&&/^(?:\d+个?)?持续(?:降绿|下降)(?:的)?(?:林格|林子|格子)(?:里|中)?$/.test(body)
-  const isBoundaryCaution=/(?:达线|回升).*(?:不代表|不等于|不能证明|不等同于).*(?:完全|已经|生态)?恢复|(?:缺测|缺数据|影像缺失).*(?:不能|无法|不代表|不等于|没法).*(?:判为|证明|认定)?(?:持续)?(?:退化|恶化|越来越糟)|^(?:历史观测仅显示同期变化|当前试验未提供独立因果对照和现场灾损认定|现有影像不足以认定原因或损失|建议补查同期影像|并核对首次回升后的变化)$/.test(normalized)
+  const isBoundaryCaution=/(?:达线|回升).*(?:不代表|不等于|不能证明|不等同于|不能说明|不能认定为?).*(?:完全|已经|生态)?恢复|(?:缺测|缺数据|影像缺失).*(?:不能|无法|不代表|不等于|没法).*(?:判为|证明|认定)?(?:持续)?(?:退化|恶化|越来越糟)|^(?:但|且|并|仍)?(?:不代表|不能认定为?|不能说明|不能证明|不等于|不等同于|并非|尚未)(?:已经|已)?(?:完全|彻底|全面|生态)恢复(?:如初|正常)?$|^(?:历史观测仅显示同期变化|当前试验未提供独立因果对照和现场灾损认定|现有影像不足以认定原因或损失|建议补查同期影像|并核对首次回升后的变化)$/.test(normalized)
   const isUncertaintyGap=!negated&&(/(?:影像缺失|缺测|缺数据).*(?:无法确定|不能确定|没法下结论|无法判断|暂无法判定|未定|暂未定)|^(?:还有)?(?:\d+个?(?:林格|林子|格子)?)?(?:因)?(?:随访)?(?:影像缺失|缺测)(?:没法下结论|无法确定是否回升|暂无法判定|未定|暂时未定)$/.test(body))
 
   if(isContextPrefix){
@@ -605,11 +607,9 @@ export function sentenceEvidence(cx:Context,parts:ClaimRow[],legacy=false):Evide
   const site=info.name+' '+event.start+' 至 '+event.end
   const items:EvidenceText[]=[
     {id:'summary',text:site+' 偏干事件，'+totals.judged+' 格可判。锁定 '+visible.length+' 格持续降绿，其中 '+
-      (legacy?visible.filter(c=>c.status==='confirmed').length+' 格首次达线，'+visible.filter(c=>c.status==='unknown').length+' 格随访缺测未定':outcomeText(visible))+'。'+
-      (legacy?'':outcomeText(visible).replaceAll('，','。')+'。'+visible.filter(c=>c.status==='unknown').length+' 格随访缺测未定。')},
+      (legacy?visible.filter(c=>c.status==='confirmed').length+' 格首次达线，'+visible.filter(c=>c.status==='unknown').length+' 格随访缺测未定':outcomeText(visible))+'。'},
     {id:'criteria',text:spec.index+' 同季偏差连续两期 ≤ -'+spec.drop+' 为持续降绿，连续两期 ≥ -'+spec.tolerance+
-      (legacy?' 为首次回升。':' 为首次达线。')+'首次达线不代表完全恢复，缺测不能判为退化。'+
-      (legacy?'':'缺测不能判为退化。')},
+      (legacy?' 为首次回升。':' 为首次达线。')+'首次达线不代表完全恢复，缺测不能判为退化。'},
   ]
   if(!legacy){
     for(const entry of parts.flatMap(p=>p.external??[]))if(!items.some(e=>e.id===entry.id))items.push(entry)
@@ -644,14 +644,25 @@ export function sentenceEvidence(cx:Context,parts:ClaimRow[],legacy=false):Evide
   return items
 }
 
-function validAdvice(cx:Context,row:ClaimRow,expected:ClaimRow[],legacy=false){
+function validAdvice(cx:Context,row:ClaimRow,expected:ClaimRow[],legacy=false,draft=''){
   const {ai,finding}=row
   if(ai===undefined)return finding===undefined
   if(!exact(ai,['model','promptVersion','evidenceIds','accepted'])||!services.some(m=>m===ai.model)||
     ai.promptVersion!==(legacy?'sentence-1':reviewVersion)||!Array.isArray(ai.evidenceIds)||typeof ai.accepted!=='boolean')return false
   if(finding===undefined)return !ai.evidenceIds.length&&!ai.accepted
-  const evidence=sentenceEvidence(cx,expected.filter(r=>r.sentence===row.sentence),legacy)
-  return validFinding(finding,evidence,legacy)&&JSON.stringify(finding.evidenceIds)===JSON.stringify(ai.evidenceIds)&&
+  const sentenceParts=expected.filter(r=>r.sentence===row.sentence)
+  const evidence=sentenceEvidence(cx,sentenceParts,legacy)
+  const sentenceText=draft&&sentenceParts.length?draft.slice(sentenceParts[0].start,sentenceParts.at(-1)!.end):sentenceParts.map(p=>p.text).join('，')
+  const findingOk=finding.reason!==undefined
+    ?(exact(finding,['type','evidenceIds','rewrite','confidence','reason'])&&
+      ['越权结论','无依据','数值不符','表述不当'].includes(finding.type)&&
+      typeof finding.confidence==='number'&&finding.confidence>=0&&finding.confidence<=1&&
+      Array.isArray(finding.evidenceIds)&&finding.evidenceIds.length>0&&finding.evidenceIds.length<=8&&
+      new Set(finding.evidenceIds).size===finding.evidenceIds.length&&
+      finding.evidenceIds.every(id=>evidence.some(e=>e.id===id))&&
+      validRewrite({rewrite:finding.rewrite,reason:finding.reason},sentenceText,evidence))
+    :validFinding(finding,evidence,legacy)
+  return findingOk&&JSON.stringify(finding.evidenceIds)===JSON.stringify(ai.evidenceIds)&&
     (!ai.accepted||row.decision==='接受建议'||row.decision==='修改'&&row.replacement===finding.rewrite)
 }
 
@@ -681,14 +692,18 @@ export function validClaims(cx:Context,value:unknown):boolean{
   const sized=(s:string,max:number)=>typeof s==='string'&&s.length<=max
   if(!Number.isSafeInteger(version)||version<1||!sized(draft,600)||!sized(reviewer,60)||!Array.isArray(rows)||
      !meta||!Array.isArray(meta.hints)||!sized(meta.notice,200)||!(meta.model===null||services.includes(meta.model as typeof services[number]))||
-     !Number.isSafeInteger(meta.calls)||meta.calls<0||meta.calls>24||!Number.isFinite(meta.elapsedMs)||meta.elapsedMs<0||
+     !Number.isSafeInteger(meta.calls)||meta.calls<0||meta.calls>200||!Number.isFinite(meta.elapsedMs)||meta.elapsedMs<0||
      meta.tokens!==null&&!Number.isSafeInteger(meta.tokens)||meta.costCny!==null)return false
   if(!['claims-1',claimPromptVersion].includes(state.promptVersion))return false
   if(state.attempts!==undefined&&(!Array.isArray(state.attempts)||state.attempts.length>200||state.attempts.some(a=>
     !a||!Number.isSafeInteger(a.sentence)||a.sentence<1||!Number.isSafeInteger(a.start)||!Number.isSafeInteger(a.end)||a.start<0||a.end>a.start+600||a.end<=a.start||
     (a.draftVersion===undefined?a.end>draft.length:!Number.isSafeInteger(a.draftVersion)||a.draftVersion<1||a.draftVersion>version||!sized(a.quote!,600)||a.quote!.length!==a.end-a.start||a.draftVersion===version&&a.quote!==draft.slice(a.start,a.end))||
     !Number.isFinite(Date.parse(a.at))||!Number.isFinite(a.elapsedMs)||a.elapsedMs<0||!services.includes(a.model as typeof services[number])||
-    a.promptVersion!==(state.promptVersion==='claims-1'?'sentence-1':reviewVersion)||!['未完成','收到','回退','取消'].includes(a.status)||!sized(a.error,100)||a.tokens!==null&&(!Number.isSafeInteger(a.tokens)||a.tokens<0)||a.costCny!==null)))return false
+    a.promptVersion!==(state.promptVersion==='claims-1'?'sentence-1':reviewVersion)||!['未完成','收到','回退','取消'].includes(a.status)||!sized(a.error,240)||a.tokens!==null&&(!Number.isSafeInteger(a.tokens)||a.tokens<0)||a.costCny!==null||
+    !(a.httpStatus===undefined||a.httpStatus===null||(Number.isInteger(a.httpStatus)&&a.httpStatus>=0&&a.httpStatus<=599))||
+    !(a.requestCount===undefined||(Number.isSafeInteger(a.requestCount)&&a.requestCount>=0&&a.requestCount<=24))||
+    !(a.stage===undefined||['sent_pending','timeout_fallback','received_rejected','received_adopted'].includes(a.stage))||
+    !(a.discardReason===undefined||sized(a.discardReason,240)))))return false
   for(const key of ['runId','selection','sourceVersion','eventId','cells'] as const){
     if(JSON.stringify(scope[key])!==JSON.stringify(state[key]))return false
   }
@@ -702,7 +717,7 @@ export function validClaims(cx:Context,value:unknown):boolean{
   return rows.length===expected.length&&rows.every((row,i)=>{
     if(!row||!decisions.includes(row.decision)||!sized(row.reason,300)||!sized(row.replacement,300)||!sized(row.reviewer,60)||!sized(row.decidedAt,40))return false
     if(Object.keys(row).some(key=>!Object.hasOwn(expected[i],key)&&key!=='ai'&&key!=='finding'))return false
-    return validAdvice(cx,row,expected,legacy)&&(Object.keys(expected[i]) as (keyof ClaimRow)[]).every(key=>Object.hasOwn(emptyRuling,key)||JSON.stringify(row[key])===JSON.stringify(expected[i][key]))
+    return validAdvice(cx,row,expected,legacy,draft)&&(Object.keys(expected[i]) as (keyof ClaimRow)[]).every(key=>Object.hasOwn(emptyRuling,key)||JSON.stringify(row[key])===JSON.stringify(expected[i][key]))
   })
 }
 export function canIssue(cx:Context,state:ClaimState,historical=false){

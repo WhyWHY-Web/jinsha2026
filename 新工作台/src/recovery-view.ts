@@ -52,7 +52,9 @@ export function stationView(view:StudyView,station:string,year:number,metric?:Ye
 }
 export function readStudyView(q:URLSearchParams):StudyView{
   const state=newStudy()
-  state.page=pages.find(p=>p===q.get('pane'))??'map'
+  const rawPane=q.get('pane')
+  const pane=rawPane==='repo'?'report':rawPane
+  state.page=pages.find(p=>p===pane)??'map'
   state.layer=layers.find(p=>p===q.get('layer'))??'delta'
   for(const key of ['trendYear','trendBase'] as const){
     const val=q.get(key)

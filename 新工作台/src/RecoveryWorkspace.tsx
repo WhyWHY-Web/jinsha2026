@@ -1,16 +1,48 @@
-import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react'
-import {Check} from 'lucide-react'
+import {Component,lazy,Suspense,useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react'
+import {Check,GripVertical} from 'lucide-react'
 import {filterQuery,selectCells,summarize} from '../server/recovery-common.ts'
-import {windowLabel,studyWindow} from '../server/study-window.ts'
+import {windowLabel} from '../server/study-window.ts'
 import type {Catalog,RunInfo} from '../server/recovery-types.ts'
-import {meetingView,newStudy,type ChangeView,type StudyView} from './recovery-view.ts'
+import {newStudy,patrolRun,type ChangeView,type StudyView} from './recovery-view.ts'
 import {defaultMeeting,evidenceFrame,firstEvidenceCell} from './recovery-entry.ts'
 import {root,useRecovery,type Context,type GridList} from './recovery-data.ts'
-import {Feedback} from './RecoveryEvidence'
+import {Feedback,RecoveryEvidence} from './RecoveryEvidence'
 import './recovery.css'
 import type {MapConfig} from './data'
 const Years=lazy(()=>import('./YearExplorer'))
 const Meeting=lazy(()=>import('./Meeting'))
+const RecoveryReport=lazy(()=>import('./RecoveryReport'))
+const RecoveryStudies=lazy(()=>import('./RecoveryStudies'))
+const FieldReview=lazy(()=>import('./FieldReview'))
+const RecoveryMap=lazy(()=>import('./RecoveryMap'))
+const GridTable=lazy(()=>import('./RecoveryTable').then(m=>({default:m.GridTable})))
+
+class MapFallback extends Component<{children:ReactNode},{failed:boolean}>{
+  state={failed:false}
+  static getDerivedStateFromError(){return {failed:true}}
+  render(){return this.state.failed?<section className="rg-surface rg-empty">地图加载失败，仍可从明细表查阅逐格证据。
+    <button type="button" onClick={()=>this.setState({failed:false})}>重试地图</button></section>:this.props.children}
+}
+function Split({cx}:{cx:Context}){
+  const [width,set]=useState(58)
+  const [playing,play]=useState(false)
+  const box=useRef<HTMLDivElement>(null)
+  const adjust=(n:number)=>set(Math.min(67,Math.max(42,n)))
+  return <div ref={box} className="rg-split" style={{'--ratio':width+'%'} as CSSProperties}>
+    <MapFallback><RecoveryMap cx={cx} playing={playing} play={play}/></MapFallback>
+    <div className="rg-divider" role="separator" aria-label="调整地图宽度" aria-orientation="vertical" aria-valuemin={42} aria-valuemax={67} aria-valuenow={width}
+      tabIndex={0} onDoubleClick={()=>set(58)}
+      onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
+      onPointerMove={e=>{
+        if(!e.currentTarget.hasPointerCapture(e.pointerId))return
+        const {left,width}=box.current!.getBoundingClientRect()
+        adjust(Math.round(100*(e.clientX-left)/width))
+      }} onKeyDown={e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){
+        e.preventDefault();adjust(e.key==='Home'?42:e.key==='End'?67:width+(e.key==='ArrowRight'?2:-2))
+      }}}><GripVertical/></div>
+    <RecoveryEvidence cx={cx} pause={()=>play(false)}/>
+  </div>
+}
 
 type Props={view:StudyView;update:(next:StudyView)=>void;map?:MapConfig
   canLeaveMeeting:()=>boolean;onUnsaved:(message:string)=>void
@@ -19,8 +51,9 @@ type Props={view:StudyView;update:(next:StudyView)=>void;map?:MapConfig
   onAssess:()=>void;onMonitor?:()=>void;onClimate?:()=>void
   onData?:(tab:'algorithms'|'sources')=>void;onAssistant?:()=>void}
 
-export default function RecoveryWorkspace({view,update,onAssess,map,canLeaveMeeting,onUnsaved,pendingClaimDraft,onConsumeClaimDraft}:Props){
+export default function RecoveryWorkspace({view,update,onAssess,onExit,onData,map,canLeaveMeeting,onUnsaved,pendingClaimDraft,onConsumeClaimDraft}:Props){
   const years=view.page==='years'
+  const meeting=view.page==='meeting'
   const [revision,refresh]=useState(0)
   const scroller=useRef<HTMLDivElement>(null)
   const retry=()=>refresh(n=>n+1)
@@ -66,7 +99,8 @@ export default function RecoveryWorkspace({view,update,onAssess,map,canLeaveMeet
     selection:info!.runId+'?'+filterQuery(view.filter),switchRun,choose:(cell:string)=>{
       if(cell!==view.cell)change({cell,review:undefined},true)
     },retry}:undefined
-  return <section className="rg-shell" data-page={years?'years':'meeting'} aria-label={years?'历年变化工作台':'森林会审工作台'}>
+  const resetStudy=()=>{update(newStudy());retry()}
+  return <section className="rg-shell" data-page={view.page} aria-label={years?'历年变化工作台':meeting?'森林会审工作台':'森林恢复研究台'}>
     <div className="rg-content" ref={scroller}>
       {view.warning&&<div role="alert" className="rg-explain">{view.warning}<button onClick={()=>change({warning:undefined})}>知道了</button></div>}
       {years?<Suspense fallback={<Feedback retry={retry}/>}>
@@ -75,10 +109,18 @@ export default function RecoveryWorkspace({view,update,onAssess,map,canLeaveMeet
             const targetRun=view.runId && area.choices.some(c=>c.runId===view.runId)?view.runId:area.defaultRun
             switchRun(targetRun,'meeting')
           }}/>
-      </Suspense>:!context?<Feedback error={error} retry={retry} reset={()=>{update(newStudy());retry()}}/>:
-        <Suspense fallback={<Feedback retry={retry}/>}>
-          <Meeting key={id} cx={context} navigation={null} onUnsaved={onUnsaved} pendingClaimDraft={pendingClaimDraft} onConsumeClaimDraft={onConsumeClaimDraft}/>
-        </Suspense>}
+      </Suspense>:meeting?<Suspense fallback={<Feedback retry={retry}/>}>
+        <Meeting key={id??patrolRun} cx={context} dataStatus={{loading:!loaded&&!error,error,onRetry:retry,reset:resetStudy}}
+          navigation={null} onUnsaved={onUnsaved} pendingClaimDraft={pendingClaimDraft} onConsumeClaimDraft={onConsumeClaimDraft}/>
+      </Suspense>:!context?<Feedback error={error} retry={retry} reset={resetStudy}/>:<Suspense fallback={<Feedback retry={retry}/>}>
+        {view.page==='report'?<RecoveryReport cx={context} onData={onData??(()=>{})}/>:
+         view.page==='events'||view.page==='groups'||view.page==='validation'?<RecoveryStudies cx={context} annual={()=>onExit('study','test')} algorithms={()=>onData?.('algorithms')}/>:
+         view.page==='reviews'?<FieldReview key={info!.runId} cx={context}/>:
+         <>
+           {rows!.length>0?<Split cx={context}/>:<section className="rg-empty">该掩膜没有可纳入的林格，请切换试验。</section>}
+           <GridTable cx={context}/>
+         </>}
+      </Suspense>}
     </div>
     {!years&&<footer className="rg-foot">
       <span className="rg-period"><Check/>{windowLabel} 年</span><span className="rg-source-mode">{catalog?.mode==='snapshot'?'公开只读快照':catalog?.canReview?'本机研究服务':'只读研究服务'}</span>

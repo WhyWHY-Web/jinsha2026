@@ -241,6 +241,7 @@ const contentTypes: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".jpg": "image/jpeg", ".png": "image/png", ".bin": "application/octet-stream", ".svg": "image/svg+xml",
   ".webp": "image/webp",
+  ".gz": "application/gzip",
   ".woff2": "font/woff2", ".json": "application/json; charset=utf-8", ".geojson": "application/geo+json; charset=utf-8",
 };
 
@@ -862,7 +863,7 @@ createServer(async (request, response) => {
       await sendFile(request, response, join(frontDist, "sw.js"), 0, "application/javascript; charset=utf-8") ||
       await sendFile(request, response, join(workbenchRoot, "public", "sw.js"), 0, "application/javascript; charset=utf-8")
     )) return;
-    if (/^\/fonts\/[a-zA-Z0-9_.-]+\.woff2$/.test(path) && (
+    if (/^\/fonts\/[a-zA-Z0-9_.-]+\.(?:woff2|ttf\.gz)$/.test(path) && (
       await sendFile(request, response, resolve(frontDist, "." + path), 3600) ||
       await sendFile(request, response, resolve(workbenchRoot, "public", "." + path), 3600)
     )) return;

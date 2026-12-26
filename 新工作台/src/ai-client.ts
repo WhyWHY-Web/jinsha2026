@@ -1,10 +1,10 @@
 import {validAnswer,validOutput,validRequest} from '../server/ai-request.ts'
-import {answerVersion,desktopEvidenceEndpoint,desktopEvidenceOrigin,exact,extractVersion,reviewVersion,services,timeoutMs,validFinding,
+import {answerVersion,desktopEvidenceEndpoint,desktopEvidenceOrigin,exact,extractVersion,reviewVersion,services,timeoutMs,validFinding,validRewrite,
   type AIRequest,type EvidenceText,type ExtractedClaims,type Finding} from '../server/ai-evidence.ts'
 import {validExtractedClaims,type StructuredClaim} from '../server/claim-analysis.ts'
 import type {AgentReply} from './ecology-types.ts'
 import {forestAnswerFacts} from '../server/brief-facts.ts'
-import {postProcessRewrite} from './ai-rewrite.ts'
+import {validateAndProcessRewrite} from './ai-rewrite.ts'
 
 const env=(import.meta as {env?:Record<string,string|boolean|undefined>}).env??{}
 const hasDom=typeof location!=='undefined'&&typeof document!=='undefined'
@@ -21,8 +21,26 @@ export const reviewModel=model||services[1]
 export const reviewTimeoutMs=9_500
 export const unavailable='本地规则核查'
 
-const cachePrefix='jinsha-claim-ai-v2:'
+const cachePrefix='jinsha-claim-ai-v3:'
 const retryBackoffMs=500
+
+export type HttpRequestRecord={
+  task:AIRequest['task']
+  httpStatus:number|null
+  ok:boolean
+  elapsedMs:number
+  error?:string
+}
+export type ReviewAttemptStage='sent_pending'|'timeout_fallback'|'received_rejected'|'received_adopted'
+export class AICallError extends Error{
+  httpStatus:number|null
+  httpRequests:HttpRequestRecord[]
+  constructor(message:string,httpStatus:number|null,httpRequests:HttpRequestRecord[]){
+    super(message)
+    this.httpStatus=httpStatus
+    this.httpRequests=httpRequests
+  }
+}
 
 type ClaimCacheEntry={
   extracted?:StructuredClaim[]
@@ -30,15 +48,31 @@ type ClaimCacheEntry={
   extractTokens?:number|null
   finding?:Finding
   hasReview?:boolean
+  httpStatus?:number|null
+  discardReason?:string
+  stage?:ReviewAttemptStage
+  issueNull?:boolean
   tokens:number|null
   model:string
   cachedAt:string
 }
 
+export type ReviewSentenceResult={
+  finding:Finding|undefined
+  tokens:number|null
+  ai:{model:string;promptVersion:string;evidenceIds:string[];accepted:boolean}
+  httpStatus:number|null
+  discardReason:string
+  stage:ReviewAttemptStage
+  issueNull?:boolean
+  httpRequests:HttpRequestRecord[]
+  fromCache:boolean
+}
+
 const memoryCache=new Map<string,ClaimCacheEntry>()
 const inflightWarmups=new Map<string,Promise<void>>()
-const inflightExtracts=new Map<string,Promise<{claims:StructuredClaim[];model:string;tokens:number|null}|null>>()
-const inflightReviews=new Map<string,Promise<{finding:Finding|undefined;tokens:number|null;ai:{model:string;promptVersion:string;evidenceIds:string[];accepted:boolean}}>>()
+const inflightExtracts=new Map<string,Promise<{claims:StructuredClaim[];model:string;tokens:number|null;httpRequests:HttpRequestRecord[];fromCache:boolean}|null>>()
+const inflightReviews=new Map<string,Promise<ReviewSentenceResult>>()
 
 function inferRunId(evidence:EvidenceText[],runId?:string){
   if(runId)return runId
@@ -90,52 +124,110 @@ function waitWithAbort(ms:number,signal:AbortSignal){
   })
 }
 
-async function generate(input:AIRequest,signal:AbortSignal){
+async function generate(input:AIRequest,signal:AbortSignal,onRequest?:(rec:HttpRequestRecord)=>void){
   const endpointUrl=activeUrl()
   input={...input,includeUsage:true}
-  if(!validRequest(input)||!endpointUrl||(typeof navigator!=='undefined'&&navigator.onLine===false))throw Error()
+  if(!validRequest(input)||!endpointUrl||(typeof navigator!=='undefined'&&navigator.onLine===false)){
+    throw new AICallError('离线或未配置模型代理',null,[])
+  }
   if(!(env.DEV&&endpointUrl==='/__jinsha_ai')){
     const endpoint=new URL(endpointUrl)
-    if(endpoint.protocol!=='https:'||endpoint.username||endpoint.password||endpoint.search||endpoint.hash)throw Error()
+    if(endpoint.protocol!=='https:'||endpoint.username||endpoint.password||endpoint.search||endpoint.hash){
+      throw new AICallError('代理地址无效',null,[])
+    }
   }
   const deadlineMs=input.task==='assistant-answer'?timeoutMs:reviewTimeoutMs
   const stop=AbortSignal.any([signal,AbortSignal.timeout(deadlineMs)])
-  const post=()=>fetch(endpointUrl,{method:'POST',body:JSON.stringify(input),signal:stop,
-    headers:{'Content-Type':'application/json'},credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'})
-  let response=await post()
+  const httpRequests:HttpRequestRecord[]=[]
+  const sendOnce=async():Promise<Response>=>{
+    const start=performance.now()
+    try{
+      const resp=await fetch(endpointUrl,{method:'POST',body:JSON.stringify(input),signal:stop,
+        headers:{'Content-Type':'application/json'},credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'})
+      const rec:HttpRequestRecord={task:input.task,httpStatus:resp.status,ok:resp.ok,elapsedMs:Math.round(performance.now()-start),
+        ...(resp.ok?{}:{error:'HTTP '+resp.status})}
+      httpRequests.push(rec)
+      onRequest?.(rec)
+      return resp
+    }catch(error){
+      const msg=error instanceof Error?(/Timeout|Abort/.test(error.name)?'请求超时或已取消':error.message||error.name):'网络请求失败'
+      const rec:HttpRequestRecord={task:input.task,httpStatus:null,ok:false,elapsedMs:Math.round(performance.now()-start),error:msg}
+      httpRequests.push(rec)
+      onRequest?.(rec)
+      throw new AICallError(msg,null,httpRequests)
+    }
+  }
+  let response=await sendOnce()
   if(response.status===502&&input.task!=='assistant-answer'){
     await response.body?.cancel().catch(()=>{})
     await waitWithAbort(retryBackoffMs,stop)
-    response=await post()
+    response=await sendOnce()
   }
-  if(!response.ok)throw Error('HTTP '+response.status)
-  const data:unknown=await response.json()
+  if(!response.ok)throw new AICallError('HTTP '+response.status,response.status,httpRequests)
+  let data:unknown
+  try{
+    data=await response.json()
+  }catch{
+    throw new AICallError('模型返回 JSON 解析失败',response.status,httpRequests)
+  }
   stop.throwIfAborted()
   const version=input.task==='review-sentence'?reviewVersion:input.task==='extract-claims'?extractVersion:answerVersion
-  if((!exact(data,['model','promptVersion','result'])&&!exact(data,['model','promptVersion','result','usage']))||data.promptVersion!==version||!validOutput(input,data.result))throw Error()
+  if((!exact(data,['model','promptVersion','result'])&&!exact(data,['model','promptVersion','result','usage']))||data.promptVersion!==version||!validOutput(input,data.result)){
+    throw new AICallError('模型返回未通过代理格式校验',response.status,httpRequests)
+  }
   const usage=data.usage
-  if(usage!==undefined&&(!exact(usage,['tokens'])||usage.tokens!==null&&(!Number.isSafeInteger(usage.tokens)||Number(usage.tokens)<0)))throw Error()
-  if(data.model!==input.model&&!(input.task==='assistant-answer'&&input.model===services[0]&&data.model===services[1]))throw Error()
-  return {result:data.result,used:String(data.model),tokens:usage===undefined?null:(usage as {tokens:number|null}).tokens}
+  if(usage!==undefined&&(!exact(usage,['tokens'])||usage.tokens!==null&&(!Number.isSafeInteger(usage.tokens)||Number(usage.tokens)<0))){
+    throw new AICallError('模型用量字段异常',response.status,httpRequests)
+  }
+  if(data.model!==input.model&&!(input.task==='assistant-answer'&&input.model===services[0]&&data.model===services[1])){
+    throw new AICallError('模型标识不匹配',response.status,httpRequests)
+  }
+  return {result:data.result,used:String(data.model),tokens:usage===undefined?null:(usage as {tokens:number|null}).tokens,httpStatus:response.status,httpRequests}
 }
 
-export async function extractClaims(sentence:string,signal:AbortSignal,runId='default'):Promise<{claims:StructuredClaim[];model:string;tokens:number|null}|null>{
+function matchEvidenceIds(rewrite:string,evidence:EvidenceText[]):string[]{
+  const ids:string[]=[]
+  const add=(id:string)=>{if(!ids.includes(id)&&evidence.some(e=>e.id===id))ids.push(id)}
+  const cells=[...new Set(rewrite.toUpperCase().match(/R\d+C\d+/g)??[])]
+  for(const cell of cells){
+    add('followup/'+cell)
+    add('event/'+cell)
+  }
+  if(/因果|同期|对照|灾损|独立/.test(rewrite))add('limits')
+  if(/亮带|掩膜|2019|2021-03/.test(rewrite)){
+    for(const e of evidence)if(e.id.startsWith('prior/'))add(e.id)
+  }
+  if(/首次达线|缺测|未定|持续降绿|可判|达线/.test(rewrite))add('summary')
+  if(/不代表完全恢复|连续两期|回升线/.test(rewrite))add('criteria')
+  if(!ids.length&&evidence.length)ids.push(evidence[0].id)
+  return ids.slice(0,8)
+}
+
+export async function extractClaims(
+  sentence:string,
+  signal:AbortSignal,
+  runId='default',
+  tracker?:HttpRequestRecord[],
+  onRequest?:(rec:HttpRequestRecord)=>void
+):Promise<{claims:StructuredClaim[];model:string;tokens:number|null;httpRequests:HttpRequestRecord[];fromCache:boolean}|null>{
   const key=claimCacheKey(runId,sentence)
   const cached=readCache(key)
   if(cached?.extracted){
-    return {claims:cached.extracted,model:cached.extractModel||cached.model||reviewModel,tokens:cached.extractTokens??null}
+    return {claims:cached.extracted,model:cached.extractModel||cached.model||reviewModel,tokens:cached.extractTokens??null,httpRequests:[],fromCache:true}
   }
   const active=inflightExtracts.get(key)
   if(active)return active
   const task=(async()=>{
     try{
       const name=reviewModel
-      const {result,used,tokens}=await generate({task:'extract-claims',model:name,sentence},signal)
+      const {result,used,tokens,httpRequests}=await generate({task:'extract-claims',model:name,sentence},signal,onRequest)
+      tracker?.push(...httpRequests)
       const claims=validExtractedClaims((result as ExtractedClaims)?.claims,sentence)
       if(!claims)return null
       writeCache(key,{extracted:claims,extractModel:used,extractTokens:tokens})
-      return {claims,model:used,tokens}
-    }catch{
+      return {claims,model:used,tokens,httpRequests,fromCache:false}
+    }catch(error){
+      if(error instanceof AICallError)tracker?.push(...error.httpRequests)
       signal.throwIfAborted()
       return null
     }finally{
@@ -146,7 +238,14 @@ export async function extractClaims(sentence:string,signal:AbortSignal,runId='de
   return task
 }
 
-export async function reviewSentence(sentence:string,evidence:EvidenceText[],signal:AbortSignal,runId?:string){
+export async function reviewSentence(
+  sentence:string,
+  evidence:EvidenceText[],
+  signal:AbortSignal,
+  runId?:string,
+  tracker?:HttpRequestRecord[],
+  onRequest?:(rec:HttpRequestRecord)=>void
+):Promise<ReviewSentenceResult>{
   const resolvedRunId=inferRunId(evidence,runId)
   const key=claimCacheKey(resolvedRunId,sentence)
   const cached=readCache(key)
@@ -154,7 +253,13 @@ export async function reviewSentence(sentence:string,evidence:EvidenceText[],sig
     return {
       finding:cached.finding,
       tokens:cached.tokens,
-      ai:{model:cached.model||reviewModel,promptVersion:reviewVersion,evidenceIds:cached.finding?.evidenceIds??[],accepted:false}
+      ai:{model:cached.model||reviewModel,promptVersion:reviewVersion,evidenceIds:cached.finding?.evidenceIds??[],accepted:false},
+      httpStatus:cached.httpStatus??200,
+      discardReason:cached.discardReason??'',
+      stage:cached.stage??(cached.finding||cached.issueNull?'received_adopted':'received_rejected'),
+      issueNull:cached.issueNull,
+      httpRequests:[],
+      fromCache:true
     }
   }
   const active=inflightReviews.get(key)
@@ -162,14 +267,52 @@ export async function reviewSentence(sentence:string,evidence:EvidenceText[],sig
   const task=(async()=>{
     try{
       const name=reviewModel
-      const {result,used,tokens}=await generate({task:'review-sentence',model:name,sentence,evidence},signal)
-      let finding=validFinding(result,evidence)?result:undefined
-      if(finding){
-        const processed=postProcessRewrite(sentence,finding.rewrite)
-        finding=processed===null?undefined:{...finding,rewrite:processed}
+      const {result,used,tokens,httpStatus,httpRequests}=await generate({task:'review-sentence',model:name,sentence,evidence},signal,onRequest)
+      tracker?.push(...httpRequests)
+      let finding:Finding|undefined
+      let discardReason=''
+      let stage:ReviewAttemptStage='received_adopted'
+      let issueNull=false
+      if(exact(result,['issue'])&&result.issue===null){
+        issueNull=true
+        stage='received_adopted'
+      }else if(validRewrite(result,sentence,evidence)){
+        const checked=validateAndProcessRewrite(sentence,result.rewrite,evidence)
+        if(checked.accepted&&checked.rewrite){
+          finding={type:'表述不当',evidenceIds:matchEvidenceIds(checked.rewrite,evidence),rewrite:checked.rewrite,confidence:0.9,reason:result.reason.trim()}
+          stage='received_adopted'
+        }else{
+          discardReason=checked.rejectionReason??'未通过前端校验，已保留规则'
+          stage='received_rejected'
+        }
+      }else if(validFinding(result,evidence)){
+        const checked=validateAndProcessRewrite(sentence,result.rewrite,evidence)
+        if(checked.accepted&&checked.rewrite){
+          finding={...result,rewrite:checked.rewrite}
+          stage='received_adopted'
+        }else{
+          discardReason=checked.rejectionReason??'未通过前端校验，已保留规则'
+          stage='received_rejected'
+        }
+      }else{
+        discardReason='模型返回结构不符合契约，已保留规则'
+        stage='received_rejected'
       }
-      writeCache(key,{finding,hasReview:true,tokens,model:used})
-      return {finding,tokens,ai:{model:used,promptVersion:reviewVersion,evidenceIds:finding?.evidenceIds??[],accepted:false}}
+      writeCache(key,{finding,hasReview:true,tokens,model:used,httpStatus,discardReason,stage,issueNull})
+      return {
+        finding,
+        tokens,
+        ai:{model:used,promptVersion:reviewVersion,evidenceIds:finding?.evidenceIds??[],accepted:false},
+        httpStatus,
+        discardReason,
+        stage,
+        issueNull,
+        httpRequests,
+        fromCache:false
+      }
+    }catch(error){
+      if(error instanceof AICallError)tracker?.push(...error.httpRequests)
+      throw error
     }finally{
       inflightReviews.delete(key)
     }

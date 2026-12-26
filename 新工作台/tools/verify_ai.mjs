@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 import worker from '../worker/index.ts'
 import {createRecoveryStore} from '../server/recovery-store.ts'
-import {answerVersion,extractVersion,grounded,reviewVersion,services,validFinding,timeoutMs,workerTimeoutMs} from '../server/ai-evidence.ts'
+import {answerVersion,extractVersion,grounded,reviewVersion,services,validFinding,validRewrite,timeoutMs,workerTimeoutMs} from '../server/ai-evidence.ts'
 import {checkClaims,initialClaims,sentenceEvidence,validClaims,canIssue,reviewedText,demoDraft} from '../src/claim-review.ts'
-import {countSentences,dedupeConsecutiveClauses,postProcessRewrite,splitClausesByPeriod} from '../src/ai-rewrite.ts'
+import {countSentences,dedupeConsecutiveClauses,postProcessRewrite,splitClausesByPeriod,validateAndProcessRewrite} from '../src/ai-rewrite.ts'
 import {extractClaims,reviewSentence,reviewTimeoutMs,warmupBriefExample} from '../src/ai-client.ts'
 
 const store=await createRecoveryStore(fileURLToPath(new URL('../data/',import.meta.url)))
@@ -38,7 +38,7 @@ if(process.argv.includes('--live')){
       const result=data?.result
       console.log(input.sentence??input.question,response.status,data?.model??'',response.ok?result:data?.error,data?.status??'',data?.code??'')
       if(!response.ok||!validOutput(input,result)||!services.includes(data?.model)||data?.promptVersion!==(input.sentence?reviewVersion:answerVersion)||
-        (input.sentence?!validFinding(result,input.evidence):!validAnswer(result,input.evidence)||!result.parts.length))failures++
+        (input.sentence?!(validRewrite(result,input.sentence,input.evidence)||validFinding(result,input.evidence)):!validAnswer(result,input.evidence)||!result.parts.length))failures++
       else if(input===cases[0]&&!/首次|达线|回升/.test(result.rewrite)||
         input===cases[1]&&!/因果|同期|对照|归因|无法|不能|仅|缺少/.test(result.rewrite)||
         input===cases[2]&&(!result.rewrite.includes('R16C11')||!/偏差|负值|降绿|低于/.test(result.rewrite))||
@@ -49,11 +49,30 @@ if(process.argv.includes('--live')){
   process.exit(0)
 }
 
+const simpleRewrite={rewrite:'9 格持续降绿，其中 5 格首次达线，4 格缺测未定。',reason:'原文将首次达线表述为完全恢复、将随访缺测表述为仍在退化，已按证据改写。'}
 const finding={type:'越权结论',evidenceIds:['summary'],rewrite:'5 格首次达线，4 格随访缺测未定。',confidence:0.93}
 const answer={parts:[{id:'E1',text:'5 格首次达线。'}]}
 const rejects=[{evidenceIds:[]},{evidenceIds:['summary','fake']},{evidenceIds:['criteria']},{type:'不懂'},
   {confidence:1.1},{rewrite:'15 格首次达线'},{rewrite:'五格首次达线'},{rewrite:'5% 已达线'},{extra:'bad'}]
 for(const patch of rejects)assert.ok(!validFinding({...finding,...patch},cases[0].evidence))
+// R1 {rewrite, reason} validation: strict evidence-only numbers/cells & single-sentence check
+assert.ok(validRewrite(simpleRewrite,cases[0].sentence,cases[0].evidence))
+assert.ok(!validRewrite({rewrite:'8 格首次达线，4 格缺测未定。',reason:'测试数字'},'8 格已经完全恢复',cases[0].evidence),'不能采信待审原句里的虚假数字 8')
+assert.ok(!validRewrite({rewrite:'99% 已首次达线。',reason:'测试百分比'},cases[0].sentence,cases[0].evidence))
+assert.ok(!validRewrite({rewrite:'R99C99 已首次达线。',reason:'测试格号'},cases[0].sentence,cases[0].evidence))
+assert.ok(!validRewrite({rewrite:'5 格首次达线。4 格缺测未定。',reason:'测试跨句'},cases[0].sentence,cases[0].evidence))
+assert.ok(!validRewrite({rewrite:'5 格已经完全恢复。',reason:'测试越权'},cases[0].sentence,cases[0].evidence))
+assert.ok(validOutput(cases[0],simpleRewrite))
+assert.ok(validOutput(cases[0],{issue:null}))
+assert.ok(validOutput(cases[0],finding))
+assert.ok(!validOutput(cases[0],{rewrite:'8 格首次达线，4 格缺测未定。',reason:'编造'}))
+assert.ok(!validOutput(cases[0],{rewrite:'5 格首次达线。4 格缺测未定。',reason:'跨句'}))
+// R1 summary & criteria dedup check
+const demoSummary=sentenceEvidence(cx,checkClaims(cx,demoDraft))
+const sumEv=demoSummary.find(e=>e.id==='summary')
+const critEv=demoSummary.find(e=>e.id==='criteria')
+assert.ok(sumEv&&!sumEv.text.includes('4 格随访缺测未定。')&&sumEv.text.split('5 格首次达线').length===2,'summary 不得重复输出达线/缺测句')
+assert.ok(critEv&&critEv.text.split('缺测不能判为退化').length===2,'criteria 不得重复输出缺测句')
 assert.ok(validAnswer(answer,assistant.evidence))
 assert.ok(!validOutput(cases[1],{...finding,rewrite:cases[1].sentence+'。'}))
 assert.ok(validAnswer({parts:[{id:'E2',text:'R16C11 在 2021-11 至 2022-01 同季偏差为负。'}]},assistant.evidence))
@@ -108,10 +127,19 @@ try{
     assert.equal(sent.body.temperature,0.1)
     assert.equal(sent.body.max_tokens,input.task==='review-sentence'?350:600)
     if(input.task==='review-sentence'){
-      assert.match(sent.body.messages[0].content,/按输入句序号逐句改写.*120%.*删去重复表述/)
+      assert.match(sent.body.messages[0].content,/只改写给定的待审原句.*严禁跨句拼接.*\{"rewrite":"\.\.\.","reason":"\.\.\."\}/)
     }
     assert.deepEqual(await response.json(),{model,promptVersion:input.sentence?reviewVersion:answerVersion,result:output})
   }
+  // Test primary {rewrite, reason} and invalid {rewrite, reason} rejection through worker
+  globalThis.fetch=async()=>Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(simpleRewrite)}}]})
+  const rwRes=await invoke(cases[0])
+  assert.equal(rwRes.status,200)
+  assert.deepEqual((await rwRes.json()).result,simpleRewrite)
+  globalThis.fetch=async()=>Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({rewrite:'88 格首次达线。',reason:'来自未受信任原句'})}}]})
+  assert.equal((await invoke(review('88 格完全恢复'))).status,502)
+  globalThis.fetch=async()=>Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({rewrite:'5 格首次达线。4 格缺测未定。',reason:'跨句'})}}]})
+  assert.equal((await invoke(cases[0])).status,502)
   const attempts=[]
   globalThis.fetch=async(_,options)=>{
     attempts.push(JSON.parse(options.body).model)
@@ -141,6 +169,33 @@ const state={...initialClaims(cx),checkedAt,draft,rows:rows.map(r=>({...r,decisi
 assert.ok(validClaims(cx,state))
 assert.equal(reviewedText(state),finding.rewrite)
 assert.ok(canIssue(cx,state))
+const reasonFinding={type:'表述不当',evidenceIds:['summary'],rewrite:simpleRewrite.rewrite,confidence:0.9,reason:simpleRewrite.reason}
+const reasonState={...initialClaims(cx),checkedAt,draft,rows:rows.map(r=>({...r,decision:'接受建议',ai:{...ai,evidenceIds:reasonFinding.evidenceIds},finding:reasonFinding,reviewer:'甲',reason:'采纳模型改写',decidedAt:checkedAt})),
+  attempts:[{sentence:1,start:0,end:draft.length,at:checkedAt,elapsedMs:320,model:services[1],promptVersion:reviewVersion,status:'收到',error:'',tokens:120,costCny:null,draftVersion:1,quote:draft,httpStatus:200,requestCount:2,stage:'received_adopted',discardReason:''}]}
+assert.ok(validClaims(cx,reasonState))
+assert.ok(canIssue(cx,reasonState))
+// Gate 2 regression: boundary caution clause inside multi-clause cell rewrite must pass canIssue
+const r16Draft='R16C11 首次达线后已经完全恢复。'
+const r16Rewrite='R16C11 第 2 期首次达线，第 3 期再次低于回升线，不代表完全恢复。'
+const r16Rows=checkClaims(cx,r16Draft)
+const r16Ev=sentenceEvidence(cx,r16Rows)
+assert.ok(checkClaims(cx,r16Rewrite).every(r=>r.verdict==='支持'),'R16C11 带不代表完全恢复警示子句应全部判定支持')
+assert.ok(validRewrite({rewrite:r16Rewrite,reason:'R16C11 首达后再次低于回升线，不能认定为完全恢复。'},r16Draft,r16Ev))
+assert.equal(validateAndProcessRewrite(r16Draft,r16Rewrite,r16Ev).accepted,true)
+const r16Finding={type:'表述不当',evidenceIds:['followup/R16C11'],rewrite:r16Rewrite,confidence:0.9,reason:'首达后第 3 期再次低于回升线'}
+const r16State={...initialClaims(cx),checkedAt,draft:r16Draft,rows:r16Rows.map(r=>({...r,decision:'接受建议',ai:{...ai,evidenceIds:r16Finding.evidenceIds},finding:r16Finding,reviewer:'甲',reason:'采纳改写',decidedAt:checkedAt}))}
+assert.ok(validClaims(cx,r16State))
+assert.ok(canIssue(cx,r16State),'R16C11 第 2 期首次达线，第 3 期再次低于回升线，不代表完全恢复。应通过 canIssue')
+// Gate 2 regression: control chars (\u001b ESC, \u007f DEL, \u200e LRM) must be rejected everywhere
+for(const ch of ['\u001b','\u007f','\u200e']){
+  assert.ok(!validRewrite({rewrite:'5 格首次达线'+ch+'。',reason:'含控制符'},cases[0].sentence,cases[0].evidence))
+  assert.ok(!validRewrite({rewrite:'5 格首次达线。',reason:'原因含控制符'+ch},cases[0].sentence,cases[0].evidence))
+  assert.ok(!validFinding({...finding,rewrite:'5 格首次达线'+ch+'。'},cases[0].evidence))
+  assert.ok(!grounded('5 格首次达线'+ch+'。',cases[0].evidence))
+  assert.equal(validateAndProcessRewrite(cases[0].sentence,'5 格首次达线'+ch+'。',cases[0].evidence).accepted,false)
+}
+// Gate 2 regression: meta.calls up to 200 remains valid
+assert.ok(validClaims(cx,{...reasonState,meta:{...reasonState.meta,model:services[1],calls:30}}))
 state.rows[0].finding={...finding,rewrite:'已经完全恢复。'}
 assert.ok(!canIssue(cx,state))
 state.rows[0].ai={...ai,evidenceIds:['fake']}
@@ -159,6 +214,11 @@ const demoRows=checkClaims(cx,demoDraft)
 const demoEv=sentenceEvidence(cx,demoRows)
 assert.ok(grounded('9 格持续降绿，5 格首次达线，4 格缺测未定；历史观测仅显示同期变化。',demoEv))
 assert.ok(postProcessRewrite(demoDraft,'9 格持续降绿，5 格首次达线，4 格缺测未定；历史观测仅显示同期变化。')!==null)
+assert.equal(validateAndProcessRewrite(demoDraft,'9 格持续降绿，其中 5 格首次达线，4 格缺测未定；历史观测仅显示同期变化。',demoEv).accepted,true)
+assert.equal(validateAndProcessRewrite('8 格完全恢复','8 格首次达线。',demoEv).accepted,false)
+assert.equal(validateAndProcessRewrite(demoDraft,'5 格首次达线。4 格缺测未定。',demoEv).accepted,false)
+assert.equal(validateAndProcessRewrite('R16C11 首次达线后完全恢复', '5 格首次达线。', cases[2].evidence).accepted,false)
+assert.equal(validateAndProcessRewrite('4 格缺测未定', '4 格已经完全恢复。', demoEv).accepted,false)
 assert.equal(reviewTimeoutMs,9500)
 
 const storeMap=new Map()
@@ -189,7 +249,7 @@ try{
         return new Response(null,{status:502})
       }
       const res=req.sentence===demoDraft
-        ?{type:'越权结论',evidenceIds:['summary','limits'],rewrite:'5 格首次达线，4 格随访缺测未定；历史观测仅显示同期变化。',confidence:0.9}
+        ?{rewrite:'5 格首次达线，4 格随访缺测未定；历史观测仅显示同期变化。',reason:'已按证据改写为首次达线、缺测未定与同期变化边界。'}
         :{type:'越权结论',evidenceIds:['summary'],rewrite:'5 格首次达线。4 格随访缺测未定。',confidence:0.9}
       return Response.json({model:req.model,promptVersion:reviewVersion,result:res,usage:{tokens:222}})
     }
@@ -201,17 +261,26 @@ try{
   const extCached=await extractClaims(demoDraft,new AbortController().signal,info.runId)
   const revCached=await reviewSentence(demoDraft,demoEv,new AbortController().signal,info.runId)
   assert.equal(networkCalls,3,'同文重复核查必须 0 次网络请求')
+  assert.equal(revCached.httpRequests.length,0)
+  assert.equal(revCached.httpStatus,200)
+  assert.equal(revCached.stage,'received_adopted')
   assert.ok(extCached&&extCached.claims.length===1)
   assert.equal(revCached.finding?.rewrite,'5 格首次达线，4 格随访缺测未定；历史观测仅显示同期变化。')
+  assert.equal(revCached.finding?.reason,'已按证据改写为首次达线、缺测未定与同期变化边界。')
   // Rewrite with sentence count mismatch is discarded cleanly without breaking validClaims
   const badLenSentence='五处已经完全恢复，四处仍在退化'
   const badRev=await reviewSentence(badLenSentence,cases[0].evidence,new AbortController().signal,info.runId)
   assert.equal(badRev.finding,undefined)
   assert.deepEqual(badRev.ai.evidenceIds,[])
+  assert.equal(badRev.stage,'received_rejected')
+  assert.match(badRev.discardReason,/跨句|断句/)
+  assert.equal(badRev.httpRequests.length,1)
   assert.equal(networkCalls,4)
-  // Second check on discarded sentence also hits cache (0 network requests)
+  // Second check on discarded sentence also hits cache (0 network requests) and keeps discardReason
   const badRev2=await reviewSentence(badLenSentence,cases[0].evidence,new AbortController().signal,info.runId)
   assert.equal(badRev2.finding,undefined)
+  assert.equal(badRev2.httpRequests.length,0)
+  assert.match(badRev2.discardReason,/跨句|断句/)
   assert.equal(networkCalls,4)
 }finally{
   globalThis.fetch=origFetch

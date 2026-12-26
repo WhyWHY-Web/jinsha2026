@@ -2,7 +2,14 @@ const CACHE_PREFIX = 'jinsha-shell-'
 const CACHE_NAME = CACHE_PREFIX + 'v1'
 
 self.addEventListener('install', event => {
-  event.waitUntil(self.skipWaiting())
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME).catch(() => null)
+    if (cache) {
+      await cache.addAll(['/']).catch(() => {})
+      await cache.add('/index.html').catch(() => {})
+    }
+    await self.skipWaiting()
+  })())
 })
 
 self.addEventListener('activate', event => {
@@ -61,6 +68,12 @@ self.addEventListener('fetch', event => {
       return cached
     }
 
-    return networkPromise
+    return networkPromise.catch(async error => {
+      if (request.mode === 'navigate' && cache) {
+        const fallback = await cache.match(new URL('/', self.location.origin).href).catch(() => null)
+        if (fallback) return fallback
+      }
+      throw error
+    })
   })())
 })

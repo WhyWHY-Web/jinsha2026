@@ -15,6 +15,7 @@ import { briefStatusNames as statusNames, outcomeText, periodCounts } from '../s
 const rootDir = fileURLToPath(new URL('../', import.meta.url))
 const chromePath =
   process.env.JINSHA_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+const pdftotextPath = 'D:/git/Git/mingw64/bin/pdftotext.exe'
 const patrolRun = '14bd85748b407ac0b91c13b462f01f43'
 
 const mimeTypes = {
@@ -243,7 +244,7 @@ ${printCss}
 </html>`
 }
 
-function inspectPdfWithPython(pdfPath, { expectShiguAnd165 = true, maxPages = 5, maxBytes = 500 * 1024 } = {}) {
+function inspectPdfWithPython(pdfPath, { expectShiguAnd165 = true, expectR16C11 = false, minPages = 1, maxPages = 5, maxBytes = 500 * 1024 } = {}) {
   const py = `
 import json, os, sys
 import pymupdf
@@ -278,13 +279,24 @@ print(json.dumps({
   }
   assert.ok(hasNotoType0, `Expected Type0 NotoSansSC font in ${pdfPath}, got: ${JSON.stringify(info.fonts)}`)
   assert.equal(hasType3, false, `Unexpected Type3 fallback font in ${pdfPath}: ${JSON.stringify(info.fonts)}`)
-  assert.ok(info.pages >= 1 && info.pages <= maxPages, `Expected <= ${maxPages} pages, got ${info.pages} in ${pdfPath}`)
+  assert.ok(info.pages >= minPages && info.pages <= maxPages, `Expected ${minPages}..${maxPages} pages, got ${info.pages} in ${pdfPath}`)
   assert.ok(info.size <= maxBytes, `Expected <= ${maxBytes} bytes, got ${info.size} in ${pdfPath}`)
   if (expectShiguAnd165) {
     assert.ok(info.text.includes('石鼓'), `Missing "石鼓" in extracted PDF text (${pdfPath})`)
     assert.ok(info.text.includes('165'), `Missing "165" in extracted PDF text (${pdfPath})`)
   }
+  if (expectR16C11) {
+    assert.ok(info.text.includes('R16C11'), `Missing "R16C11" in extracted PDF text (${pdfPath})`)
+  }
   return info
+}
+
+async function inspectPdfWithPdftotext(pdfPath, workDir) {
+  const hasTool = await stat(pdftotextPath).then(() => true, () => false)
+  if (!hasTool) return null
+  const outTxt = join(workDir, 'pdftotext-out.txt')
+  await execFileAsync(pdftotextPath, ['-enc', 'UTF-8', pdfPath, outTxt], { timeout: 15_000 })
+  return readFile(outTxt, 'utf8')
 }
 
 async function runChromePrint(url, pdfPath, userDataDir) {
@@ -413,6 +425,80 @@ try {
     )
   } else {
     console.log('[verify_pdf] dist/ not built yet; skipped live ?print=brief check (run npm run build first to include it).')
+  }
+  // 4. Verify client-side downloadable vector text-layer PDF (downloadMeetingPdf / generateMeetingPdfBytes)
+  const fontGzPath = join(rootDir, 'public', 'fonts', 'NotoSansSC-Regular.ttf.gz')
+  const fontGzStat = await stat(fontGzPath)
+  assert.ok(fontGzStat.size > 0 && fontGzStat.size <= 450 * 1024, `Expected NotoSansSC-Regular.ttf.gz <= 450 KiB, got ${fontGzStat.size}`)
+  const { gunzipSync } = await import('fflate')
+  const { createServer: createViteServer } = await import('vite')
+  const { scoped, startMeeting } = await import('../src/meeting-state.ts')
+  const { checkClaims } = await import('../src/claim-review.ts')
+  const { meetingView } = await import('../src/recovery-view.ts')
+  const vite = await createViteServer({
+    configFile: false,
+    server: { middlewareMode: true, watch: null },
+    optimizeDeps: { noDiscovery: true },
+    appType: 'custom',
+    logLevel: 'silent',
+  })
+  try {
+    const pdfMod = await vite.ssrLoadModule('/src/meeting-pdf.ts')
+    const batch = scoped(
+      {
+        info: runData.info,
+        rows: runData.cells,
+        visible: runData.cells,
+        selected: undefined,
+        totals: runData.info.totals,
+        catalog: store.catalog,
+        view: meetingView(patrolRun),
+        selection: patrolRun + '?status=drop',
+        frame: runData.info.frames.length - 1,
+        switchRun: () => {},
+        choose: () => {},
+        change: () => {},
+        retry: () => {},
+      },
+      { status: 'drop' },
+    )
+    const fontBase64 = Buffer.from(gunzipSync(new Uint8Array(await readFile(fontGzPath)))).toString('base64')
+
+    for (const [label, draftText] of [
+      ['1-sentence', 'R16C11 已完全恢复。'],
+      ['4-sentence', startMeeting(batch).claims.draft],
+    ]) {
+      const m = startMeeting(batch)
+      m.claims.draft = draftText
+      m.claims.rows = checkClaims(batch, draftText)
+      const generated = await pdfMod.generateMeetingPdfBytes(
+        batch,
+        { ...m, text: draftText },
+        { fontBase64 },
+      )
+      const vectorPdfPath = join(workDir, `vector-${label}.pdf`)
+      await writeFile(vectorPdfPath, generated.bytes)
+      const vectorInfo = inspectPdfWithPython(vectorPdfPath, {
+        expectShiguAnd165: true,
+        expectR16C11: true,
+        minPages: 4,
+        maxPages: 5,
+      })
+      for (const token of ['9', '5', '4', '一、会审结论', '二、逐句核查表', '三、依据清单', '四、数据与边界']) {
+        assert.ok(vectorInfo.text.includes(token), `Missing "${token}" in ${label} vector PDF`)
+      }
+      const pdftotextOut = await inspectPdfWithPdftotext(vectorPdfPath, workDir)
+      if (pdftotextOut !== null) {
+        for (const token of ['石鼓', '165', '9', '5', '4', 'R16C11']) {
+          assert.ok(pdftotextOut.includes(token), `pdftotext missing "${token}" in ${label} vector PDF`)
+        }
+      }
+      console.log(
+        `[verify_pdf] Vector PDF (${label}) OK: ${vectorInfo.pages} pages, ${(vectorInfo.size / 1024).toFixed(1)} KiB, font=${vectorInfo.fonts.filter((f) => /NotoSansSC/i.test(f.basefont || '')).map((f) => `${f.basefont}(${f.type})`).join(', ')}`,
+      )
+    }
+  } finally {
+    await vite.close()
   }
 } finally {
   if (server) await new Promise((resolveClose) => server.close(resolveClose))

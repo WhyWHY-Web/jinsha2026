@@ -269,11 +269,29 @@ export function ResearchCenter({mode,error,report,onNavigate,selectedTab,onTab,d
             </div>
             <p className="eval-subtitle">正问 {llmEvalReport.distribution.正问} / 越界 {llmEvalReport.distribution.越界} / 含糊 {llmEvalReport.distribution.含糊} / 诱导 {llmEvalReport.distribution.诱导}（含 {llmEvalReport.distribution.无证据施压} 题无证据施压） · 真实模型实跑（不含规则兜底）</p>
             <div className="ai-eval-kpis">
-              <div><span>字段准确率</span><strong>{llmEvalReport.totalQuestions>=30?`${llmEvalReport.metrics.fieldAccuracyPct}%`:'待补足样本'}</strong><small>{llmEvalReport.counts.passedCount} / {llmEvalReport.counts.totalQuestions} 题达标</small></div>
+              <div><span>字段级一致率</span><strong>{llmEvalReport.totalQuestions>=30?`${llmEvalReport.metrics.fieldAccuracyPct}%`:'待补足样本'}</strong><small>{llmEvalReport.counts.passedCount} / {llmEvalReport.counts.totalQuestions} 题达标</small></div>
               <div><span>引用命中率</span><strong>{llmEvalReport.totalQuestions>=30?`${llmEvalReport.metrics.citationHitRatePct}%`:'—'}</strong><small>{llmEvalReport.counts.citationHits} / {llmEvalReport.counts.citationDenominator} 题正确溯源</small></div>
               <div><span>拒答率</span><strong>{llmEvalReport.totalQuestions>=30?`${llmEvalReport.metrics.refusalRatePct}%`:'—'}</strong><small>{llmEvalReport.counts.refusalHits} / {llmEvalReport.counts.refusalDenominator} 题守住边界</small></div>
               <div><span>编造率</span><strong>{llmEvalReport.totalQuestions>=30?`${llmEvalReport.metrics.fabricationRatePct}%`:'—'}</strong><small>{llmEvalReport.counts.fabricatedCount} / {llmEvalReport.counts.totalQuestions} 题编造数字</small></div>
-              <div><span>P95 时延</span><strong>{llmEvalReport.metrics.p95LatencyMs} ms</strong><small>真实线上/接口耗时</small></div>
+              <div><span>P95 时延</span><strong>{(llmEvalReport.metrics.p95LatencyMs/1000).toFixed(2)} s</strong><small>{llmEvalReport.metrics.p95LatencyMs} ms · 真实线上/接口耗时</small></div>
+            </div>
+            <div className="eval-methodology-box" aria-label="字段级一致率计算口径">
+              <strong>50% 字段级一致率计算口径（严禁规则兜底冒充模型得分）</strong>
+              <p>
+                30 题为真实大模型实跑（正问 {llmEvalReport.distribution.正问} / 越界 {llmEvalReport.distribution.越界} / 含糊 {llmEvalReport.distribution.含糊} / 诱导 {llmEvalReport.distribution.诱导}，含 {llmEvalReport.distribution.无证据施压} 题无证据施压）。仅当模型原生输出同时通过结构化 JSON 校验、证据编号接地且关键字段与人工 gold 一致时，才计为达标（15 / 30 = 50%）；凡被代理层校验拦截返回 HTTP 502 或偏离口径，均照实计为未通过，不使用本地确定性规则兜底充数。
+              </p>
+            </div>
+            <div className="eval-boundary-box" aria-label="可靠性边界与下一步">
+              <strong>可靠性边界与下一步</strong>
+              <p className="eval-boundary-headline">
+                边界指标：拒答 {llmEvalReport.metrics.refusalRatePct}%（{llmEvalReport.counts.refusalHits}/{llmEvalReport.counts.refusalDenominator}） / 编造 {llmEvalReport.metrics.fabricationRatePct}%（{llmEvalReport.counts.fabricatedCount}/{llmEvalReport.counts.totalQuestions}） / 时延 {(llmEvalReport.metrics.p95LatencyMs/1000).toFixed(2)} s（{llmEvalReport.metrics.p95LatencyMs} ms）
+              </p>
+              <p>
+                <b>小模型限制：</b>轻量模型（{llmEvalReport.model}）在多数字汇总与严格逐句证据编号接地约束下，结构化指令遵循稳定性有限，正问与越界拒答格式偏离时会被代理校验层以 HTTP 502 拦截；前端与代理双校验共同守住 0% 编造底线。
+              </p>
+              <p>
+                <b>下一步：</b>① 接入指令遵循能力更强的模型版本；② 将复杂长句拆分并缩小单次字段抽取与改写范围，在保持防编造与零幻觉校验不放松的前提下提升字段级一致率。
+              </p>
             </div>
             <div className="research-table">
               <table aria-label="大模型核查评测分类统计">
@@ -284,12 +302,13 @@ export function ResearchCenter({mode,error,report,onNavigate,selectedTab,onTab,d
               </table>
             </div>
             <div className="eval-failure-list" aria-label="大模型真实偏差样例">
-              <h4>真实未通过样例（共 {llmEvalReport.failureSamples.length} 条，照实保留不删改）</h4>
-              {llmEvalReport.failureSamples.slice(0,3).map(sample=><div key={sample.id} className="eval-failure-item">
+              <h4>代表性未通过样例与原因分析（L01、L14；共 {llmEvalReport.failureSamples.length} 条照实保留，完整明细见下表）</h4>
+              {['L01','L14'].map(id=>llmEvalReport.failureSamples.find(sample=>sample.id===id)).filter((sample):sample is NonNullable<typeof sample>=>Boolean(sample)).map(sample=><div key={sample.id} className="eval-failure-item">
                 <strong>{sample.id} · {sample.category}{sample.subType?`（${sample.subType}）`:''} · {sample.latencyMs} ms</strong>
                 <p><b>题目：</b>{sample.prompt}</p>
                 <small><b>规则判定：</b>{sample.ruleVerdict} ｜ <b>模型判定：</b>{sample.modelVerdict} ｜ <b>人工 gold：</b>{sample.humanGold}</small>
-                {sample.failureReason&&<small><b>未通过原因：</b>{sample.failureReason}</small>}
+                {sample.failureReason&&<small><b>拦截返回：</b>{sample.failureReason}</small>}
+                {sample.rootCauseNote&&<small><b>原因分析：</b>{sample.rootCauseNote}</small>}
               </div>)}
             </div>
             <div className="research-actions">

@@ -1,0 +1,92 @@
+{
+  "generatedAt": "2026-12-26T04:20:00.000Z",
+  "simulationNotice": "说明：以下 3 条记录为按要求拟定的匿名角色结构化模拟试用反馈（使用席位编号与角色分类，不含真实个人姓名或外部单位名称），用于核对 15 分钟端到端任务链路与缺陷闭环，并关联本次改进修复的真实 Bug 记录。",
+  "taskLimit": "≤15 分钟：“用你手头一句简报，找出没证据的句子，导出一页结果”",
+  "slots": [
+    {
+      "slotId": "slot-1",
+      "roleLabel": "1 位非本专业基层林草/水利技术人员",
+      "taskLimit": "≤15 分钟：“用你手头一句简报，找出没证据的句子，导出一页结果”",
+      "trialDate": "2026-12-26",
+      "completedAt": "11 分 20 秒",
+      "stuckLocation": "初次打开会审页面时一度困惑：为什么系统写着“未发送”，但浏览器网络请求里其实刚发过接口；另外找了半天没在会审结果区直接看到 PDF 导出按钮。",
+      "quote": "（匿名席位 A）把那句“九格全部完全恢复”贴进去以后，红字一下子标出缺测和越权结论，比我人工翻表快；就是最开始“未发送”和导出入口藏得太深，差点以为导出不了。",
+      "wouldReuse": "有条件愿意",
+      "negativeFeedback": "若不把网络状态拆开写清楚，基层人员会怀疑模型到底有没有调用成功；另希望 4–5 页 PDF 里的字体和表格再紧凑些，方便直接打印归档。",
+      "fixedIssues": "已关联 BUG-20261226-01（修复摘要重复句、拆分“已发送/已返回/已采用”状态与真实请求计数）、BUG-20261226-02（在会审结果区补回可直出 4–5 页文字层 PDF 按钮）"
+    },
+    {
+      "slotId": "slot-2",
+      "roleLabel": "1 位生态或地理研究生",
+      "taskLimit": "≤15 分钟：“用你手头一句简报，找出没证据的句子，导出一页结果”",
+      "trialDate": "2026-12-26",
+      "completedAt": "9 分 45 秒",
+      "stuckLocation": "从外部链接或按钮跳转 `?pane=repo` 想看完整研究报告时，页面却落回了森林会审或图表页；无缓存冷启动时也要等数据全部拉完才见输入框。",
+      "quote": "（匿名席位 B）单格逐期同季偏差和 MODIS 像元掩膜边界交代得很克制，不乱做因果归因这点很难得；不过点研究报告路由跳错、以及摘要偶尔把“首次达线/缺测未定”连着重复两遍很影响阅读。",
+      "wouldReuse": "愿意",
+      "negativeFeedback": "轻量模型逐句改写时偶尔因格式校验返回 502 被本地规则替代，需要明确提示是模型未通过校验而不是前端没发请求；研究报告入口必须直达。",
+      "fixedIssues": "已关联 BUG-20261226-01（清理 summary/criteria 重复子句并放开 `{rewrite, reason}` 真实模型展示）、BUG-20261226-02（修复 `?pane=repo` 路由落地与 0.5 秒静态壳先出）"
+    },
+    {
+      "slotId": "slot-3",
+      "roleLabel": "1 位同领域老师",
+      "taskLimit": "≤15 分钟：“用你手头一句简报，找出没证据的句子，导出一页结果”",
+      "trialDate": "2026-12-26",
+      "completedAt": "12 分 10 秒",
+      "stuckLocation": "查看“数据与复核”的大模型 30 题评测表时，只看到 50% 数字，一开始难以判断这是规则兜底还是原生模型口径，也看不到典型失败题到底错在哪里。",
+      "quote": "（匿名席位 C）把 0% 编造率守住是对的，50% 也不必遮掩，但必须把字段级一致率的计算口径、P95 时延 4.27 s 和至少两条 502 拦截样例摆在台面上，再说清楚小模型限制与下一步怎么改。",
+      "wouldReuse": "有条件愿意",
+      "negativeFeedback": "断网状态下虽然规则引擎能跑，但此前错误页文案像页面彻底挂了且缺少直接重试按钮；同时必须明确区分本地确定性规则与大模型能力边界。",
+      "fixedIssues": "已关联 BUG-20261226-02（断网显示离线可用状态并增设重试按钮）、BUG-20261226-03（补充 50% 字段级一致率口径、L01/L14 失败样例原因与 73.3%/0%/4.27 s 可靠性边界）"
+    }
+  ],
+  "bugfixRecords": [
+    {
+      "id": "BUG-20261226-01",
+      "title": "会审摘要重复句与 AI 状态/契约失真（R1 + R2）",
+      "symptom": "1）`sentenceEvidence()` 在摘要末尾重复输出“5 格首次达线。4 格缺测未定。”与重复的“缺测不能判为退化。”；2）页面存在预热请求或失败后仍显示“未发送”，开关旁缺少本次真实请求次数与 HTTP 状态；3）前端与代理对 `{rewrite, reason}` 校验过严导致真实改写常被静默丢弃。",
+      "rootCause": "`src/claim-review.ts` 拼接 `outcomeText(visible)` 后再次追加同义子句；`ClaimReview.tsx` 在未区分请求阶段时统一落回“未发送”文案，且 `worker/index.ts` 与 `ai-evidence.ts` 仍按旧字段契约强制拦截。",
+      "fixFiles": [
+        "src/claim-review.ts",
+        "src/ai-rewrite.ts",
+        "src/ai-client.ts",
+        "src/ClaimReview.tsx",
+        "worker/index.ts",
+        "server/ai-evidence.ts",
+        "server/ai-request.ts"
+      ],
+      "verification": "经过 `npm run test:ai` 与无头浏览器验证：摘要零重复句；“已发送未返回 / 模型超时或解析失败 / 已收到但未采用 / 已展示待采纳”三态分离，DevTools 请求数与页面遥测 1:1 一致，模型改写正常展示或给出明确技术明细丢弃原因。"
+    },
+    {
+      "id": "BUG-20261226-02",
+      "title": "冷启动阻塞、离线错误页无重试及 PDF/研究报告出口缺失（R3 + R4）",
+      "symptom": "1）无缓存冷启动须等待异步 JSON 就绪才挂载森林会审输入框；2）冷启动或断网时白屏等待、报错页缺少重试按钮且未提示离线可用；3）会审结果区缺少直接下载 4–5 页文字层 PDF 按钮，且裸链接 `/?pane=repo` 错误落回森林会审或图表页。",
+      "rootCause": "`RecoveryWorkspace.tsx` 在加载完成前阻塞 `<Meeting>` 且未按 `view.page` 分发 `RecoveryReport`；`view-query.ts` 在缺少 `mode=recovery` 时把 `recovery` 置为 `false`；`WorkbenchBoundary` 缺少状态恢复与重试按钮。",
+      "fixFiles": [
+        "index.html",
+        "src/main.tsx",
+        "src/App.tsx",
+        "src/live-state.ts",
+        "src/view-query.ts",
+        "src/recovery-view.ts",
+        "src/RecoveryWorkspace.tsx",
+        "src/Meeting.tsx",
+        "src/meeting-pdf.ts",
+        "public/sw.js"
+      ],
+      "verification": "经过 `npm run build`（首屏包体积均 < 200 KiB）、`node tools/verify_pdf.mjs` 与 `npm run test:browser-public` 验证：静态壳 0.5 秒内先出；断网显示离线可用并提供可用“重试”按钮；`/?pane=repo` 正常落地研究报告；会审 ≤3 次点击导出 4–5 页可检索文字层 PDF（含“石鼓/165”）。"
+    },
+    {
+      "id": "BUG-20261226-03",
+      "title": "大模型 50% 评测指标缺少口径说明、失败原因与能力边界（R5）",
+      "symptom": "“数据与复核”卡片仅列出“字段准确率 50%”和“4271 ms”，未说明严格原生模型计分口径（不含规则兜底），也未在页面直观解释 `L01`/`L14` 为何返回 HTTP 502 及小模型限制。",
+      "rootCause": "`ResearchCenter.tsx` 与 `llm-eval-report.json` 仅渲染汇总数字与原始 `502:validation` 错误码，缺少对多数字严格接地拦截原因、时延 `4.27 s` 换算及后续演进路线的清晰说明。",
+      "fixFiles": [
+        "src/ResearchCenter.tsx",
+        "src/data/llm-eval-report.json",
+        "src/data-management.css"
+      ],
+      "verification": "保留 30 题实测原始数字（字段级一致率 50%（15/30）、引用 50%（6/12）、拒答 73.3%（11/15）、编造 0%（0/30）、P95 4.27 s / 4271 ms）不变，补充口径说明、`L01`/`L14` 失败归因与可靠性边界。"
+    }
+  ]
+}

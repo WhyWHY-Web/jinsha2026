@@ -380,3 +380,7 @@
   .mt-landing-actions{flex-wrap:wrap}
   .mt-landing-actions button{width:100%}
 }
+.mt-data-alert{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;border-radius:10px;padding:10px 14px}
+.mt-landing-pending{margin:0;padding:8px 12px;border-radius:9px;background:var(--ui-active);border:1px solid var(--ui-accent-edge);color:var(--ui-accent);font-size:13px;line-height:1.5}
+.mt-evidence-loading{padding:24px;text-align:center;color:var(--ui-muted)}
+.mt-pdf-status{display:block;margin-top:4px;color:var(--ui-accent)}

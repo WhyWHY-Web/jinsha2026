@@ -28,7 +28,8 @@ function prime(pages,first,last,meeting) {
   const scene=q.get('scene')||'dashboard'
   const home=!['board','boardMetric','remote','study','station','year','plan','drop','scope','budget','mode','pane','runId'].some(k=>q.has(k))
   const study=q.has('board')?q.get('board')==='study':!q.has('boardMetric')&&!q.has('remote')
-  const start=scene!=='dashboard'?scene:home?'meeting':!study?'board':q.get('mode')==='recovery'?q.get('pane')||'map':'annual'
+  const pane=q.get('pane')==='repo'?'report':q.get('pane')
+  const start=scene!=='dashboard'?scene:home?'meeting':!study?'board':(q.get('mode')==='recovery'||q.has('pane'))?pane||'map':'annual'
   prepare(start)
   // Start the default dataset alongside the app. Never turn an unchecked
   // value from the address bar into a preload URL.
@@ -62,7 +63,7 @@ function prime(pages,first,last,meeting) {
       preload('map/display/river-network','low')
     }
   }
-  if(['meeting','years','map','events','groups','validation','reviews','report'].includes(start))preload('recovery/catalog')
+  if(['meeting','years','map','events','groups','validation','reviews','report','repo'].includes(start))preload('recovery/catalog')
   const intent=event=>{
     const key=event.target.closest?.('[data-scene-target]')?.dataset.sceneTarget
     if(key&&!navigator.connection?.saveData)prepare(key)
@@ -157,7 +158,7 @@ export async function buildSiteCache(output,boot) {
     if(/^contours-[a-z]+-.+\.json$/.test(name))contours.push('assets/'+name)
   }
   for(const path of contours)if(path.startsWith('assets/contours-'+meeting.area+'-'))files.add(path)
-  for(const font of ['fonts/NotoSansSC-Regular.woff2','fonts/NotoSansSC-Bold.woff2']){
+  for(const font of ['fonts/NotoSansSC-Regular.woff2','fonts/NotoSansSC-Bold.woff2','fonts/NotoSansSC-Regular.ttf.gz']){
     if((await stat(join(output,font)).catch(()=>null))?.isFile())files.add(font)
   }
   const warm=Array.from(files).filter(path=>!/(?:html2canvas|maplibre|\.worker[-.])/i.test(path))

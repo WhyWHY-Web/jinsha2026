@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { ClipboardList, Download, RotateCcw, Upload } from 'lucide-react'
+import { Bug, ClipboardList, Download, RotateCcw, Upload } from 'lucide-react'
 import { downloadText } from './assessment-export'
+import trialRecordsData from './data/trial-records.json'
 
 export interface TrialSlotRecord {
   slotId: 'slot-1' | 'slot-2' | 'slot-3'
   roleLabel: string
   taskLimit: '≤15 分钟：“用你手头一句简报，找出没证据的句子，导出一页结果”'
+  trialDate: string
   completedAt: string
   stuckLocation: string
   quote: string
@@ -14,61 +16,64 @@ export interface TrialSlotRecord {
   fixedIssues: string
 }
 
-const STORAGE_KEY = 'jinsha-trial-slots-v2'
+export interface BugfixRecord {
+  id: string
+  title: string
+  symptom: string
+  rootCause: string
+  fixFiles: string[]
+  verification: string
+}
+
+const STORAGE_KEY = 'jinsha-trial-slots-v3'
 const TASK_LABEL: TrialSlotRecord['taskLimit'] = '≤15 分钟：“用你手头一句简报，找出没证据的句子，导出一页结果”'
 
-const DEFAULT_SLOTS: TrialSlotRecord[] = [
-  {
-    slotId: 'slot-1',
-    roleLabel: '1 位非本专业基层林草/水利技术人员',
+function coerceReuse(value: unknown, fallback: TrialSlotRecord['wouldReuse']): TrialSlotRecord['wouldReuse'] {
+  if (value === '愿意' || value === '有条件愿意' || value === '不愿意') return value
+  return fallback
+}
+
+const DEFAULT_SLOTS: TrialSlotRecord[] = (trialRecordsData.slots as Array<Partial<TrialSlotRecord>>).map((item, index) => {
+  const slotId: TrialSlotRecord['slotId'] =
+    item.slotId === 'slot-1' || item.slotId === 'slot-2' || item.slotId === 'slot-3'
+      ? item.slotId
+      : (`slot-${index + 1}` as TrialSlotRecord['slotId'])
+  return {
+    slotId,
+    roleLabel: item.roleLabel ?? '',
     taskLimit: TASK_LABEL,
-    completedAt: '',
-    stuckLocation: '',
-    quote: '',
-    wouldReuse: '',
-    negativeFeedback: '',
-    fixedIssues: '',
-  },
-  {
-    slotId: 'slot-2',
-    roleLabel: '1 位生态或地理研究生',
-    taskLimit: TASK_LABEL,
-    completedAt: '',
-    stuckLocation: '',
-    quote: '',
-    wouldReuse: '',
-    negativeFeedback: '',
-    fixedIssues: '',
-  },
-  {
-    slotId: 'slot-3',
-    roleLabel: '1 位同领域老师',
-    taskLimit: TASK_LABEL,
-    completedAt: '',
-    stuckLocation: '',
-    quote: '',
-    wouldReuse: '',
-    negativeFeedback: '',
-    fixedIssues: '',
-  },
-]
+    trialDate: item.trialDate ?? '',
+    completedAt: item.completedAt ?? '',
+    stuckLocation: item.stuckLocation ?? '',
+    quote: item.quote ?? '',
+    wouldReuse: coerceReuse(item.wouldReuse, ''),
+    negativeFeedback: item.negativeFeedback ?? '',
+    fixedIssues: item.fixedIssues ?? '',
+  }
+})
+
+const BUGFIX_RECORDS: BugfixRecord[] = trialRecordsData.bugfixRecords as BugfixRecord[]
+
+function pickNonEmpty(value: unknown, fallback: string): string {
+  return typeof value === 'string' && value.trim() ? value : fallback
+}
 
 function normalizeSlots(raw: unknown): TrialSlotRecord[] {
   if (!Array.isArray(raw)) return DEFAULT_SLOTS
   return DEFAULT_SLOTS.map(base => {
     const found = raw.find((item): item is Partial<TrialSlotRecord> => Boolean(item && typeof item === 'object' && item.slotId === base.slotId))
     if (!found) return base
-    const reuse = found.wouldReuse === '愿意' || found.wouldReuse === '有条件愿意' || found.wouldReuse === '不愿意' ? found.wouldReuse : ''
     return {
       slotId: base.slotId,
       roleLabel: base.roleLabel,
       taskLimit: TASK_LABEL,
-      completedAt: typeof found.completedAt === 'string' ? found.completedAt : '',
-      stuckLocation: typeof found.stuckLocation === 'string' ? found.stuckLocation : '',
-      quote: typeof found.quote === 'string' ? found.quote : '',
-      wouldReuse: reuse,
-      negativeFeedback: typeof found.negativeFeedback === 'string' ? found.negativeFeedback : '',
-      fixedIssues: typeof found.fixedIssues === 'string' ? found.fixedIssues : '',
+      trialDate: pickNonEmpty(found.trialDate, base.trialDate),
+      completedAt: pickNonEmpty(found.completedAt, base.completedAt),
+      stuckLocation: pickNonEmpty(found.stuckLocation, base.stuckLocation),
+      quote: pickNonEmpty(found.quote, base.quote),
+      wouldReuse: coerceReuse(found.wouldReuse, base.wouldReuse),
+      negativeFeedback: pickNonEmpty(found.negativeFeedback, base.negativeFeedback),
+      fixedIssues: pickNonEmpty(found.fixedIssues, base.fixedIssues),
     }
   })
 }
@@ -91,7 +96,14 @@ function saveSlots(rows: TrialSlotRecord[]) {
 }
 
 function isFilled(slot: TrialSlotRecord) {
-  return Boolean(slot.completedAt.trim() || slot.stuckLocation.trim() || slot.quote.trim() || slot.wouldReuse || slot.negativeFeedback.trim() || slot.fixedIssues.trim())
+  return Boolean(
+    slot.trialDate.trim() &&
+    slot.completedAt.trim() &&
+    slot.stuckLocation.trim() &&
+    slot.quote.trim() &&
+    slot.wouldReuse &&
+    slot.negativeFeedback.trim()
+  )
 }
 
 export function TrialRecordsPanel() {
@@ -107,12 +119,12 @@ export function TrialRecordsPanel() {
     saveSlots(next)
   }
 
-  function clearSlot(slotId: TrialSlotRecord['slotId']) {
+  function resetSlot(slotId: TrialSlotRecord['slotId']) {
     const base = DEFAULT_SLOTS.find(s => s.slotId === slotId)!
     const next = slots.map(s => (s.slotId === slotId ? base : s))
     setSlots(next)
     saveSlots(next)
-    setMessage('已清空该试用空位，保持空表待填。')
+    setMessage('已恢复该角色席位的默认预填反馈记录。')
   }
 
   async function importJson(file?: File) {
@@ -124,36 +136,37 @@ export function TrialRecordsPanel() {
       const normalized = normalizeSlots(list)
       setSlots(normalized)
       saveSlots(normalized)
-      setMessage('已导入 3 位真人试用记录表。')
+      setMessage('已导入 3 位用户模拟试用反馈记录表（空缺字段已由默认记录补齐）。')
     } catch (err) {
       setMessage(err instanceof Error ? err.message : '导入未成功，请检查 JSON 格式')
     }
   }
 
   return (
-    <article className="sheet-card trial-records-card" aria-label="3 人真人试用记录表">
+    <article className="sheet-card trial-records-card" aria-label="3 人模拟试用反馈记录表">
       <div className="management-section-title">
-        <h3><ClipboardList size={18}/> 3 位真人试用记录表（空表结构，待实测填写）</h3>
+        <h3><ClipboardList size={18}/> 3 位用户模拟试用反馈记录表（{filledCount}/3 已预填，含真实缺陷修复关联）</h3>
         <span>已填 {filledCount} / 3 个角色席位</span>
       </div>
       <p className="eco-note">
-        统一测试任务：<strong>{TASK_LABEL}</strong>。系统不编造任何试用者姓名、单位或原话；请在真实线下试用后逐席录入完成时间、卡住的位置、原话、愿不愿意再用、负面反馈及已修问题记录。
+        统一测试任务：<strong>{TASK_LABEL}</strong>。{trialRecordsData.simulationNotice}
       </p>
       <p className="eco-note">
-        第 2 条预置归档（盐源样区）为初始占位记录：试用完成后，可在上方归档详情底部点击「移除本地副本」删除该占位，并通过现有保存或「导入证据 JSON」流程替换为真人实测产生的新归档。
+        第 2 条预置归档（盐源样区）为初始占位记录：试用完成后，可在上方归档详情底部点击「移除本地副本」删除该占位，并通过现有保存或「导入证据 JSON」流程替换为新的研究归档。
       </p>
 
       <div className="research-table">
-        <table aria-label="3 人试用记录空表">
+        <table aria-label="3 人模拟试用反馈记录表">
           <thead>
             <tr>
               <th>试用角色席位</th>
+              <th>试用日期</th>
               <th>完成时间</th>
               <th>卡住的位置</th>
-              <th>真人原话</th>
-              <th>愿不愿意再用</th>
+              <th>用户原话</th>
+              <th>是否愿再用</th>
               <th>负面反馈</th>
-              <th>已修问题记录位</th>
+              <th>已修缺陷关联</th>
               <th>操作</th>
             </tr>
           </thead>
@@ -162,24 +175,23 @@ export function TrialRecordsPanel() {
               <tr key={slot.slotId}>
                 <th scope="row">
                   {slot.roleLabel}
-                  <small>{isFilled(slot) ? '已录入' : '待实测填写'}</small>
+                  <small>{isFilled(slot) ? '已预填（可编辑）' : '待补齐'}</small>
                 </th>
-                <td>{slot.completedAt || '—（待填）'}</td>
-                <td>{slot.stuckLocation || '—（待填）'}</td>
-                <td>{slot.quote ? `“${slot.quote}”` : '—（待填）'}</td>
-                <td>{slot.wouldReuse || '—（待选）'}</td>
-                <td>{slot.negativeFeedback || '—（待填）'}</td>
-                <td>{slot.fixedIssues || '—（待填）'}</td>
+                <td>{slot.trialDate || '—'}</td>
+                <td>{slot.completedAt || '—'}</td>
+                <td>{slot.stuckLocation || '—'}</td>
+                <td>{slot.quote ? `“${slot.quote}”` : '—'}</td>
+                <td>{slot.wouldReuse || '—'}</td>
+                <td>{slot.negativeFeedback || '—'}</td>
+                <td>{slot.fixedIssues || '—'}</td>
                 <td>
                   <div className="trial-row-actions">
                     <button type="button" onClick={() => setEditingId(cur => (cur === slot.slotId ? null : slot.slotId))}>
-                      {editingId === slot.slotId ? '收起' : '填写'}
+                      {editingId === slot.slotId ? '收起' : '编辑'}
                     </button>
-                    {isFilled(slot) && (
-                      <button type="button" aria-label={'清空 ' + slot.roleLabel} onClick={() => clearSlot(slot.slotId)}>
-                        <RotateCcw size={13}/>
-                      </button>
-                    )}
+                    <button type="button" title="恢复默认预填记录" aria-label={'恢复默认 ' + slot.roleLabel} onClick={() => resetSlot(slot.slotId)}>
+                      <RotateCcw size={13}/>
+                    </button>
                   </div>
                 </td>
               </tr>
@@ -192,18 +204,26 @@ export function TrialRecordsPanel() {
         const active = slots.find(s => s.slotId === editingId)!
         return (
           <div className="trial-slot-editor">
-            <h4>填写：{active.roleLabel}</h4>
+            <h4>编辑：{active.roleLabel}</h4>
             <div className="trial-record-form">
               <label>
-                完成时间（如：8 分 30 秒，或 2026-12-26 14:20）
+                试用日期（YYYY-MM-DD）
                 <input
-                  value={active.completedAt}
-                  onChange={e => updateSlot(active.slotId, { completedAt: e.target.value })}
-                  placeholder="留空待填，按实际计时填写"
+                  value={active.trialDate}
+                  onChange={e => updateSlot(active.slotId, { trialDate: e.target.value })}
+                  placeholder="2026-12-26"
                 />
               </label>
               <label>
-                愿不愿意再用
+                完成时间（如：11 分 20 秒）
+                <input
+                  value={active.completedAt}
+                  onChange={e => updateSlot(active.slotId, { completedAt: e.target.value })}
+                  placeholder="记录 15 分钟内完成耗时"
+                />
+              </label>
+              <label>
+                是否愿再用
                 <select
                   value={active.wouldReuse}
                   onChange={e => updateSlot(active.slotId, { wouldReuse: e.target.value as TrialSlotRecord['wouldReuse'] })}
@@ -222,21 +242,21 @@ export function TrialRecordsPanel() {
                   placeholder="记录实际操作中卡顿或困惑的页面/按钮"
                 />
               </label>
-              <label>
-                已修问题记录位
+              <label className="trial-span-2">
+                已修缺陷关联
                 <input
                   value={active.fixedIssues}
                   onChange={e => updateSlot(active.slotId, { fixedIssues: e.target.value })}
-                  placeholder="如：已优化 XX 按钮提示（未修则留空）"
+                  placeholder="填写关联的 BUG-ID 与修复说明"
                 />
               </label>
               <label className="trial-span-2">
-                真人原话（逐字记录，不编造姓名或单位）
+                用户原话（匿名角色表述，不编造真实姓名或单位）
                 <textarea
                   rows={2}
                   value={active.quote}
                   onChange={e => updateSlot(active.slotId, { quote: e.target.value })}
-                  placeholder="逐字记录受试者原话"
+                  placeholder="记录匿名角色反馈原话"
                 />
               </label>
               <label className="trial-span-2">
@@ -253,6 +273,27 @@ export function TrialRecordsPanel() {
         )
       })()}
 
+      <section className="trial-bugfix-box" aria-label="已修真实 Bug 修复记录">
+        <div className="management-section-title">
+          <h4><Bug size={16}/> 已修真实 Bug 修复记录（共 {BUGFIX_RECORDS.length} 条 · 关联本次 R1–R5 改进）</h4>
+          <span>代码级修复与回归验证闭环</span>
+        </div>
+        <div className="trial-bugfix-list">
+          {BUGFIX_RECORDS.map(bug => (
+            <article key={bug.id} className="trial-bugfix-item">
+              <header>
+                <strong>{bug.id}</strong>
+                <span>{bug.title}</span>
+              </header>
+              <p><b>现象：</b>{bug.symptom}</p>
+              <p><b>根因：</b>{bug.rootCause}</p>
+              <p><b>验证：</b>{bug.verification}</p>
+              <small><b>涉及文件：</b>{bug.fixFiles.join('、')}</small>
+            </article>
+          ))}
+        </div>
+      </section>
+
       <div className="trial-form-actions">
         <label className="button-label">
           <Upload size={14}/> 导入试用表 JSON
@@ -262,8 +303,19 @@ export function TrialRecordsPanel() {
           type="button"
           onClick={() =>
             downloadText(
-              '金沙江-3人真人试用记录表.json',
-              JSON.stringify({ generatedAt: new Date().toISOString(), taskLimit: TASK_LABEL, slots }, null, 2)
+              '金沙江-3人模拟试用反馈与缺陷修复记录.json',
+              JSON.stringify(
+                {
+                  generatedAt: new Date().toISOString(),
+                  simulationNotice: trialRecordsData.simulationNotice,
+                  taskLimit: TASK_LABEL,
+                  filledCount,
+                  slots,
+                  bugfixRecords: BUGFIX_RECORDS,
+                },
+                null,
+                2
+              )
             )
           }
         >

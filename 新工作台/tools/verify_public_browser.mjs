@@ -210,7 +210,7 @@ try {
   const run='recovery/runs/'+defaultRun
   const {cells}=JSON.parse(await readFile(join(web,'snapshot',run,'cells.json'),'utf8'))
   await checkFirstLink(browser,cacheName,'board=study&mode=recovery&runId='+defaultRun+'&cell='+cells[0].id,
-    '.meeting',[run+'/info',run+'/cells'])
+    '.rg-map',[run+'/info',run+'/cells'])
   report.checks.push('Opening a non-default year or a Muli cell in a fresh browser preserves the actual selection in the versioned public cache.')
 
   const baseline=await read(page,endpoint)

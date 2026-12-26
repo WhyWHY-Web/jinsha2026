@@ -52,9 +52,28 @@ export function useReadRetry(retryWhenOnline:boolean) {
   return [attempt,()=>setAttempt(n=>n+1)] as const
 }
 
+export function useOnlineState(): boolean {
+  const [online, setOnline] = useState<boolean>(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine
+  )
+  useEffect(() => {
+    const onOnline = () => setOnline(true)
+    const onOffline = () => setOnline(false)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+    }
+  }, [])
+  return online
+}
+
 export function useLiveStatus() {
   const [status,setStatus]=useState<LiveStatus|null>(null),[error,setError]=useState('')
+  const online=useOnlineState()
   const offlineSnapshot=useOfflineSnapshot()
+  const offlineAvailable=offlineSnapshot || !online
   const [version,refresh]=useReadRetry(!!error)
   const [checkedAt,setCheckedAt]=useState(0)
   useEffect(()=>{
@@ -79,5 +98,5 @@ export function useLiveStatus() {
       document.removeEventListener('visibilitychange',visible)
     }
   },[version])
-  return {status,error,offlineSnapshot,checkedAt,refresh}
+  return {status,error,offlineSnapshot,online,offlineAvailable,checkedAt,refresh}
 }

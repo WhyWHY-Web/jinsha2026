@@ -249,7 +249,7 @@ sourceFiles.push('server/brief-facts.ts','server/ai-evidence.ts','server/ai-requ
   'worker/index.ts','worker/wrangler.toml','src/patrol/Patrol.tsx','src/patrol/study.ts','src/patrol/observations.json',
   'public/sw.js','src/data/station-snapshot-fallback.json',
   ...(await readdir(join(workbench,'public','trial'))).map(file=>'public/trial/'+file))
-for(const font of ['public/fonts/NotoSansSC-Regular.woff2','public/fonts/NotoSansSC-Bold.woff2']){
+for(const font of ['public/fonts/NotoSansSC-Regular.woff2','public/fonts/NotoSansSC-Bold.woff2','public/fonts/NotoSansSC-Regular.ttf.gz']){
   if((await exists(join(workbench,font)))?.isFile())sourceFiles.push(font)
 }
 const sourceHashes=Object.fromEntries(await Promise.all(sourceFiles.map(async file=>[file,createHash('sha256').update(await readFile(join(workbench,file))).digest('hex')])))

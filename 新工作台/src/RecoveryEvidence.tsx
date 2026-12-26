@@ -9,8 +9,9 @@ const Charts=lazy(()=>import('./RecoveryCharts'))
 
 export function Feedback({error,retry,reset,label}:{error?:JobError;retry:()=>void;reset?:()=>void;label?:string}){
   return <div className="rg-feedback" role={error?'alert':'status'}>{error?<><strong>{error.status===409?'版本不一致':error.status===403?'访问权限受限':'暂时无法读取'}</strong>
-    <span>{error.message}</span><button onClick={retry}><RefreshCw/>重新载入</button>
-    {reset&&<button onClick={reset}>恢复主试验</button>}</>:<><i/>{label??'正在核对研究资料…'}</>}</div>
+    <span>{error.message}</span><button type="button" onClick={retry}><RefreshCw/>重新载入</button>
+    <button type="button" onClick={retry}>重试</button>
+    {reset&&<button type="button" onClick={reset}>恢复主试验</button>}</>:<><i/>{label??'正在核对研究资料…'}</>}</div>
 }
 export function Modal({title,close,children}:{title:string;close:()=>void;children:ReactNode}){
   const ref=useRef<HTMLDialogElement>(null)

@@ -44,7 +44,7 @@ export function readViewQuery(search = window.location.search, onlineDefault = t
   const validFold=fold?.length===3 && inStudyYear(Number(fold[0])) && inStudyYear(Number(fold[1])) && Number(fold[0])<Number(fold[1]) && Number(fold[1])<(year ?? studyWindow.to) && /^[a-z0-9_-]{1,64}$/.test(fold[2])
   const scene=scenes.find(value=>value===q.get('scene')) ?? 'dashboard'
   const home=scene==='dashboard'&&!['board','boardMetric','remote','study','station','year','plan','drop','scope','budget','mode','pane','runId'].some(k=>q.has(k))
-  const recovery=q.get('mode')==='recovery'||home
+  const recovery=q.get('mode')==='recovery'||q.has('pane')||home
   const studyView=home?meetingView(patrolRun):recovery?readStudyView(q):undefined
   if(studyView&&studyView.page==='years'&&!studyView.trendMode&&!studyView.trendStation){
     studyView.trendYear??=studyWindow.to

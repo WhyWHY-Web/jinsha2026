@@ -120,7 +120,8 @@ export async function checkRecovery(browser,origin,output,{snapshot=false,isolat
         await use(selectedQuery)
         await root.locator('[role=alert]').filter({hasText:txt}).waitFor()
         await button(root,'重新载入').click()
-        await page.locator('.meeting').waitFor()
+        await root.locator('[role=alert]').waitFor({state:'detached'})
+        await page.locator('.mt-observations').waitFor({state:'attached'})
       }
     })
     assert.deepEqual(report.errors,[])

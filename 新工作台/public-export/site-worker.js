@@ -72,7 +72,7 @@ function file(path,background=false,event){
 
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
-    await Promise.all(['index.html',site.boot].map(path=>file(path)))
+    await Promise.all(['index.html',site.boot].map(path=>file(path).catch(()=>{})))
     // A waiting update may take over only after its own meeting is complete.
     if(self.registration.active){
       await warm(false)
@@ -100,8 +100,24 @@ self.addEventListener('fetch',event=>{
   if(!Object.hasOwn(site.hashes,path))return
   // A navigation can recover by loading a new release. Never hand a previous
   // build data or modules from another release after a digest mismatch.
-  event.respondWith(file(path,false,event).catch(()=>request.mode==='navigate'?fetch(request):
-    new Response('请检查网络，或刷新页面以更新工作台',{status:503,headers:{'X-Jinsha-Missing':'1'}})))
+  event.respondWith((async()=>{
+    if(request.mode==='navigate'){
+      const cache=await caches.open(name).catch(()=>null)
+      const cachedIndex=await cache?.match(new URL('index.html',scope).href,{ignoreVary:true}).catch(()=>null)
+      if(cachedIndex){
+        if(navigator.onLine!==false)event.waitUntil(revalidate('index.html').catch(()=>{}))
+        return cachedIndex
+      }
+    }
+    return file(path,false,event).catch(async()=>{
+      if(request.mode==='navigate'){
+        const cached=await caches.match(new URL('index.html',scope).href,{ignoreVary:true}).catch(()=>null)
+        if(cached)return cached
+        return fetch(request)
+      }
+      return new Response('请检查网络，或刷新页面以更新工作台',{status:503,headers:{'X-Jinsha-Missing':'1'}})
+    })
+  })())
 })
 
 async function warm(withMap){

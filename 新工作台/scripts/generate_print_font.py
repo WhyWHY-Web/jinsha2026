@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Generate static subsetted Noto Sans SC woff2 fonts (Regular 400 / Bold 700) for @media print PDF embedding.
+"""Generate static subsetted Noto Sans SC woff2 and gzipped TTF fonts for PDF embedding.
 
 Windows Chrome's Skia PDF backend falls back to Type3 glyphs for variable TTFs and CFF OTFs.
 Instantiating NotoSansSC-VF.ttf to static TrueType weights (400/700) and subsetting to woff2
 ensures Chrome embeds Type0 (Identity-H) NotoSansSC fonts with full searchable text.
+With --ttf-gz, also emits a static Regular 400 TTF subset compressed as NotoSansSC-Regular.ttf.gz
+for client-side vector text-layer PDF generation via jsPDF.
 """
 
 from __future__ import annotations
 
 import argparse
+import gzip
 from io import BytesIO
 from pathlib import Path
 from fontTools import subset
@@ -65,10 +68,11 @@ def base_ui_symbols() -> set[str]:
     extra = (
         "①②③④⑤⑥⑦⑧⑨⑩"
         "−×÷±≤≥≠≈∞°℃㎡²³₀₁₂₃₄₅₆₇₈₉%‰"
-        "·—–…→←↑↓↔"
+        "·—–…→←↑↓↔•"
         "、。，；：？！“”‘’（）【】《》「」『』〔〕〈〉"
         "金沙江流域森林生态智能评估石鼓奔子栏木里溪洛渡盐源岗拖绥江屏山丽江攀枝花元谋昭通宜宾"
         "黏粒壤土坡向海拔偏干缺测未定首达降绿回升达线归因退化复核签发交接"
+        "试用模拟卡点原话匿名角色缺陷修复字段级一致率拒答编造时延台账简报"
     )
     chars.update(extra)
     return chars
@@ -104,7 +108,15 @@ def repo_text_chars(root: Path) -> set[str]:
     return {c for c in chars if ord(c) >= 0x20}
 
 
-def build_subset(source: Path, weight: int, out_path: Path, unicodes: set[int]) -> int:
+def build_subset(
+    source: Path,
+    weight: int,
+    out_path: Path,
+    unicodes: set[int],
+    *,
+    flavor: str | None = "woff2",
+    gzip_out: bool = False,
+) -> int:
     font = TTFont(str(source))
     static_font = instantiateVariableFont(font, {"wght": float(weight)}, inplace=False)
     name_table = static_font["name"]
@@ -126,7 +138,7 @@ def build_subset(source: Path, weight: int, out_path: Path, unicodes: set[int]) 
     instantiated = TTFont(buf)
 
     options = subset.Options()
-    options.flavor = "woff2"
+    options.flavor = flavor
     options.hinting = False
     options.layout_features = ["kern", "liga"]
     options.name_IDs = ["*"]
@@ -137,14 +149,22 @@ def build_subset(source: Path, weight: int, out_path: Path, unicodes: set[int]) 
     subsetter.subset(instantiated)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    instantiated.save(str(out_path))
+    if gzip_out:
+        ttf_buf = BytesIO()
+        instantiated.save(ttf_buf)
+        compressed = gzip.compress(ttf_buf.getvalue(), compresslevel=9, mtime=0)
+        out_path.write_bytes(compressed)
+    else:
+        instantiated.save(str(out_path))
     return out_path.stat().st_size
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate static Noto Sans SC woff2 subsets for printing.")
+    parser = argparse.ArgumentParser(description="Generate static Noto Sans SC woff2 and gzipped TTF subsets.")
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
+    parser.add_argument("--ttf-gz", action="store_true", help="Also generate NotoSansSC-Regular.ttf.gz (<= 450 KiB).")
+    parser.add_argument("--only-ttf-gz", action="store_true", help="Only generate NotoSansSC-Regular.ttf.gz.")
     args = parser.parse_args()
 
     if not args.source.exists():
@@ -155,13 +175,21 @@ def main() -> None:
     unicodes = {ord(c) for c in chars if ord(c) >= 0x20}
     print(f"Subsetting {len(unicodes)} Unicode codepoints from {args.source}...")
 
-    targets = [
-        (400, args.out_dir / "NotoSansSC-Regular.woff2"),
-        (700, args.out_dir / "NotoSansSC-Bold.woff2"),
-    ]
-    for weight, out_path in targets:
-        size = build_subset(args.source, weight, out_path, unicodes)
-        print(f"Wrote {out_path} ({size / 1024:.1f} KiB)")
+    if not args.only_ttf_gz:
+        targets = [
+            (400, args.out_dir / "NotoSansSC-Regular.woff2"),
+            (700, args.out_dir / "NotoSansSC-Bold.woff2"),
+        ]
+        for weight, out_path in targets:
+            size = build_subset(args.source, weight, out_path, unicodes, flavor="woff2", gzip_out=False)
+            print(f"Wrote {out_path} ({size / 1024:.1f} KiB)")
+
+    if args.ttf_gz or args.only_ttf_gz:
+        ttf_gz_path = args.out_dir / "NotoSansSC-Regular.ttf.gz"
+        size = build_subset(args.source, 400, ttf_gz_path, unicodes, flavor=None, gzip_out=True)
+        print(f"Wrote {ttf_gz_path} ({size / 1024:.1f} KiB)")
+        if size > 450 * 1024:
+            raise SystemExit(f"Compressed TTF exceeds 450 KiB limit: {size} bytes")
 
 
 if __name__ == "__main__":

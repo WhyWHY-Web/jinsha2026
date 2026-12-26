@@ -1,6 +1,6 @@
 import {localOnly,privatePattern} from './agent-analysis.ts'
 import {validExtractedClaims} from './claim-analysis.ts'
-import {exact,grounded,services,validFinding,type AIRequest,type Answer,type EvidenceText} from './ai-evidence.ts'
+import {exact,grounded,services,validFinding,validRewrite,type AIRequest,type Answer,type EvidenceText} from './ai-evidence.ts'
 
 function clean(value:unknown,limit:number):value is string{
   return typeof value==='string'&&!!value.trim()&&value.length<=limit&&
@@ -40,7 +40,11 @@ export function validOutput(input:AIRequest,result:unknown){
   }
   if(input.task==='assistant-answer')return validAnswer(result,input.evidence)
   if(exact(result,['issue'])&&result.issue===null)return true
-  if(!validFinding(result,input.evidence))return false
   const plain=(s:string)=>s.replace(/[\s，。！？；、,.!?;“”「」]/g,'')
+  if(validRewrite(result,input.sentence,input.evidence)){
+    const pr=plain(result.rewrite),ps=plain(input.sentence)
+    return !!pr&&pr!==ps&&!pr.includes(ps)
+  }
+  if(!validFinding(result,input.evidence))return false
   return !!plain(result.rewrite)&&!plain(result.rewrite).includes(plain(input.sentence))
 }

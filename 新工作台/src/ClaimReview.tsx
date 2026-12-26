@@ -1,5 +1,5 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
-import {aiConfigured,extractClaims,reviewModel,reviewSentence,unavailable,warmupBriefExample} from './ai-client.ts'
+import {AICallError,aiConfigured,extractClaims,reviewModel,reviewSentence,unavailable,type HttpRequestRecord,type ReviewAttemptStage} from './ai-client.ts'
 import {reviewVersion} from '../server/ai-evidence.ts'
 import {claimPromptVersion,structuredClaims,type StructuredClaim,type StructuredClaimType} from '../server/claim-analysis.ts'
 import {briefStatusNames as statusNames,normalizeCounts,outcomeText,periodCounts} from '../server/brief-facts.ts'
@@ -11,9 +11,10 @@ import {checkClaims,canIssue,claimInputError,claimTypeLabels,decisions,demoDraft
   type ClaimRow,type ClaimState,type Decision,type ReviewAttempt} from './claim-review.ts'
 import './claim-review.css'
 
-type Props={cx:Context;state:ClaimState;onChange:(state:ClaimState)=>void;onPending?:(message:string)=>void
+export type ClaimReviewProps={cx:Context;state:ClaimState;onChange:(state:ClaimState)=>void;onPending?:(message:string)=>void
   revisionLocked:boolean;onRevise:(state:ClaimState)=>Promise<boolean>
-  pendingDraft?:{id:number;text:string}|null;onConsumeDraft?:()=>void}
+  pendingDraft?:{id:number;text:string}|null;onConsumeDraft?:()=>void
+  onExportPdf?:()=>void;pdfPending?:boolean}
 
 function SuggestionDiff({original,suggested}:{original:string;suggested:string}){
   const before=Array.from(original),after=Array.from(suggested)
@@ -117,6 +118,7 @@ function RulingForm({cx,row,parts,sentence,reviewer,pending,save,edit,discard,ca
         <span className="claim-ai-badge">智能版</span>
       </div>
       <p><small>{ai?.model??reviewModel}{!parts.every(p=>p.verdict==='支持')?' · '+finding.type:' · 措辞参考'}</small></p>
+      {finding.reason&&<p className="claim-ai-reason">核查说明：{finding.reason}</p>}
       <p>整句改写：「{finding.rewrite}」</p>
       <SuggestionDiff original={sentence} suggested={finding.rewrite}/>
       <details><summary>引用依据 · {(ai?.evidenceIds??finding.evidenceIds).join('、')}</summary>
@@ -178,7 +180,7 @@ function RulingForm({cx,row,parts,sentence,reviewer,pending,save,edit,discard,ca
   </form>
 }
 
-export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,onRevise,pendingDraft,onConsumeDraft}:Props){
+export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,onRevise,pendingDraft,onConsumeDraft,onExportPdf,pdfPending}:ClaimReviewProps){
   const [dirty,setDirty]=useState(false)
   const [revision,reset]=useState(0)
   const [index,setIndex]=useState(0)
@@ -186,6 +188,8 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const [cloud,setCloud]=useState(aiConfigured)
   const [notice,setNotice]=useState('')
   const [revising,setRevising]=useState(false)
+  const [liveSentCount,setLiveSentCount]=useState(0)
+  const [runTelemetry,setRunTelemetry]=useState<{requestCount:number;statuses:Array<number|null>;cacheHit:boolean}|null>(null)
   const active=useRef<AbortController|null>(null)
   const generation=useRef(0)
   const consumedDraft=useRef<number|null>(null)
@@ -199,19 +203,9 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const message=dirty&&selected?'第 '+selected.sentence+' 句的复核意见尚未保存':''
   useEffect(()=>onPending?.(message),[message,onPending])
   useEffect(()=>{
-    setIndex(0);setPending(false);setNotice('')
+    setIndex(0);setPending(false);setNotice('');setLiveSentCount(0);setRunTelemetry(null)
     return ()=>{generation.current++;active.current?.abort()}
   },[cx.selection])
-  useEffect(()=>{
-    if(!cloud||hasRuling||!cx.visible.length)return
-    const isShigu=cx.info.runId===patrolRun
-    const confirmedCount=cx.visible.filter(cell=>cell.confirm!==null).length
-    const s1=isShigu?demoDraft:(confirmedCount?`${confirmedCount}格已经完全恢复。`:'本批林格已经完全恢复。')
-    const timer=setTimeout(()=>{
-      void warmupBriefExample(s1,sentenceEvidence(cx,checkClaims(cx,s1)),cx.info.runId)
-    },0)
-    return ()=>clearTimeout(timer)
-  },[cloud,hasRuling,cx.info.runId,cx.visible.length])
   useEffect(()=>{
     if(!pendingDraft||consumedDraft.current===pendingDraft.id)return
     consumedDraft.current=pendingDraft.id
@@ -238,7 +232,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   </section>
   function edit(text:string){
     if(hasRuling||revising)return
-    active.current?.abort();setPending(false)
+    active.current?.abort();setPending(false);setLiveSentCount(0);setRunTelemetry(null)
     setIndex(0);setNotice(rows.length?'原文已改，请重新核查。':'')
     onChange({...state,version:state.version+(rows.length?1:0),draft:text,checkedAt:'',rows:[],
       attempts:state.attempts?.map(a=>a.status==='未完成'?{...a,status:'取消',elapsedMs:Date.now()-Date.parse(a.at),error:'更改原文已中止请求；费用待对账'}:a),meta:rulesOnly})
@@ -269,45 +263,96 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     active.current=controller
     const requestGeneration=++generation.current
     setPending(true)
+    setLiveSentCount(0)
+    setRunTelemetry(null)
     const groups=[...new Set(next.rows.filter(r=>!retry||!r.ai&&!next.rows.some(p=>p.sentence===r.sentence&&p.decidedAt)).map(r=>r.sentence))]
     const started=groups.map(sentence=>{
       const parts=next.rows.filter(p=>p.sentence===sentence)
       return {sentence,start:parts[0].start,end:parts.at(-1)!.end,at:new Date().toISOString(),elapsedMs:0,model:reviewModel,promptVersion:reviewVersion,
-        status:'未完成' as const,error:'请求尚未完成；中断后的费用仍待对账',tokens:null,costCny:null,draftVersion:next.version,quote:draft.slice(parts[0].start,parts.at(-1)!.end)}
+        status:'未完成' as const,error:'请求尚未完成；中断后的费用仍待对账',tokens:null,costCny:null,draftVersion:next.version,quote:draft.slice(parts[0].start,parts.at(-1)!.end),
+        httpStatus:null,requestCount:0,stage:'sent_pending' as ReviewAttemptStage,discardReason:''}
     })
     onChange({...next,attempts:[...(next.attempts??[]),...started]})
     const attempts:ReviewAttempt[]=[]
     const extractedAll:StructuredClaim[]=[]
+    const allRequests:HttpRequestRecord[]=[]
+    let liveCount=0
+    const onHttp=(rec:HttpRequestRecord)=>{
+      allRequests.push(rec)
+      liveCount++
+      if(generation.current===requestGeneration)setLiveSentCount(liveCount)
+    }
     let extractCalls=0,extractTokens=0,extractModelUsed:string|null=null
     const results=await Promise.allSettled(groups.map(async sentence=>{
       const parts=next.rows.filter(p=>p.sentence===sentence)
       const sentenceText=draft.slice(parts[0].start,parts.at(-1)!.end)
       const start=performance.now(),entry=started.find(a=>a.sentence===sentence)!
+      const sentenceRequests:HttpRequestRecord[]=[]
       const [ext,reviewRes]=await Promise.all([
-        extractClaims(sentenceText,controller.signal,cx.info.runId).catch(()=>null),
-        reviewSentence(sentenceText,sentenceEvidence(cx,parts),controller.signal,cx.info.runId).then(
+        extractClaims(sentenceText,controller.signal,cx.info.runId,sentenceRequests,onHttp).catch(()=>null),
+        reviewSentence(sentenceText,sentenceEvidence(cx,parts),controller.signal,cx.info.runId,sentenceRequests,onHttp).then(
           result=>({ok:true as const,result}),
           error=>({ok:false as const,error})
         )
       ])
       if(ext){
-        extractCalls++
+        if(!ext.fromCache)extractCalls++
         if(ext.tokens!==null)extractTokens+=ext.tokens
         extractModelUsed=ext.model
         extractedAll.push(...ext.claims)
       }
       if(reviewRes.ok){
-        attempts.push({...entry,elapsedMs:Math.round(performance.now()-start),model:reviewRes.result.ai.model,
-          promptVersion:reviewVersion,status:'收到',error:'',tokens:reviewRes.result.tokens,costCny:null})
-        return reviewRes.result
+        const r=reviewRes.result
+        const reqCount=sentenceRequests.length
+        const lastStatus=r.httpStatus??sentenceRequests.at(-1)?.httpStatus??200
+        attempts.push({
+          ...entry,
+          elapsedMs:Math.round(performance.now()-start),
+          model:r.ai.model,
+          promptVersion:reviewVersion,
+          status:'收到',
+          error:'',
+          tokens:r.tokens,
+          costCny:null,
+          httpStatus:lastStatus,
+          requestCount:reqCount,
+          stage:r.stage,
+          discardReason:r.discardReason.slice(0,240),
+        })
+        return r
       }
-      const err=reviewRes.error as Error|undefined
-      attempts.push({...entry,elapsedMs:Math.round(performance.now()-start),model:reviewModel,
-        promptVersion:reviewVersion,status:controller.signal.aborted?'取消':'回退',error:/HTTP \d+/.test(err?.message??'')?err!.message:'超时或返回未通过证据校验',tokens:null,costCny:null})
+      const err=reviewRes.error
+      const reqCount=sentenceRequests.length
+      const errStatus=err instanceof AICallError?err.httpStatus:(sentenceRequests.at(-1)?.httpStatus??null)
+      const errMessage=err instanceof Error?err.message:'模型超时/解析失败'
+      const stage:ReviewAttemptStage=controller.signal.aborted?'timeout_fallback':errStatus===200?'received_rejected':'timeout_fallback'
+      const errorText=errStatus===200?errMessage:(/HTTP \d+/.test(errMessage)?errMessage:'超时或返回未通过证据校验（'+errMessage+'）')
+      attempts.push({
+        ...entry,
+        elapsedMs:Math.round(performance.now()-start),
+        model:reviewModel,
+        promptVersion:reviewVersion,
+        status:controller.signal.aborted?'取消':'回退',
+        error:errorText.slice(0,240),
+        tokens:null,
+        costCny:null,
+        httpStatus:errStatus,
+        requestCount:reqCount,
+        stage,
+        discardReason:(errStatus===200?errMessage:'').slice(0,240),
+      })
       throw reviewRes.error
     }))
     if(controller.signal.aborted||generation.current!==requestGeneration)return
     setPending(false)
+    const runStatuses=allRequests.length
+      ?[...new Set(allRequests.map(r=>r.httpStatus))]
+      :[...new Set(attempts.map(a=>a.httpStatus??null))]
+    setRunTelemetry({
+      requestCount:allRequests.length,
+      statuses:runStatuses,
+      cacheHit:allRequests.length===0&&attempts.length>0
+    })
     const current=latest.current.state
     if(current.checkedAt!==next.checkedAt||current.draft!==draft||current.version!==next.version||current.selection!==next.selection||current.runId!==next.runId||current.sourceVersion!==next.sourceVersion){
       if(results.some(r=>r.status==='rejected'))setNotice(unavailable)
@@ -316,7 +361,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     const nextMeta=extractedAll.length?{
       ...current.meta,
       model:extractModelUsed??current.meta.model,
-      calls:Math.max(1,current.meta.calls+extractCalls),
+      calls:Math.min(200,Math.max(1,current.meta.calls+extractCalls)),
       tokens:extractTokens>0?(current.meta.tokens??0)+extractTokens:current.meta.tokens,
       extracted:extractedAll
     }:current.meta
@@ -360,11 +405,62 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const withFinding=sentences.filter(s=>rows.some(r=>r.sentence===s&&r.finding)).length
   const retryable=sentences.some(s=>rows.some(r=>r.sentence===s&&!r.ai)&&!rows.some(r=>r.sentence===s&&r.decidedAt))
   const previewRows=rows.length?rows:checkClaims(cx,draft)
-  const attemptLabel=(s:ReviewAttempt['status'])=>s==='回退'?'仅规则':s==='未完成'?'补充中':s
+  const currentAttempts=(state.attempts??[]).filter(a=>(a.draftVersion??state.version)===state.version)
+  const totalRequestsLogged=runTelemetry?runTelemetry.requestCount:currentAttempts.reduce((sum,a)=>sum+(a.requestCount??1),0)
+  const statusTokens=runTelemetry
+    ?runTelemetry.statuses
+    :currentAttempts.map(a=>a.httpStatus??(a.status==='收到'?200:null))
+  const formatHttpStatuses=(list:Array<number|null>)=>{
+    const labels=[...new Set(list.map(s=>s===null?'超时/无响应':'HTTP '+s))]
+    return labels.length?labels.join('/'):'未发起'
+  }
+  const statusSummary=formatHttpStatuses(statusTokens)
+  const hasAnyAttempt=currentAttempts.length>0||runTelemetry!==null
+  const anyRejected200=currentAttempts.some(a=>a.stage==='received_rejected'||(a.httpStatus===200&&!!a.discardReason))
+  const anyTimeoutFallback=currentAttempts.some(a=>a.stage==='timeout_fallback'||a.status==='回退'||(a.httpStatus!==null&&a.httpStatus!==undefined&&a.httpStatus>=400))
+  const headStatus=(()=>{
+    if(pending)return `已发送未返回（请求中 · 已发 ${liveSentCount} 次请求）`
+    if(!hasAnyAttempt)return '尚未发送模型请求 · 仅本地规则核查'
+    if(withFinding>0){
+      return runTelemetry?.cacheHit
+        ?`已发送 0 次（命中缓存 · ${statusSummary}）· 模型改写已展示 ${withFinding}/${sentences.length} 句（待人工采纳）`
+        :`已发送 ${totalRequestsLogged} 次 · 已返回（${statusSummary}）· 模型改写已展示 ${withFinding}/${sentences.length} 句（待人工采纳）`
+    }
+    if(anyRejected200&&!anyTimeoutFallback){
+      return '已收到模型返回（HTTP 200），但未采用（已保留规则，原因见技术明细）'
+    }
+    if(completed>0&&!anyTimeoutFallback&&!anyRejected200){
+      return `已发送 ${totalRequestsLogged} 次 · 已返回（${statusSummary}）· 模型已核对 ${completed}/${sentences.length} 句（原句符合证据）`
+    }
+    if(anyRejected200){
+      return `已收到模型返回（HTTP 200），但未采用（已保留规则，原因见技术明细）`
+    }
+    return `模型超时/解析失败，已保留规则（本次请求 ${totalRequestsLogged} 次 · 返回 ${statusSummary}）`
+  })()
+  const toggleStatus=(()=>{
+    if(!cloud)return '已关闭 · 仅用本地规则'
+    if(pending)return `已开启 · 请求中（已发 ${liveSentCount} 次）`
+    if(runTelemetry){
+      return runTelemetry.cacheHit
+        ?`已开启 · 本次请求 0 次（命中缓存 · ${statusSummary}）`
+        :`已开启 · 本次请求 ${runTelemetry.requestCount} 次 · ${statusSummary}`
+    }
+    if(currentAttempts.length){
+      return `已开启 · 本次请求 ${totalRequestsLogged} 次 · ${statusSummary}`
+    }
+    return '已开启 · 本次请求 0 次 · 待核查'
+  })()
+  const stageLabel=(stage?:ReviewAttemptStage,status?:ReviewAttempt['status'])=>{
+    if(stage==='sent_pending')return '已发送未返回'
+    if(stage==='timeout_fallback')return '超时/失败回退'
+    if(stage==='received_rejected')return '已返回未采用'
+    if(stage==='received_adopted')return '已返回并展示'
+    return status==='回退'?'仅规则':status==='未完成'?'补充中':(status??'')
+  }
   return <section className="claim-review" data-pending={pending||undefined} aria-label="简报核查">
     <div className="claim-head">
       <h3>简报核查</h3>
-      <strong>{pending?'规则已出结果 · 智能改写补充中（约 10–20 秒）':sentences.length&&state.attempts?.length?(withFinding>0?'规则已出结果 · 智能版已补充 '+withFinding+'/'+sentences.length+' 句':completed>0?'规则已出结果 · 已核对 '+completed+'/'+sentences.length+' 句（保留规则建议）':'规则已出结果 · 仅保留规则建议（'+sentences.length+' 句）'):'未发送 · 仅规则核查'}</strong>
+      <strong>{headStatus}</strong>
       <small>第 {state.version} 版 · 锁定 {state.cells.length} 格 · {cx.info.name} · {cx.info.event.start} 至 {cx.info.event.end}</small>
     </div>
     <div className="claim-grid">
@@ -396,7 +492,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
           {aiConfigured&&<label className="claim-smart-toggle" data-enabled={cloud||undefined}>
             <input type="checkbox" aria-label="智能核查（将脱敏句子和对应证据发送给智谱复核）" disabled={pending} checked={cloud} onChange={e=>setCloud(e.target.checked)}/>
             <span>智能核查</span>
-            <small>{cloud?'已开启 · 超时保留本地规则':'已关闭 · 仅用本地规则'}</small>
+            <small>{toggleStatus}</small>
           </label>}
         </div>
         {cloud&&retryable&&<button type="button" onClick={()=>void run(true)} disabled={pending||dirty||revising}>仅重试未完成且未裁决的句子</button>}
@@ -412,7 +508,12 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
             })}
           </div>}
           {!!meta.calls&&<small>{meta.model} · {meta.calls} 次 · {meta.elapsedMs} ms · {meta.tokens??'未知'} tokens</small>}
-          {!!state.attempts?.length&&<div>{state.attempts.map((a,i)=><p key={i}>原文 V{a.draftVersion??state.version} · 第 {a.sentence} 句 · {attemptLabel(a.status)} · {a.elapsedMs} ms · {a.model} · {a.error.replaceAll('回退','仅规则').replaceAll('失败','未补充').replaceAll('不可用','未连接')||'已收到'}</p>)}</div>}
+          {!!state.attempts?.length&&<div>{state.attempts.map((a,i)=>{
+            const reqText=a.requestCount!==undefined?` · 实发 ${a.requestCount} 次`:''
+            const httpText=a.httpStatus!==undefined?` · ${a.httpStatus===null?'无响应/超时':'HTTP '+a.httpStatus}`:''
+            const detailText=a.discardReason||a.error||(a.stage==='received_adopted'?'已展示/通过':'已收到')
+            return <p key={i}>原文 V{a.draftVersion??state.version} · 第 {a.sentence} 句{reqText}{httpText} · {stageLabel(a.stage,a.status)} · {a.elapsedMs} ms · {a.model} · {detailText}</p>
+          })}</div>}
         </details>}
         <div className="claim-parts">
           {rows.map((row,i)=><button type="button" key={row.start} data-verdict={row.verdict} disabled={dirty&&selected!==row} aria-pressed={selected===row} onClick={()=>{
@@ -440,6 +541,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     {!!rows.length&&<div className="claim-result">
       <strong>{canIssue(cx,state)?'逐句意见已齐，待负责人签发':'待审稿 · '+rows.filter(r=>r.decidedAt).length+'/'+rows.length+' 已审'}</strong>
       <p>{finalText||'接受建议或保存修订后，此处汇总拟用文本。驳回的片段保留在审稿记录中。'}</p>
+      <button type="button" className="claim-action" disabled={pdfPending||!onExportPdf} onClick={onExportPdf}>{pdfPending?'正在生成 PDF…':'导出 PDF'}</button>
     </div>}
   </section>
 }

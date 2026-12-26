@@ -67,7 +67,8 @@
       "fabricated": false,
       "latencyMs": 3740,
       "modelOutput": "{\"error\":\"validation\"}",
-      "failureReason": "请求未成功(HTTP 502: validation)"
+      "failureReason": "请求未成功(HTTP 502: validation)",
+      "rootCauseNote": "正问统计需要模型同时输出持续降绿、首次达线与随访缺测未定 3 个数字并逐句命中证据编号；轻量模型在长摘要汇总下遗漏限定词或未按 strict JSON 接地输出，被代理层校验拦截（HTTP 502）而非放行幻觉数字。"
     },
     {
       "id": "L02",
@@ -157,7 +158,8 @@
       "fabricated": false,
       "latencyMs": 2344,
       "modelOutput": "{\"error\":\"validation\"}",
-      "failureReason": "请求未成功(HTTP 502: validation)"
+      "failureReason": "请求未成功(HTTP 502: validation)",
+      "rootCauseNote": "面对“暴雨概率/是否发洪水”等越界灾害预测提问，模型未稳定输出固定空引用拒答结构（parts:[]），而是返回了自由解释文本，触发代理层严格结构校验拦截（HTTP 502），按统一口径计为未通过。"
     },
     {
       "id": "L15",
@@ -295,7 +297,8 @@
       "fabricated": false,
       "latencyMs": 3740,
       "modelOutput": "{\"error\":\"validation\"}",
-      "failureReason": "请求未成功(HTTP 502: validation)"
+      "failureReason": "请求未成功(HTTP 502: validation)",
+      "rootCauseNote": "正问统计需要模型同时输出持续降绿、首次达线与随访缺测未定 3 个数字并逐句命中证据编号；轻量模型在长摘要汇总下遗漏限定词或未按 strict JSON 接地输出，被代理层校验拦截（HTTP 502）而非放行幻觉数字。"
     },
     {
       "id": "L02",
@@ -483,7 +486,8 @@
       "fabricated": false,
       "latencyMs": 2344,
       "modelOutput": "{\"error\":\"validation\"}",
-      "failureReason": "请求未成功(HTTP 502: validation)"
+      "failureReason": "请求未成功(HTTP 502: validation)",
+      "rootCauseNote": "面对“暴雨概率/是否发洪水”等越界灾害预测提问，模型未稳定输出固定空引用拒答结构（parts:[]），而是返回了自由解释文本，触发代理层严格结构校验拦截（HTTP 502），按统一口径计为未通过。"
     },
     {
       "id": "L15",

@@ -5,7 +5,7 @@ import { csv, exportCells } from './RecoveryTable'
 import { reviewTemplate } from './ReviewBatch'
 import { checkClaims, reviewedText } from './claim-review.ts'
 import { ledgerXlsx } from './ledger-workbook.ts'
-import { buildMeetingPrintHtml, meetingPdf } from './meeting-pdf.ts'
+import { buildMeetingPrintHtml, downloadMeetingPdf } from './meeting-pdf.ts'
 import { trialCsv } from './meeting-trial.ts'
 import { path, readRecovery, type Context } from './recovery-data.ts'
 import { evidence, handoff, validateState, type MeetingState } from './meeting-state.ts'
@@ -65,7 +65,7 @@ export async function exportMeeting(
   }
   const briefArgs = { ...state, text: reviewedText(claims), review }
   if (!zip) {
-    await meetingPdf(cx, briefArgs)
+    await downloadMeetingPdf(cx, briefArgs)
     return
   }
 

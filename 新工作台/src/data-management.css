@@ -187,6 +187,12 @@
 .eval-failure-item strong{color:var(--ui-alert)}
 .eval-failure-item p{margin:0;color:var(--ui-ink);line-height:1.55}
 .eval-failure-item small{color:var(--ui-muted);line-height:1.5}
+.eval-methodology-box,.eval-boundary-box{padding:11px 13px;border-radius:10px;display:grid;gap:6px;font-size:13px;line-height:1.6}
+.eval-methodology-box{border:1px solid rgba(46,196,151,0.26);background:rgba(22,48,45,0.42)}
+.eval-boundary-box{border:1px solid rgba(114,173,216,0.28);background:rgba(19,32,46,0.52)}
+.eval-methodology-box strong,.eval-boundary-box strong{font-size:13px;color:var(--ui-accent)}
+.eval-boundary-box .eval-boundary-headline{color:var(--ui-ink);font-weight:600}
+.eval-methodology-box p,.eval-boundary-box p{margin:0;color:var(--ui-muted)}
 @media(max-width:1100px){.eval-split-grid{grid-template-columns:minmax(0,1fr)}}
 
 /* Preset archive badges & 3-person trial slots */
@@ -200,6 +206,15 @@
 .trial-record-form select{padding:6px 8px;border:1px solid var(--ui-edge);border-radius:6px;background:var(--ui-paper);color:var(--ui-ink);font:inherit}
 .trial-span-2{grid-column:1/-1}
 .trial-row-actions{display:flex;gap:6px;align-items:center}
+.trial-bugfix-box{margin-top:16px;padding:14px 16px;border:1px solid rgba(46,196,151,0.26);border-radius:10px;background:rgba(18,32,34,0.68);display:grid;gap:10px}
+.trial-bugfix-box h4{display:flex;align-items:center;gap:7px;margin:0;font-size:15px;color:var(--ui-ink)}
+.trial-bugfix-list{display:grid;gap:10px}
+.trial-bugfix-item{padding:11px 13px;border:1px solid var(--ui-line);border-radius:8px;background:rgba(10,14,18,0.64);display:grid;gap:4px;font-size:13px}
+.trial-bugfix-item header{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.trial-bugfix-item header strong{color:var(--ui-accent);font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.trial-bugfix-item header span{color:var(--ui-ink);font-weight:600}
+.trial-bugfix-item p{margin:0;color:var(--ui-muted);line-height:1.55}
+.trial-bugfix-item small{color:var(--ui-muted);line-height:1.5;overflow-wrap:anywhere}
 .trial-form-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
 .trial-form-actions .button-label{position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--ui-edge);border-radius:7px;cursor:pointer}
 .trial-form-actions .button-label input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer}
